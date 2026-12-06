@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         ChessAssist — carregador
 // @namespace    https://github.com/vythzo/things
-// @version      1.0.0
-// @description  Carrega o ChessAssist em páginas de estudo e treino.
+// @version      1.1.0
+// @description  Carrega o ChessAssist nas páginas do Chess.com.
 // @match        https://www.chess.com/*
 // @match        https://chess.com/*
 // @run-at       document-idle
@@ -17,19 +17,13 @@
     const url = "https://raw.githubusercontent.com/vythzo/things/main/chess/ChessAssist.js";
     let loading = false;
     let started = false;
-    const allowed = () => /^\/(analysis|practice|play\/computer|bots|lessons)(\/|$)/i.test(location.pathname);
     async function start() {
-        if (!allowed()) {
-            if (started) { window.chessAssistStop?.(); started = false; }
-            return;
-        }
         if (loading || started) return;
         loading = true;
         try {
             const response = await fetch(url, {cache:"no-cache"});
             if (!response.ok) throw Error("HTTP " + response.status);
             const source = await response.text();
-            if (!allowed()) return;
             (0,eval)(source);
             started = true;
         } catch (error) {
