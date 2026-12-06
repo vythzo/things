@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChessAssist Turbo
 // @namespace    chessassist-study
-// @version      1.2.0
+// @version      1.3.0
 // @description  Stockfish local com fallback remoto e controles em Ajustes
 // @match        https://www.chess.com/*
 // @run-at       document-idle
@@ -1633,7 +1633,7 @@
   const depthToProfile={"1":"instant","12":"turbo","14":"power","15":"maximum"};
   const profileToDepth={instant:"1",turbo:"12",power:"14",maximum:"15"};
   let profile="turbo",enginePreference="hybrid";
-  try{const p=localStorage.getItem("caTurboProfile");if(Object.hasOwn(profiles,p))profile=p;const e=localStorage.getItem("caTurboEngine");if(["hybrid","api"].includes(e))enginePreference=e;}catch{}
+  try{const p=localStorage.getItem("caTurboProfile");if(Object.hasOwn(profiles,p))profile=p;const e=localStorage.getItem("caTurboEngine");if(["hybrid","full","api"].includes(e))enginePreference=e;}catch{}
   const settingsLabel=panel.querySelector("#chess-assist-level-label");
   settingsLabel.textContent="Modo de análise";
   for(let i=levelOptions.length-1;i>=0;i--){
@@ -1650,7 +1650,7 @@
   const backend=document.createElement("select");
   backend.id="chess-assist-turbo-engine";
   backend.style.cssText="width:100%;background:#191919;color:#eee;border:1px solid #383838;border-radius:7px;padding:8px;font:12px system-ui,sans-serif;box-sizing:border-box;";
-  backend.add(new Option("Stockfish 19 Lite + API","hybrid"));backend.add(new Option("Somente API","api"));backend.value=enginePreference;
+  backend.add(new Option("Stockfish 19 Lite + API","hybrid"));backend.add(new Option("Stockfish 19 Full + API","full"));backend.add(new Option("Somente API","api"));backend.value=enginePreference;
   const stats=document.createElement("div");stats.style.cssText="font:11px system-ui,sans-serif;color:#aaa;overflow-wrap:anywhere;";stats.textContent="Aguardando análise";
   levelWrap.after(backendLabel,backend,stats);
   difficulty.onchange=()=>{
@@ -1659,10 +1659,9 @@
     try{localStorage.setItem("caTurboProfile",profile);localStorage.setItem("chessAssistDepth",depth);}catch{}
     updateBulletUI();resetAnalysis();
   };
-  backend.onchange=()=>{enginePreference=backend.value;try{localStorage.setItem("caTurboEngine",enginePreference);}catch{}resetAnalysis();if(enginePreference==="api")disposeWorker();};
+  backend.onchange=()=>{if(enginePreference===backend.value)return;enginePreference=backend.value;try{localStorage.setItem("caTurboEngine",enginePreference);}catch{}resetAnalysis();disposeWorker();localFailedUntil=0;stats.textContent="Aguardando análise";};
   let worker=null,workerURL=null,ready=null,handler=null,rejectWorker=null,localFailedUntil=0,apiRetry=0;
-  const base="https://cdn.jsdelivr.net/npm/stockfish@19.0.1/bin/stockfish-19-lite-single";
-  const jsURL=base+".js",wasmURL=base+".wasm";
+  const engineName=()=>enginePreference==="full"?"Stockfish 19 Full":"Stockfish 19 Lite";
   const validMove=/^[a-h][1-8][a-h][1-8][qrbn]?$/;
   function disposeWorker(reason=Error("Motor interrompido")){
     const reject=rejectWorker;rejectWorker=null;
@@ -1678,8 +1677,10 @@
       let timer;
       const fail=e=>{clearTimeout(timer);signal.removeEventListener("abort",abort);reject(e);};
       const abort=()=>disposeWorker(new DOMException("Cancelado","AbortError"));
-      rejectWorker=fail;signal.addEventListener("abort",abort,{once:true});timer=setTimeout(()=>disposeWorker(Error("Tempo de inicialização excedido")),12000);
+      rejectWorker=fail;signal.addEventListener("abort",abort,{once:true});timer=setTimeout(()=>disposeWorker(Error("Tempo de inicialização excedido")),enginePreference==="full"?120000:20000);
       try{
+        const base=enginePreference==="full"?"https://unpkg.com/stockfish@19.0.1/bin/stockfish-19-single":"https://cdn.jsdelivr.net/npm/stockfish@19.0.1/bin/stockfish-19-lite-single";
+        const jsURL=base+".js",wasmURL=base+".wasm";
         const bootstrap=`const engine=${JSON.stringify(jsURL)}, wasm=${JSON.stringify(wasmURL)};const originalFetch=self.fetch.bind(self);self.fetch=(input,init)=>{const u=typeof input==='string'?input:input?.url;return originalFetch(u&&/\\.wasm(?:$|[?#])/.test(u)?wasm:input,init)};importScripts(engine);`;
         workerURL=URL.createObjectURL(new Blob([bootstrap],{type:"text/javascript"}));worker=new Worker(workerURL+"#"+encodeURIComponent(wasmURL));
         worker.onerror=e=>disposeWorker(Error(e.message||"Falha no Web Worker"));
@@ -1692,7 +1693,7 @@
   }
   async function localSearch(fen,signal,onUpdate){
     await ensureWorker(signal);if(signal.aborted)throw new DOMException("Cancelado","AbortError");
-    const ms=bulletMode?100:profiles[profile],sign=fen.split(/\s+/)[1]==="b"?-1:1;
+    const ms=bulletMode?100:profiles[profile],sign=fen.split(/\s+/)[1]==="b"?-1:1,selectedEngine=engineName();
     return new Promise((resolve,reject)=>{
       let last=null,timer;
       const cleanup=()=>{clearTimeout(timer);signal.removeEventListener("abort",abort);handler=null;rejectWorker=null;};
@@ -1703,12 +1704,12 @@
           const score=line.match(/\bscore (cp|mate) (-?\d+)/),pv=line.match(/\bpv ([a-h][1-8][a-h][1-8][qrbn]?)(?:\s|$)/),d=line.match(/\bdepth (\d+)/);
           if(!score||!pv||!d||/\b(?:upperbound|lowerbound)\b/.test(line))return;
           const value=Number(score[2])*sign;
-          last={success:true,move:pv[1],bestmove:"bestmove "+pv[1],evaluation:score[1]==="cp"?value/100:null,mate:score[1]==="mate"?value:null,depth:Number(d[1]),engine:"Stockfish 19 Lite"};
+          last={success:true,move:pv[1],bestmove:"bestmove "+pv[1],evaluation:score[1]==="cp"?value/100:null,mate:score[1]==="mate"?value:null,depth:Number(d[1]),engine:selectedEngine};
           onUpdate(last);
         }else if(line.startsWith("bestmove ")){
           const m=line.split(/\s+/)[1];
           if(!last&&validMove.test(m)){cleanup();reject(Error("Sem avaliação local"));return;}
-          const result={...(last||{success:true,evaluation:null,mate:null,depth:0,engine:"Stockfish 19 Lite"}),move:validMove.test(m)?m:null,bestmove:line};
+          const result={...(last||{success:true,evaluation:null,mate:null,depth:0,engine:selectedEngine}),move:validMove.test(m)?m:null,bestmove:line};
           cleanup();resolve(result);
         }
       };
@@ -1730,9 +1731,9 @@
   return {disposeWorker,resetStats(){stats.textContent="Aguardando análise";},async search(fen,signal,version){
     const allowed=()=>active&&studyPage()&&!signal.aborted&&version===analysisVersion&&eligible(fen);
     if(!allowed())return;let result;
-    if(enginePreference==="hybrid"&&Date.now()>=localFailedUntil){
-      stats.textContent="Stockfish local · calculando";
-      try{result=await localSearch(fen,signal,data=>{if(!allowed()||fen!==current)return;stats.textContent="Stockfish 19 Lite · D"+data.depth+" · calculando";remember(fen,{...data,provisional:true});});}
+    if(enginePreference!=="api"&&Date.now()>=localFailedUntil){
+      stats.textContent=engineName()+" · preparando motor";
+      try{result=await localSearch(fen,signal,data=>{if(!allowed()||fen!==current)return;stats.textContent=data.engine+" · D"+data.depth+" · calculando";remember(fen,{...data,provisional:true});});}
       catch(e){if(signal.aborted||!allowed())throw e;disposeWorker();localFailedUntil=Date.now()+60000;console.warn("[ChessAssist Turbo] fallback",e);}
     }
     if(!allowed())return;
