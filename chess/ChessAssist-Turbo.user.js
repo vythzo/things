@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChessAssist Turbo
 // @namespace    chessassist-study
-// @version      1.6.2
+// @version      1.7.0
 // @description  Stockfish local com fallback remoto e controles em Ajustes
 // @match        https://www.chess.com/*
 // @run-at       document-idle
@@ -1786,9 +1786,10 @@ async function process(){
     const training = (function trainingIntegration(){
     const storageKey="caTrainingMistakesV1";
     const movePattern=/^[a-h][1-8][a-h][1-8][qrbn]?$/;
-    const glyphs={K:"♔",Q:"♕",R:"♖",B:"♗",N:"♘",P:"♙",k:"♚",q:"♛",r:"♜",b:"♝",n:"♞",p:"♟︎"};
     let enabled=false, records=[], pending=[], lastFeedback="", lastBadge="", lastFen=null, hintLevel=0, exercise=null, chosen=null, exerciseHint=0, solved=false, exerciseText="", drawKey="";
     let storageOK=true;
+    let nativeReview=false,baseline=null,attempted=false,loadStarted=0;
+    const reviewSession="caNativeReviewV1";
     try{
         enabled=localStorage.getItem("caCoachEnabled")==="true";
         const saved=JSON.parse(localStorage.getItem(storageKey)||"[]");
@@ -1817,13 +1818,13 @@ async function process(){
         <div style="display:flex;gap:5px"><button type="button" data-coach-start style="${btn}flex:1">Revisar erro</button><button type="button" data-coach-clear style="${btn}">Limpar</button></div>
         <div data-coach-exercise style="display:none;gap:7px">
           <div data-coach-task></div>
-          <div data-coach-board style="display:grid;grid-template-columns:repeat(8,minmax(0,1fr));width:100%;border:1px solid #444;border-radius:3px;overflow:hidden;box-sizing:border-box"></div>
           <div data-coach-result style="line-height:1.4;min-height:22px"></div>
-          <div style="display:flex;gap:5px"><button type="button" data-coach-exhint style="${btn}flex:1">Dica</button><button type="button" data-coach-skip style="${btn}flex:1">Próximo</button></div>
+          <div style="display:flex;gap:5px"><button type="button" data-coach-exhint style="${btn}flex:1">Dica</button><button type="button" data-coach-retry style="${btn}flex:1">Repetir</button><button type="button" data-coach-skip style="${btn}flex:1">Próximo</button></div>
+          <div style="display:flex;gap:5px"><button type="button" data-coach-copy style="${btn}flex:1">Copiar FEN</button><button type="button" data-coach-exit style="${btn}flex:1">Sair</button></div>
         </div>
       </div>`;
     const find=k=>trainingSection.querySelector("[data-coach-"+k+"]");
-    const toggle=find("toggle"),status=find("status"),feedback=find("feedback"),hintEl=find("hint"),next=find("next"),count=find("count"),startBtn=find("start"),exerciseBox=find("exercise"),mini=find("board"),task=find("task"),resultEl=find("result"),exHintBtn=find("exhint");
+    const toggle=find("toggle"),status=find("status"),feedback=find("feedback"),hintEl=find("hint"),next=find("next"),count=find("count"),startBtn=find("start"),exerciseBox=find("exercise"),task=find("task"),resultEl=find("result"),exHintBtn=find("exhint");
     function setText(el,t){if(el.textContent!==t)el.textContent=t;}
     const normalSection=panel.querySelector('[data-section="analysis"]');
     const normalCards=Array.from(normalSection.children);
@@ -1841,12 +1842,14 @@ async function process(){
     for(const card of normalCards)card.dataset.coachNormalCard="";
     let modeShown=null;
     function syncExclusiveMode(){
-        if(modeShown===enabled)return;
-        modeShown=enabled;
-        panel.dataset.coachMode=String(enabled);coachNotice.hidden=!enabled;
+        const exclusive=enabled||nativeReview;
+        if(modeShown===exclusive)return;
+        modeShown=exclusive;
+        panel.dataset.coachMode=String(exclusive);coachNotice.hidden=!exclusive;
+        noticeTitle.textContent=nativeReview?"Revisão de erro":"Smart Coach ativo";
         renderedKey=null;clearComment();hideMarkers();
         review.textContent="Último lance: aguardando";
-        if(enabled){hint.textContent="Modo treino";mateStatus.style.display="none";}
+        if(exclusive){hint.textContent="Modo treino";mateStatus.style.display="none";}
         resize();
     }
     const badgeRow=find("badge");
@@ -2142,7 +2145,7 @@ async function process(){
     function reset(){generation++;reviewSerial++;hintSerial++;queuedReview=null;queuedHint=null;hintData=null;requestedFen=null;reviewWaiting=false;hintWaiting=null;issue="";retryAt=0;}
     return {sync,observeReview,requestHint,hint,reset,waitingReview:()=>canUse()&&reviewWaiting,waitingHint:fen=>canUse()&&hintWaiting===fen};
 })();
-    function coachMode(){return enabled&&allowed();}
+    function coachMode(){return enabled&&!nativeReview&&allowed();}
     function reset(){
         pending=[];lastFen=null;hintLevel=0;lastFeedback="";lastBadge="";drawKey="";cloud.reset();
     }
@@ -2190,10 +2193,10 @@ async function process(){
         toggle.style.background=enabled?"#777":"#333";
         toggle.firstElementChild.style.transform=enabled?"translateX(16px)":"none";
         toggle.setAttribute("aria-checked",String(enabled));
-        toggle.disabled=!allowed();
-        setText(status,!allowed()?"Aguardando tabuleiro":!enabled?"Desativado":ownOnly?"Desative ‘Só meus lances’":"Ativo");
+        toggle.disabled=nativeReview||!allowed();
+        setText(status,nativeReview?"Revisão de erro":!allowed()?"Aguardando tabuleiro":!enabled?"Desativado":ownOnly?"Desative ‘Só meus lances’":"Ativo");
         showBadge(on&&!ownOnly?lastBadge:"");
-        setText(feedback,on?(pending.length?"Analisando seu lance…":cloud.waitingReview()?"Preparando seu feedback…":lastFeedback||"Faça um lance com o lado do tabuleiro voltado para você."):"Ative o Smart Coach para receber comentários.");
+        setText(feedback,nativeReview?"Resolva a posição no tabuleiro do Chess.com.":on?(pending.length?"Analisando seu lance…":cloud.waitingReview()?"Preparando seu feedback…":lastFeedback||"Faça um lance com o lado do tabuleiro voltado para você."):"Ative o Smart Coach para receber comentários.");
         const themes=new Map();for(const record of records){if(record.topic&&typeof record.topic==="string"&&!record.solves)themes.set(record.topic,(themes.get(record.topic)||0)+1);}
         const focus=[...themes].sort((a,b)=>b[1]-a[1])[0];
         setText(find("focus"),focus?"Seu foco de treino: "+focus[0]+" · "+focus[1]+" erro(s) a revisar.":"Seu foco de treino será definido conforme seus erros.");
@@ -2203,61 +2206,106 @@ async function process(){
         setText(next,hintLevel===0?"Pedir dica":hintLevel===1?"Outra dica":hintLevel===2?"Revelar lance":"Lance revelado");
         setText(hintEl,!on?"Dicas disponíveis com o Coach ativo.":finished?"Partida encerrada.":!ready?"Calculando posição...":hintLevel===0?"Tente encontrar o melhor lance sozinho.":(cloud.hint(current,d,hintLevel)||describe(current,d.move,hintLevel,d)));
         setText(count,records.length+(records.length===1?" posição salva":" posições salvas")+" · "+records.filter(x=>x.solves>0).length+" resolvida(s)"+(storageOK?"":" · armazenamento indisponível"));
-        startBtn.disabled=!allowed()||!records.length;
-        exerciseBox.style.display=allowed()&&exercise?"grid":"none";
-        if(!allowed()){exercise=null;chosen=null;drawKey="";}
+        startBtn.disabled=!records.length;
+        find("clear").disabled=nativeReview||!records.length;
+        exerciseBox.style.display=nativeReview&&exercise?"grid":"none";
+        if(nativeReview)drawExercise();
+    }
+
+    // Native analysis page is the only board used during a saved exercise.
+    function recordId(rec){return String(rec.at)+"-"+rec.best+"-"+rec.played;}
+    function reviewUrl(rec){
+        const u=new URL("https://www.chess.com/analysis");
+        u.searchParams.set("fen",rec.fen);u.searchParams.set("flip",String(parse(rec.fen).turn==="b"));u.searchParams.set("caReview",recordId(rec));return u.href;
+    }
+    function positionMatch(a,b){
+        if(!a||!b)return false;
+        const x=a.trim().split(/\s+/),y=b.trim().split(/\s+/);
+        if(x[0]!==y[0]||x[1]!==y[1]||x[2]!==y[2])return false;
+        if(x[3]===y[3])return true;
+        // FEN exporters can omit an en-passant square when no capture is legal.
+        const legalEP=fen=>{
+            const p=coachBrain.position(fen);if(!p||p.ep<0)return false;
+            const target=squares[p.ep];return p.cells.some((q,i)=>q===(p.t==="w"?"P":"p")&&Boolean(coachBrain.apply(p,squares[i]+target)));
+        };
+        return !legalEP(a)&&!legalEP(b);
     }
     function drawExercise(){
-        if(!exercise)return;
-        const p=parse(exercise.fen),flip=p.turn==="b";
-        task.textContent=(flip?"Pretas":"Brancas")+" jogam · "+({Mistake:"Erro",Blunder:"Erro grave",Inaccuracy:"Imprecisão"}[exercise.label]||"Revisão");
-        mini.replaceChildren();
-        const sequence=Array.from({length:64},(_,i)=>flip?63-i:i);
-        for(const i of sequence){
-            const sq=squares[i],piece=p.cells[i];
-            const b=document.createElement("button");b.type="button";
-            b.setAttribute("aria-label",sq+(piece!=="."?" "+(names[piece.toLowerCase()]||""):""));
-            b.style.cssText="position:relative;aspect-ratio:1;border:0;padding:0;min-width:0;display:grid;place-items:center;cursor:pointer;background:"+((Math.floor(i/8)+i%8)%2?"#666a70":"#c3c5c8")+";color:"+(color(piece)==="w"?"#fff":"#171717")+";font:22px 'Segoe UI Symbol',serif;line-height:1;text-shadow:"+(color(piece)==="w"?"0 0 2px #222":"0 0 1px #aaa")+";";
-            if(chosen===sq)b.style.boxShadow="inset 0 0 0 2px #b026ff";
-            if((solved||exerciseHint>=3)&&[exercise.best.slice(0,2),exercise.best.slice(2,4)].includes(sq))b.style.boxShadow="inset 0 0 0 2px #65b878";
-            b.textContent=glyphs[piece]||"";
-            if((flip?i%8===7:i%8===0)||(flip?i<8:i>=56)){
-                const label=document.createElement("span");label.style.cssText="position:absolute;bottom:1px;left:1px;font:7px Arial;color:#292929;pointer-events:none;text-shadow:none;";
-                label.textContent=((flip?i%8===7:i%8===0)?sq[1]:"")+((flip?i<8:i>=56)?sq[0]:"");b.append(label);
-            }
-            b.onclick=()=>{
-                if(solved||!allowed())return;
-                if(color(piece)===p.turn){chosen=chosen===sq?null:sq;drawExercise();return;}
-                if(!chosen)return;
-                let move=chosen+sq;
-                if(pieceAt(exercise.fen,chosen)?.toLowerCase()==="p"&&/[18]$/.test(sq)){
-                    const promo=prompt("Promover para: q (dama), r (torre), b (bispo), n (cavalo)","q");
-                    if(!promo||!/^[qrbn]$/i.test(promo))return;move+=promo.toLowerCase();
-                }
-                exercise.attempts=(exercise.attempts||0)+1;chosen=null;
-                if(move===exercise.best){solved=true;if(exerciseHint<3)exercise.solves=(exercise.solves||0)+1;exerciseText=exerciseHint<3?"Acertou o lance do motor!":"Lance reproduzido após a solução.";}
-                else exerciseText=move===exercise.played?"Esse foi o lance que você jogou antes. Tente outra opção.":"Não é o lance salvo pelo motor. Tente novamente; pode haver outras boas jogadas.";
-                save();drawExercise();update();
-            };
-            mini.append(b);
+        if(!exercise||!nativeReview)return;
+        const p=parse(exercise.fen);
+        setText(task,(p.turn==="b"?"Pretas":"Brancas")+" jogam · "+({Mistake:"Erro",Blunder:"Erro grave",Inaccuracy:"Imprecisão"}[exercise.label]||"Revisão"));
+        setText(resultEl,exerciseText||"Carregando o tabuleiro do Chess.com…");
+        exHintBtn.disabled=!baseline||attempted||solved||exerciseHint>=3;
+        find("retry").disabled=!exercise;
+    }
+    function initReview(){
+        if(!/^\/analysis(?:\/|$)/.test(location.pathname)){try{sessionStorage.removeItem(reviewSession);}catch{}return;}
+        const query=new URLSearchParams(location.search);
+        let id=query.get("caReview");
+        try{if(id)sessionStorage.setItem(reviewSession,id);else id=sessionStorage.getItem(reviewSession);}catch{}
+        if(!id)return;
+        const rec=records.find(z=>recordId(z)===id);
+        if(!rec){try{sessionStorage.removeItem(reviewSession);}catch{}return;}
+        nativeReview=true;exercise=rec;baseline=null;attempted=false;loadStarted=Date.now();exerciseHint=0;solved=false;
+        exerciseText="Carregando o tabuleiro do Chess.com…";
+        panelVisible=true;panel.style.visibility="visible";panel.inert=false;panel.setAttribute("aria-hidden","false");
+        selectTab("training",false);resize();
+    }
+    function tickReview(board){
+        if(!nativeReview||!exercise)return false;
+        hideMarkers();
+        if(!/^\/analysis(?:\/|$)/.test(location.pathname)){
+            nativeReview=false;exercise=null;baseline=null;try{sessionStorage.removeItem(reviewSession);}catch{}return false;
         }
-        resultEl.textContent=exerciseText;
-        exHintBtn.disabled=solved||exerciseHint>=3;
+        const fen=getFen(board);
+        if(!baseline){
+            if(fen&&positionMatch(fen,exercise.fen)){
+                baseline=fen;exerciseText="Jogue no tabuleiro principal. Desative as sugestões de análise do Chess.com se quiser resolver sem ajuda.";
+            }else if(Date.now()-loadStarted>7000){
+                exerciseText="A posição ainda não foi carregada. Use Copiar FEN e importe em Configurar posição / FEN no Chess.com.";
+            }
+        }else if(!attempted&&fen&&!positionMatch(fen,baseline)){
+            const m=actualMove(baseline,fen);
+            const legal=m&&coachBrain.apply(coachBrain.position(baseline),m);
+            if(legal&&legal.cells.join("")===parse(fen).cells){
+                attempted=true;exercise.attempts=(Number(exercise.attempts)||0)+1;
+                if(m===exercise.best){
+                    solved=true;if(exerciseHint<3)exercise.solves=(Number(exercise.solves)||0)+1;
+                    exerciseText=exerciseHint<3?"Acertou o melhor lance salvo!":"Você reproduziu a solução.";
+                }else if(m===exercise.played){
+                    exerciseText="Você repetiu o erro da partida. Clique em Repetir para tentar outra jogada.";
+                }else{
+                    exerciseText="Não é o lance salvo pelo motor. Pode haver outras boas jogadas. Clique em Repetir para tentar novamente.";
+                }
+                save();
+            }else{
+                exerciseText="A posição foi alterada fora do exercício. Clique em Repetir para voltar ao início.";
+                attempted=true;
+            }
+        }
+        update();
+        return true;
     }
     function openExercise(advance=false){
-        if(!allowed()||!records.length)return;
+        if(!records.length)return;
         const ordered=records.slice().sort((a,b)=>(a.solves||0)-(b.solves||0)||b.at-a.at);
-        const idx=ordered.indexOf(exercise);
-        exercise=ordered[advance&&idx>=0?(idx+1)%ordered.length:0];
-        chosen=null;exerciseHint=0;solved=false;exerciseText="Clique na peça e na casa de destino.";drawExercise();update();resize();
+        const i=ordered.indexOf(exercise),rec=ordered[advance&&i>=0?(i+1)%ordered.length:0];
+        const url=reviewUrl(rec);
+        if(nativeReview){location.assign(url);return;}
+        const link=document.createElement("a");link.href=url;link.target="_blank";link.rel="noopener noreferrer";document.body.append(link);link.click();link.remove();
     }
+
     toggle.onclick=()=>{if(!allowed())return;enabled=!enabled;try{localStorage.setItem("caCoachEnabled",String(enabled));}catch{}reset();hideMarkers();renderedKey=null;update();};
     next.onclick=()=>{if(!next.disabled){hintLevel=Math.min(3,hintLevel+1);if(hintLevel<3)cloud.requestHint(current,cache.get(current));update();}};
     startBtn.onclick=()=>openExercise();
     find("skip").onclick=()=>openExercise(true);
-    find("clear").onclick=()=>{if(!records.length||!confirm("Apagar todas as posições salvas neste navegador?"))return;records=[];exercise=null;chosen=null;save();update();resize();};
-    exHintBtn.onclick=()=>{if(!exercise||solved||!allowed())return;exerciseHint=Math.min(3,exerciseHint+1);exerciseText=describe(exercise.fen,exercise.best,exerciseHint,exercise);drawExercise();};
-    return {coachMode,reset,observe,evaluate,update,dispose:()=>cloud.reset(),hideAnswers:()=>coachMode(),hintLevel:()=>hintLevel};
+    find("clear").onclick=()=>{if(nativeReview||!records.length||!confirm("Apagar todas as posições salvas neste navegador?"))return;records=[];exercise=null;chosen=null;save();update();resize();};
+    find("retry").onclick=()=>{if(nativeReview&&exercise)location.assign(reviewUrl(exercise));};
+    find("copy").onclick=async()=>{if(!exercise)return;try{await navigator.clipboard.writeText(exercise.fen);exerciseText="FEN copiado. Cole em Configurar posição no Chess.com.";drawExercise();}catch{prompt("Copie o FEN da posição:",exercise.fen);}};
+    find("exit").onclick=()=>{if(!nativeReview)return;try{sessionStorage.removeItem(reviewSession);}catch{}const u=new URL(location.href);u.searchParams.delete("caReview");location.assign(u.href);};
+    exHintBtn.onclick=()=>{if(!nativeReview||!exercise||!baseline||attempted||solved)return;exerciseHint=Math.min(3,exerciseHint+1);exerciseText=describe(exercise.fen,exercise.best,exerciseHint,exercise);drawExercise();};
+    initReview();
+    return {coachMode,reset,observe,evaluate,update,tickReview,dispose:()=>cloud.reset(),hideAnswers:()=>coachMode()||nativeReview,hintLevel:()=>hintLevel};
 })();
     let lastStudyState=null;
     function tick() {
@@ -2277,6 +2325,7 @@ async function process(){
             resize();
         }
 
+        if(training.tickReview(getBoard()))return;
         training.update();
         const permitted=studyPage();
         if(permitted!==lastStudyState){
