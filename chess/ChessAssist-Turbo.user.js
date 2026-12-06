@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChessAssist Turbo
 // @namespace    chessassist-study
-// @version      1.7.1
+// @version      1.7.2
 // @description  Stockfish local com fallback remoto e controles em Ajustes
 // @match        https://www.chess.com/*
 // @run-at       document-idle
@@ -143,7 +143,7 @@
                 <img src="https://stockfishchess.org/images/logo/icon_128x128.png" alt="Stockfish" title="Logotipo oficial do Stockfish — Klein Maetschke" width="29" height="29" style="display:block;width:100%;height:100%;object-fit:contain;" referrerpolicy="no-referrer">
             </div>
             <div style="min-width:0;display:flex;flex-direction:column;gap:2px;">
-                <span style="font-size:12px;letter-spacing:.5px;font-weight:700;color:#f2f2f2;">STOCKFISH</span>
+                <span style="font-size:12px;letter-spacing:.5px;font-weight:700;color:#f2f2f2;">STOCKFISH <span style="font-size:9px;color:#aaa;font-weight:400;">v1.7.2</span></span>
                 <span data-engine-mode style="display:inline-flex;align-items:center;gap:5px;align-self:flex-start;padding:2px 6px;border:1px solid #353535;border-radius:5px;background:#101010;color:#bdbdbd;white-space:nowrap;font-size:9px;letter-spacing:.6px;line-height:1.2;font-weight:600;">
                     <span data-engine-dot style="width:5px;height:5px;flex-shrink:0;border-radius:50%;background:#999;"></span>
                     <span data-engine-text>ENGINE READY</span>
