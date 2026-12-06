@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChessAssist Turbo
 // @namespace    chessassist-study
-// @version      1.4.2
+// @version      1.4.3
 // @description  Stockfish local com fallback remoto e controles em Ajustes
 // @match        https://www.chess.com/*
 // @run-at       document-idle
@@ -1822,6 +1822,30 @@ async function process(){
     const find=k=>trainingSection.querySelector("[data-coach-"+k+"]");
     const toggle=find("toggle"),status=find("status"),feedback=find("feedback"),hintEl=find("hint"),next=find("next"),count=find("count"),startBtn=find("start"),exerciseBox=find("exercise"),mini=find("board"),task=find("task"),resultEl=find("result"),exHintBtn=find("exhint");
     function setText(el,t){if(el.textContent!==t)el.textContent=t;}
+    const normalSection=panel.querySelector('[data-section="analysis"]');
+    const normalCards=Array.from(normalSection.children);
+    const coachNotice=document.createElement("div");
+    coachNotice.style.cssText=block;
+    coachNotice.hidden=true;
+    const noticeTitle=document.createElement("b");noticeTitle.textContent="Smart Coach ativo";
+    const noticeText=document.createElement("div");noticeText.textContent="A análise normal está pausada. Use a aba Treino para receber comentários e dicas.";
+    const noticeButton=document.createElement("button");noticeButton.type="button";noticeButton.style.cssText=btn;noticeButton.textContent="Abrir treino";
+    noticeButton.onclick=()=>selectTab("training");
+    coachNotice.append(noticeTitle,noticeText,noticeButton);normalSection.append(coachNotice);
+    const exclusiveStyle=document.createElement("style");
+    exclusiveStyle.textContent='#chess-assist-panel[data-coach-mode="true"] [data-coach-normal-card]{display:none!important} #chess-assist-panel [data-section="analysis"] > [hidden]{display:none!important}';
+    panel.append(exclusiveStyle);
+    for(const card of normalCards)card.dataset.coachNormalCard="";
+    let modeShown=null;
+    function syncExclusiveMode(){
+        if(modeShown===enabled)return;
+        modeShown=enabled;
+        panel.dataset.coachMode=String(enabled);coachNotice.hidden=!enabled;
+        renderedKey=null;clearComment();hideMarkers();
+        review.textContent="Último lance: aguardando";
+        if(enabled){hint.textContent="Modo treino";mateStatus.style.display="none";}
+        resize();
+    }
     const badgeRow=find("badge");
     let renderedBadge=null;
     function showBadge(label){
@@ -1908,6 +1932,7 @@ async function process(){
         });
     }
     function update(){
+        syncExclusiveMode();
         const on=coachMode();
         if(lastFen!==current){lastFen=current;hintLevel=0;}
         toggle.style.background=enabled?"#777":"#333";
@@ -2098,7 +2123,7 @@ async function process(){
                 training.observe(previous,current,ownSide);
                 add(previous);
                 const move = actualMove(previous,current);
-                if (!ownOnly && move && parse(previous).turn!==ownSide) {
+                if (!training.hideAnswers() && !ownOnly && move && parse(previous).turn!==ownSide) {
                     opponentMove = {before:previous,after:current,move};
                     commentKey = null;
                 }
@@ -2131,21 +2156,22 @@ async function process(){
 
         training.evaluate();
         training.update();
-        drawMateStatus(training.hideAnswers()?null:data);
-        const bookMove = training.hideAnswers()?null:bookFor(current);
+        const coaching=training.hideAnswers();
+        if(coaching){mateStatus.style.display="none";mateStatus.textContent="";}
+        else drawMateStatus(data);
+        const bookMove = coaching?null:bookFor(current);
         const displayData = bookMove ? {move:bookMove,book:true} : data;
         const renderKey =
             (bookMove||"")+"|"+current+"|"+
             Boolean(data)+"|"+
             Boolean(previous&&cache.has(previous))+
-            "|"+finished;
+            "|"+finished+"|"+coaching;
 
         if (renderKey!==renderedKey) {
             renderedKey = renderKey;
 
-            if(training.hideAnswers()){hint.textContent="Modo treino · peça uma dica na aba Treino.";mateStatus.style.display="none";}
-            else drawHint(board,displayData);
-            if (!ownOnly) drawReview();
+            if(coaching){hint.textContent="Modo treino · peça uma dica na aba Treino.";mateStatus.style.display="none";}
+            else {drawHint(board,displayData);if(!ownOnly)drawReview();}
         }
 
         if (
@@ -2170,7 +2196,7 @@ async function process(){
             hideMarkers();
         }
 
-        if (!ownOnly && opponentMove) {
+        if (!coaching && !ownOnly && opponentMove) {
             add(opponentMove.before);
             add(opponentMove.after);
             drawOpponentComment();
