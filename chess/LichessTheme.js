@@ -222,6 +222,65 @@
     syncBadges();
     setStatus('Selos de lances: '+(badgesEnabled()?'ativados':'desativados'));
   }
+
+  const COACH_KEY='myChessTheme_mittensCoach_v1';
+  // Official coach artwork: https://www.chess.com/news/view/announcing-mittens-and-other-coaches
+  const MITTENS_AVATAR='https://images.chesscomfiles.com/uploads/v1/images_users/tiny_mce/PedroPinhata/phpci8h1oofdma4cKTS2Xb.png';
+  const coachEnabled=()=>GM_getValue(COACH_KEY,true)!==false;
+  const MITTENS_LINES={
+    // Documented Mittens quotes: https://www.chess.com/blog/colorfulcake/mittens-the-feline-enigma
+    // Other lines are original Portuguese reactions inspired by the character.
+    start:['Meow, you must not fear.','Miau. O tabuleiro aguarda sua decisão.','As peças já sabem o que vai acontecer. E você?','Hehehehehehehehe!'],
+    good:['Miau. Você encontrou o caminho.','Interessante... minhas patinhas aprovam.','Uma boa jogada. Continue, pequeno mortal.','Hehehe. Agora encontre a próxima.'],
+    fail:['Miau... o universo tinha outros planos.','Uma peça se moveu. A solução, não.','Respire. Observe os xeques, capturas e ameaças.','Até os mortais podem aprender com seus erros.'],
+    hint:['Miau. Observe a peça que o tabuleiro destacou.','O destino começa com esta peça. Hehehe.','Uma pequena revelação para suas patinhas.'],
+    complete:['Miau! Mais um mistério resolvido.','Hehehe. O próximo desafio já espera por você.','Você sobreviveu a este tabuleiro. Por enquanto.']
+  };
+  let coachState='', coachLine='', coachIndex=0;
+  function syncCoach(){
+    if(!document.body)return;
+    const panel=document.querySelector('main.puzzle .puzzle__feedback');
+    const on=coachEnabled()&&!!panel;
+    document.body.classList.toggle('cct-mittens',on);
+    const btn=document.getElementById('cct-coach-toggle');
+    if(btn){btn.setAttribute('aria-pressed',String(coachEnabled()));btn.querySelector('.cct-badge-switch')?.setAttribute('data-on',String(coachEnabled()));}
+    if(!on){coachState='';return;}
+    const hintGroup=panel.querySelector('.view_solution');
+    const hintButtons=hintGroup?.querySelectorAll('button');
+    const hintActive=hintButtons?.length>=2&&hintButtons[0].classList.contains('button')&&!hintButtons[0].classList.contains('button-empty');
+    const state=panel.classList.contains('after')?'complete':hintActive?'hint':panel.classList.contains('fail')?'fail':panel.classList.contains('good')?'good':'start';
+    const puzzleId=document.querySelector('.puzzle__side__metas .infos.puzzle a')?.getAttribute('href')||location.pathname;
+    const activeMove=document.querySelector('.puzzle__moves move.active')?.getAttribute('p')||'';
+    const key=puzzleId+'|'+state+'|'+activeMove;
+    if(key!==coachState){
+      coachState=key;
+      const lines=MITTENS_LINES[state];
+      coachLine=lines[coachIndex++%lines.length];
+    }
+    const target=panel.querySelector('.instruction')||panel.querySelector('.complete');
+    if(target&&target.getAttribute('data-cct-mittens-line')!==coachLine)target.setAttribute('data-cct-mittens-line',coachLine);
+  }
+  function toggleCoach(){
+    GM_setValue(COACH_KEY,!coachEnabled());syncCoach();
+    if(coachEnabled())refreshTheme().catch(console.error);
+    setStatus('Coach Mittens: '+(coachEnabled()?'ativado':'desativado'));
+  }
+  function coachRules(){
+    const image=imgCache.get(MITTENS_AVATAR)||MITTENS_AVATAR;
+    return [
+      'body.cct-mittens .puzzle__feedback .player{align-items:center!important;gap:12px!important}',
+      'body.cct-mittens .puzzle__feedback .player .no-square,body.cct-mittens .puzzle__feedback .player .icon{width:78px!important;height:92px!important;flex:0 0 78px!important;margin:0!important;background:transparent url('+JSON.stringify(image)+') center bottom/contain no-repeat!important;border-radius:0!important;color:transparent!important;text-shadow:none!important;box-shadow:none!important}',
+      'body.cct-mittens .puzzle__feedback .player .no-square piece{opacity:0!important}',
+      'body.cct-mittens .puzzle__feedback .instruction[data-cct-mittens-line]::after{content:"Mittens: " attr(data-cct-mittens-line);display:block;margin-top:8px;padding-top:8px;border-top:1px solid #bdbbb54d;font:500 13px/1.45 Arial,sans-serif;color:inherit;white-space:normal}',
+      'body.cct-mittens .puzzle__feedback.after .complete[data-cct-mittens-line]::before{content:"";display:block;width:90px;height:106px;margin:0 auto 12px;background:url('+JSON.stringify(image)+') center bottom/contain no-repeat}',
+      'body.cct-mittens .puzzle__feedback.after .complete[data-cct-mittens-line]::after{content:"Mittens: " attr(data-cct-mittens-line);display:block;font:500 14px/1.5 Arial,sans-serif;margin:12px auto;padding:12px 16px;border-radius:8px;background:#f8f7f4;color:#302e2b;text-align:left;white-space:normal}',
+      '#cct-coach-toggle .cct-badge-switch{margin-left:auto;width:26px;height:15px;min-width:26px;border-radius:10px;background:#57544f;position:relative}',
+      '#cct-coach-toggle .cct-badge-switch::after{content:"";position:absolute;left:2px;top:2px;width:11px;height:11px;border-radius:50%;background:#e8e6e2}',
+      '#cct-coach-toggle .cct-badge-switch[data-on=true]{background:#81b64c}',
+      '#cct-coach-toggle .cct-badge-switch[data-on=true]::after{transform:translateX(11px)}'
+    ];
+  }
+
   const PUZZLE_LAYOUT_KEY='myChessTheme_puzzleLayout_v1';
   const FOCUS_KEY='myChessTheme_puzzleFocus_v1';
   const PUZZLE_LAYOUT_CSS = `
@@ -485,9 +544,12 @@ body.cct-puzzle-ui.cct-focus #cct-focus-toggle{background:#3b3834;color:#f1efeb}
     const badgeButton=document.createElement('button');badgeButton.type='button';badgeButton.id='cct-badges-toggle';badgeButton.className='cct-nav-item';
     badgeButton.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><span>Selos</span><span class="cct-badge-switch" aria-hidden="true"></span>';
     badgeButton.onclick=toggleBadges;nav.append(badgeButton);
+    const coachButton=document.createElement('button');coachButton.type='button';coachButton.id='cct-coach-toggle';coachButton.className='cct-nav-item';
+    coachButton.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 3l5 4h6l5-4v10a8 8 0 0 1-16 0z"/><path d="M8 12h1m6 0h1m-6 4 2 1 2-1"/></svg><span>Mittens</span><span class="cct-badge-switch" aria-hidden="true"></span>';
+    coachButton.onclick=toggleCoach;nav.append(coachButton);
     const bottom=document.createElement('div');bottom.className='cct-nav-bottom';
     bottom.append(link('search','Pesquisar','/player','#9b9894'),link('mail','Mensagens','/inbox','#9b9894'),link('account','Minha conta','/account/preferences/game-display','#9b9894'));
-    const restore=document.createElement('button');restore.className='cct-nav-item';restore.type='button';restore.innerHTML=icon('board')+'<span>Layout original</span>';restore.onclick=()=>{GM_setValue(PUZZLE_LAYOUT_KEY,false);setupPuzzleLayout();window.dispatchEvent(new Event('resize'));};bottom.append(restore);nav.append(bottom);root.append(nav);syncBadges();
+    const restore=document.createElement('button');restore.className='cct-nav-item';restore.type='button';restore.innerHTML=icon('board')+'<span>Layout original</span>';restore.onclick=()=>{GM_setValue(PUZZLE_LAYOUT_KEY,false);setupPuzzleLayout();window.dispatchEvent(new Event('resize'));};bottom.append(restore);nav.append(bottom);root.append(nav);syncBadges();syncCoach();
     requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')));
   }
   function apply() {
@@ -510,9 +572,10 @@ body.cct-puzzle-ui.cct-focus #cct-focus-toggle{background:#3b3834;color:#f1efeb}
       rules.push(`html body .cg-wrap piece.${role}.${side},html body cg-board piece.${role}.${side},html body .cg-wrap .piece.${role}.${side},html body #promotion-choice piece.${role}.${side}{background-image:${cssUrl(u)} !important;background-size:contain !important;background-repeat:no-repeat !important;background-position:center !important;}`);
     }
     if(markersEnabled()) rules.push(...markerRules());
-    rules.push(PUZZLE_LAYOUT_CSS,BADGE_CSS);
+    rules.push(PUZZLE_LAYOUT_CSS,BADGE_CSS,...coachRules());
     syncBadges();
     setupPuzzleLayout();
+    syncCoach();
     if(!style||!style.isConnected){
       document.getElementById('my-chesscom-theme-css')?.remove();
       style=document.createElement('style');style.id='my-chesscom-theme-css';
@@ -614,15 +677,21 @@ body.cct-puzzle-ui.cct-focus #cct-focus-toggle{background:#3b3834;color:#f1efeb}
   async function refreshTheme(){
     apply();
     const t=getTheme();
-    const urls=[...new Set([t.board||FALLBACK_BOARD,...Object.values(t.pieces)])].filter(u=>valid(u)&&!u.startsWith('data:')&&!imgCache.has(u));
+    const urls=[...new Set([t.board||FALLBACK_BOARD,...Object.values(t.pieces),...(coachEnabled()&&document.querySelector('main.puzzle')?[MITTENS_AVATAR]:[])])].filter(u=>valid(u)&&!u.startsWith('data:')&&!imgCache.has(u));
     await Promise.all(urls.map(async u=>{const result=await portable(u);if(result&&result.startsWith('data:'))imgCache.set(u,result);}));
     apply();
   }
   if(isLichess){
-    setStatus('Chess.com Theme 2.3 · '+(getTheme().board===LIGHT_BOARD?'Light':getTheme().board?'tabuleiro salvo':'Light'));
+    setStatus('Chess.com Theme 2.4 · '+(getTheme().board===LIGHT_BOARD?'Light':getTheme().board?'tabuleiro salvo':'Light'));
     GM_registerMenuCommand('Alternar layout Chess.com dos problemas',()=>{GM_setValue(PUZZLE_LAYOUT_KEY,GM_getValue(PUZZLE_LAYOUT_KEY,true)===false);setupPuzzleLayout();window.dispatchEvent(new Event('resize'));});
     GM_registerMenuCommand('Ativar/desativar modo foco',()=>toggleFocus());
     GM_registerMenuCommand('Mostrar/ocultar selos dos lances',toggleBadges);
+    GM_registerMenuCommand('Ativar/desativar coach Mittens',toggleCoach);
+    let coachFrame=0;
+    new MutationObserver(records=>{
+      if(coachFrame||!records.some(r=>r.target.closest?.('.puzzle__feedback,.puzzle__moves,.puzzle__side__metas')||[...r.addedNodes].some(n=>n.nodeType===1&&(n.matches?.('.puzzle__feedback,main.puzzle')||n.querySelector?.('.puzzle__feedback')))))return;
+      coachFrame=requestAnimationFrame(()=>{coachFrame=0;syncCoach();});
+    }).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','p','href']});
     document.addEventListener('keydown',e=>{
       if(e.key==='Escape'&&!e.defaultPrevented&&document.body.classList.contains('cct-focus')&&!document.querySelector('dialog[open],.promotion-choice,#promotion-choice'))toggleFocus(false);
     });
@@ -641,8 +710,8 @@ body.cct-puzzle-ui.cct-focus #cct-focus-toggle{background:#3b3834;color:#f1efeb}
     refreshTheme().catch(e=>{console.error('[Chess.com Theme]',e);setStatus('Tema: erro ao carregar imagens');});
     GM_registerMenuCommand('Ativar/desativar indicadores Chess.com',()=>{const next=!markersEnabled();GM_setValue(MARKERS_KEY,next);apply();alert('Indicadores Chess.com: '+(next?'ativados':'desativados'));});
     GM_registerMenuCommand('Reaplicar tema salvo',()=>refreshTheme().then(()=>setStatus('Tema reaplicado')));
-    GM_registerMenuCommand('Diagnóstico do tema',()=>{const b=document.querySelector('cg-board');alert('Versão: 2.3 | Tabuleiros: '+document.querySelectorAll('cg-board').length+' | Light: '+(getTheme().board===LIGHT_BOARD?'sim':'não')+' | CSS: '+(b?getComputedStyle(b).backgroundImage.slice(0,200):'sem tabuleiro')+' | Pseudo: '+(b?getComputedStyle(b,'::before').backgroundImage.slice(0,100):'-'));});
+    GM_registerMenuCommand('Diagnóstico do tema',()=>{const b=document.querySelector('cg-board');alert('Versão: 2.4 | Tabuleiros: '+document.querySelectorAll('cg-board').length+' | Light: '+(getTheme().board===LIGHT_BOARD?'sim':'não')+' | CSS: '+(b?getComputedStyle(b).backgroundImage.slice(0,200):'sem tabuleiro')+' | Pseudo: '+(b?getComputedStyle(b,'::before').backgroundImage.slice(0,100):'-'));});
     GM_registerMenuCommand('Restaurar indicadores Light',()=>{GM_setValue(MARKER_STYLE_KEY,null);apply();});
-    if(typeof GM_addValueChangeListener==='function'){GM_addValueChangeListener(KEY,()=>refreshTheme());GM_addValueChangeListener(MARKER_STYLE_KEY,()=>apply());GM_addValueChangeListener(BADGES_KEY,syncBadges);}
+    if(typeof GM_addValueChangeListener==='function'){GM_addValueChangeListener(KEY,()=>refreshTheme());GM_addValueChangeListener(MARKER_STYLE_KEY,()=>apply());GM_addValueChangeListener(BADGES_KEY,syncBadges);GM_addValueChangeListener(COACH_KEY,syncCoach);}
   }
 })();
