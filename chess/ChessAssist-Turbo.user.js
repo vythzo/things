@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChessAssist Turbo
 // @namespace    chessassist-study
-// @version      1.6.1
+// @version      1.6.2
 // @description  Stockfish local com fallback remoto e controles em Ajustes
 // @match        https://www.chess.com/*
 // @run-at       document-idle
@@ -2057,7 +2057,7 @@ async function process(){
     const cloud=(function cloudCoach(){
     const transport=typeof coachTransport!=="undefined"?coachTransport:null;
     const state=find("ai-state");
-    let generation=0,busy=false,lastCall=0,queuedReview=null,queuedHint=null,reviewSerial=0,hintSerial=0,hintData=null,issue="",retryAt=0;
+    let generation=0,busy=false,lastCall=0,queuedReview=null,queuedHint=null,reviewSerial=0,hintSerial=0,hintData=null,issue="",retryAt=0,reviewWaiting=false,hintWaiting=null;
     const allowedNow=()=>{
       const path=location.pathname.replace(/\/+$/,"");
       if(/^\/(?:analysis|practice|lessons|bots)(?:\/|$)/i.test(path)||/^\/play\/computer(?:\/|$)/i.test(path))return true;
@@ -2076,7 +2076,8 @@ async function process(){
     }
     function sync(){
       const on=coachMode(),key=configured(),allowed=allowedNow();
-      if(!on||!allowed||!key){if(queuedReview||queuedHint||hintData){generation++;queuedReview=null;queuedHint=null;hintData=null;} }
+      if(!on||!allowed||!key){if(queuedReview||queuedHint||hintData||reviewWaiting||hintWaiting){generation++;queuedReview=null;queuedHint=null;hintData=null;reviewWaiting=false;hintWaiting=null;requestedFen=null;} }
+      if(hintWaiting&&hintWaiting!==current){hintWaiting=null;requestedFen=null;hintSerial++;queuedHint=null;}
       const text=!on?"":!transport?"Atualize o Loader para usar a IA.":!key?"Configure a chave Groq no Tampermonkey.":!allowed?"IA disponível em treino e revisão.":issue&&Date.now()<retryAt?issue:busy?"Groq · analisando…":"Groq · ativa";
       setText(state,text);
       state.style.display=text?"":"none";
@@ -2096,41 +2097,50 @@ async function process(){
         if(job.kind==="review"){
           if(job.serial!==reviewSerial)return;
           const result=tidy(answer,650);if(!result)throw Error("Resposta vazia");
-          lastFeedback=result;
+          lastFeedback=result;reviewWaiting=false;
         }else{
           if(job.serial!==hintSerial||job.fen!==current)return;
           const match=String(answer).match(/\{[\s\S]*\}/);
           let data;try{data=JSON.parse(match?.[0]||"");}catch{throw Error("Resposta de dica inválida");}
           const first=tidy(data.first,190),second=tidy(data.second,190);
-          hintData={fen:job.fen,first:hintSafe(first,job.data,1)?first:"",second:hintSafe(second,job.data,2)?second:""};
+          hintData={fen:job.fen,first:hintSafe(first,job.data,1)?first:"",second:hintSafe(second,job.data,2)?second:""};hintWaiting=null;
         }
         issue="";retryAt=0;
       }catch(e){
-        if(token===generation){issue=/limite|429/i.test(String(e?.message))?"Limite da Groq · usando modo local.":"Groq indisponível · usando modo local.";retryAt=Date.now()+(/limite|429/i.test(String(e?.message))?60000:10000);}
+        if(token===generation){
+          if(job.kind==="review"&&job.serial===reviewSerial)reviewWaiting=false;
+          if(job.kind==="hint"&&job.serial===hintSerial)hintWaiting=null;
+          queuedReview=null;queuedHint=null;reviewWaiting=false;hintWaiting=null;
+          issue=/limite|429/i.test(String(e?.message))?"Limite da Groq · usando modo local.":"Groq indisponível · usando modo local.";retryAt=Date.now()+(/limite|429/i.test(String(e?.message))?60000:10000);
+        }
       }finally{busy=false;if(active)sync();}
     }
     function observeReview(x,a,b,v,insight){
       reviewSerial++;
-      if(!canUse())return;
+      reviewWaiting=false;queuedReview=null;
+      if(!canUse()||Date.now()<retryAt)return;
+      reviewWaiting=true;
       queuedReview={kind:"review",serial:reviewSerial,data:{before:x.before,after:x.after,played:v.move,side:v.side,classification:v.label,beforeEngine:compact(a),afterEngine:compact(b),verifiedExplanation:String(insight?.text||lastFeedback).slice(0,1800),commonErrors:themes()}};
       sync();
     }
     function requestHint(fen,d){
-      if(!canUse()||!fen||!d?.move||d.provisional||hintData?.fen===fen)return;
+      if(!canUse()||Date.now()<retryAt||!fen||!d?.move||d.provisional||hintData?.fen===fen)return;
       if(queuedHint?.fen===fen||requestedFen===fen)return;
-      requestedFen=fen;
+      requestedFen=fen;hintWaiting=fen;
       queuedHint={kind:"hint",fen,serial:++hintSerial,data:{fen,engine:compact(d),verifiedHint:describe(fen,d.move,1,d),piece:names[pieceAt(fen,d.move.slice(0,2))?.toLowerCase()]||"peça"}};
       sync();
     }
     let requestedFen=null;
     function hint(fen,d,stage){
-      if(!canUse()||hintData?.fen!==fen)return null;
+      if(!canUse()||stage>=3)return null;
+      if(hintWaiting===fen)return "Preparando sua dica…";
+      if(hintData?.fen!==fen)return null;
       if(stage===1&&hintData.first)return hintData.first;
       if(stage===2&&hintData.second)return describe(fen,d.move,2,d)+" "+hintData.second;
       return null;
     }
-    function reset(){generation++;reviewSerial++;hintSerial++;queuedReview=null;queuedHint=null;hintData=null;requestedFen=null;issue="";retryAt=0;}
-    return {sync,observeReview,requestHint,hint,reset};
+    function reset(){generation++;reviewSerial++;hintSerial++;queuedReview=null;queuedHint=null;hintData=null;requestedFen=null;reviewWaiting=false;hintWaiting=null;issue="";retryAt=0;}
+    return {sync,observeReview,requestHint,hint,reset,waitingReview:()=>canUse()&&reviewWaiting,waitingHint:fen=>canUse()&&hintWaiting===fen};
 })();
     function coachMode(){return enabled&&allowed();}
     function reset(){
@@ -2183,13 +2193,13 @@ async function process(){
         toggle.disabled=!allowed();
         setText(status,!allowed()?"Aguardando tabuleiro":!enabled?"Desativado":ownOnly?"Desative ‘Só meus lances’":"Ativo");
         showBadge(on&&!ownOnly?lastBadge:"");
-        setText(feedback,on?(lastFeedback||"Faça um lance com o lado do tabuleiro voltado para você."):"Ative o Smart Coach para receber comentários.");
+        setText(feedback,on?(pending.length?"Analisando seu lance…":cloud.waitingReview()?"Preparando seu feedback…":lastFeedback||"Faça um lance com o lado do tabuleiro voltado para você."):"Ative o Smart Coach para receber comentários.");
         const themes=new Map();for(const record of records){if(record.topic&&typeof record.topic==="string"&&!record.solves)themes.set(record.topic,(themes.get(record.topic)||0)+1);}
         const focus=[...themes].sort((a,b)=>b[1]-a[1])[0];
         setText(find("focus"),focus?"Seu foco de treino: "+focus[0]+" · "+focus[1]+" erro(s) a revisar.":"Seu foco de treino será definido conforme seus erros.");
         const d=current?cache.get(current):null;
         const ready=on&&!finished&&Boolean(d?.move)&&!d.provisional;
-        next.disabled=!ready||hintLevel>=3;
+        next.disabled=!ready||hintLevel>=3||(hintLevel>0&&cloud.waitingHint(current));
         setText(next,hintLevel===0?"Pedir dica":hintLevel===1?"Outra dica":hintLevel===2?"Revelar lance":"Lance revelado");
         setText(hintEl,!on?"Dicas disponíveis com o Coach ativo.":finished?"Partida encerrada.":!ready?"Calculando posição...":hintLevel===0?"Tente encontrar o melhor lance sozinho.":(cloud.hint(current,d,hintLevel)||describe(current,d.move,hintLevel,d)));
         setText(count,records.length+(records.length===1?" posição salva":" posições salvas")+" · "+records.filter(x=>x.solves>0).length+" resolvida(s)"+(storageOK?"":" · armazenamento indisponível"));
