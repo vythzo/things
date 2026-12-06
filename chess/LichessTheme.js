@@ -236,7 +236,69 @@
     hint:['Miau. Observe a peça que o tabuleiro destacou.','O destino começa com esta peça. Hehehe.','Uma pequena revelação para suas patinhas.'],
     complete:['Miau! Mais um mistério resolvido.','Hehehe. O próximo desafio já espera por você.','Você sobreviveu a este tabuleiro. Por enquanto.']
   };
+  const MITTENS_ANIM_KEY='myChessTheme_mittensAnimations_v1';
+  const MITTENS_MEDIA_KEY='myChessTheme_mittensMedia_v1';
+  const animationsEnabled=()=>GM_getValue(MITTENS_ANIM_KEY,true)!==false;
+  const mittensMedia=()=>GM_getValue(MITTENS_MEDIA_KEY,{})||{};
   let coachState='', coachLine='', coachIndex=0;
+  let coachMotionTarget=null,coachMotionKey='',coachMediaKey='';
+  const motionFrames={
+    start:[{transform:'translateY(7px) scale(.93)',opacity:.5},{transform:'translateY(-3px) scale(1.03)',opacity:1,offset:.65},{transform:'none',opacity:1}],
+    good:[{transform:'none'},{transform:'translateY(-9px) rotate(-4deg) scale(1.06)',offset:.32},{transform:'translateY(1px) rotate(3deg)',offset:.68},{transform:'none'}],
+    fail:[{transform:'none'},{transform:'rotate(-8deg) translateX(-3px)',offset:.25},{transform:'rotate(6deg) translateX(3px)',offset:.5},{transform:'rotate(-3deg)',offset:.75},{transform:'none'}],
+    hint:[{transform:'none'},{transform:'translateY(-2px) rotate(-7deg) scale(1.04)',offset:.42},{transform:'rotate(-7deg)',offset:.7},{transform:'none'}],
+    complete:[{transform:'scale(.94)'},{transform:'translateY(-11px) rotate(-5deg) scale(1.08)',offset:.3},{transform:'translateY(-5px) rotate(4deg)',offset:.52},{transform:'translateY(-7px) scale(1.04)',offset:.72},{transform:'none'}]
+  };
+  function syncCoachMotion(panel,state,key){
+    const target=panel.querySelector('.player .no-square,.player .icon')||panel.querySelector('.complete');
+    if(!target)return;
+    const animated=animationsEnabled()&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const media=animated?mittensMedia()[state]:null;
+    const signature=key+'|'+animated+'|'+(media?.id||'');
+    if(coachMotionTarget===target&&coachMotionKey===signature)return;
+    if(coachMotionTarget){coachMotionTarget.querySelector('.cct-mittens-media')?.remove();coachMotionTarget.removeAttribute('data-cct-mittens-media');}
+    coachMotionTarget=target;coachMotionKey=signature;
+    target.querySelector('.cct-mittens-media')?.remove();
+    target.removeAttribute('data-cct-mittens-media');
+    if(!animated)return;
+    if(media?.src){
+      const node=document.createElement(media.type.startsWith('video/')?'video':'img');
+      node.className='cct-mittens-media';
+      if(node.tagName==='VIDEO'){node.muted=true;node.playsInline=true;node.autoplay=true;node.loop=state==='start';}
+      node.addEventListener('error',()=>{node.remove();target.removeAttribute('data-cct-mittens-media');},{once:true});
+      node.src=media.src;
+      target.prepend(node);target.setAttribute('data-cct-mittens-media','');
+      if(node.tagName==='VIDEO')node.play().catch(()=>{node.remove();target.removeAttribute('data-cct-mittens-media');});
+      return;
+    }
+    if(typeof target.animate==='function'){
+      // Animate the portrait only; the instructional text stays still.
+      if(target.classList.contains('complete')){
+        target.setAttribute('data-cct-mittens-motion',state);
+        target.setAttribute('data-cct-mittens-motion-key',String(coachIndex%2));
+      }else{
+        target.getAnimations().forEach(a=>{if(a.id==='cct-mittens-reaction')a.cancel();});
+        const a=target.animate(motionFrames[state]||motionFrames.start,{duration:state==='complete'?950:660,easing:'ease-in-out',fill:'none'});
+        a.id='cct-mittens-reaction';
+      }
+    }
+  }
+  function toggleMittensAnimations(){
+    GM_setValue(MITTENS_ANIM_KEY,!animationsEnabled());coachMotionKey='';syncCoach();
+    setStatus('Animações Mittens: '+(animationsEnabled()?'ativadas':'desativadas'));
+  }
+  function importMittensAnimation(state){
+    const input=document.createElement('input');input.type='file';input.accept='image/gif,image/webp,image/apng,image/png,video/webm,video/mp4';
+    input.onchange=async()=>{
+      const f=input.files?.[0];if(!f)return;
+      if(f.size>12*1024*1024){alert('Escolha uma animação de até 12 MB.');return;}
+      if(!/^(image\/(gif|webp|apng|png)|video\/(webm|mp4))$/.test(f.type)){alert('Formato de animação não suportado.');return;}
+      const src=await dataUrl(f);
+      GM_setValue(MITTENS_MEDIA_KEY,{...mittensMedia(),[state]:{id:Date.now(),src,type:f.type}});
+      coachMotionKey='';syncCoach();setStatus('Animação importada: '+state);
+    };
+    input.click();
+  }
   function syncCoach(){
     if(!document.body)return;
     const panel=document.querySelector('main.puzzle .puzzle__feedback');
@@ -244,7 +306,11 @@
     document.body.classList.toggle('cct-mittens',on);
     const btn=document.getElementById('cct-coach-toggle');
     if(btn){btn.setAttribute('aria-pressed',String(coachEnabled()));btn.querySelector('.cct-badge-switch')?.setAttribute('data-on',String(coachEnabled()));}
-    if(!on){coachState='';return;}
+    if(!on){
+      coachState='';coachMotionKey='';
+      if(coachMotionTarget){coachMotionTarget.querySelector('.cct-mittens-media')?.remove();coachMotionTarget.removeAttribute('data-cct-mittens-media');coachMotionTarget=null;}
+      return;
+    }
     const hintGroup=panel.querySelector('.view_solution');
     const hintButtons=hintGroup?.querySelectorAll('button');
     const hintActive=hintButtons?.length>=2&&hintButtons[0].classList.contains('button')&&!hintButtons[0].classList.contains('button-empty');
@@ -259,6 +325,7 @@
     }
     const target=panel.querySelector('.instruction')||panel.querySelector('.complete');
     if(target&&target.getAttribute('data-cct-mittens-line')!==coachLine)target.setAttribute('data-cct-mittens-line',coachLine);
+    syncCoachMotion(panel,state,key);
   }
   function toggleCoach(){
     GM_setValue(COACH_KEY,!coachEnabled());syncCoach();
@@ -274,6 +341,14 @@
       'body.cct-mittens .puzzle__feedback .instruction[data-cct-mittens-line]::after{content:"Mittens: " attr(data-cct-mittens-line);display:block;margin-top:8px;padding-top:8px;border-top:1px solid #bdbbb54d;font:500 13px/1.45 Arial,sans-serif;color:inherit;white-space:normal}',
       'body.cct-mittens .puzzle__feedback.after .complete[data-cct-mittens-line]::before{content:"";display:block;width:90px;height:106px;margin:0 auto 12px;background:url('+JSON.stringify(image)+') center bottom/contain no-repeat}',
       'body.cct-mittens .puzzle__feedback.after .complete[data-cct-mittens-line]::after{content:"Mittens: " attr(data-cct-mittens-line);display:block;font:500 14px/1.5 Arial,sans-serif;margin:12px auto;padding:12px 16px;border-radius:8px;background:#f8f7f4;color:#302e2b;text-align:left;white-space:normal}',
+      'body.cct-mittens .puzzle__feedback .player [data-cct-mittens-media]{position:relative;background:none!important}',
+      'body.cct-mittens .cct-mittens-media{display:block!important;object-fit:contain;width:100%;height:100%;max-width:100%;pointer-events:none}',
+      'body.cct-mittens .puzzle__feedback .player .cct-mittens-media{position:absolute;inset:0}',
+      'body.cct-mittens .puzzle__feedback .complete[data-cct-mittens-media]::before{display:none!important}',
+      'body.cct-mittens .puzzle__feedback .complete>.cct-mittens-media{width:90px;height:106px;margin:0 auto 12px}',
+      '@keyframes cct-mittens-celebrate-a{0%,100%{transform:none}30%{transform:translateY(-10px) rotate(-5deg) scale(1.08)}60%{transform:translateY(-4px) rotate(4deg)}}',
+      '@keyframes cct-mittens-celebrate-b{0%,100%{transform:none}30%{transform:translateY(-10px) rotate(-5deg) scale(1.08)}60%{transform:translateY(-4px) rotate(4deg)}}',
+      '@media(prefers-reduced-motion:no-preference){body.cct-mittens .complete[data-cct-mittens-motion="complete"][data-cct-mittens-motion-key="0"]::before{animation:cct-mittens-celebrate-a .95s ease-in-out}body.cct-mittens .complete[data-cct-mittens-motion="complete"][data-cct-mittens-motion-key="1"]::before{animation:cct-mittens-celebrate-b .95s ease-in-out}}',
       '#cct-coach-toggle .cct-badge-switch{margin-left:auto;width:26px;height:15px;min-width:26px;border-radius:10px;background:#57544f;position:relative}',
       '#cct-coach-toggle .cct-badge-switch::after{content:"";position:absolute;left:2px;top:2px;width:11px;height:11px;border-radius:50%;background:#e8e6e2}',
       '#cct-coach-toggle .cct-badge-switch[data-on=true]{background:#81b64c}',
@@ -682,11 +757,14 @@ body.cct-puzzle-ui.cct-focus #cct-focus-toggle{background:#3b3834;color:#f1efeb}
     apply();
   }
   if(isLichess){
-    setStatus('Chess.com Theme 2.4 · '+(getTheme().board===LIGHT_BOARD?'Light':getTheme().board?'tabuleiro salvo':'Light'));
+    setStatus('Chess.com Theme 2.5 · '+(getTheme().board===LIGHT_BOARD?'Light':getTheme().board?'tabuleiro salvo':'Light'));
     GM_registerMenuCommand('Alternar layout Chess.com dos problemas',()=>{GM_setValue(PUZZLE_LAYOUT_KEY,GM_getValue(PUZZLE_LAYOUT_KEY,true)===false);setupPuzzleLayout();window.dispatchEvent(new Event('resize'));});
     GM_registerMenuCommand('Ativar/desativar modo foco',()=>toggleFocus());
     GM_registerMenuCommand('Mostrar/ocultar selos dos lances',toggleBadges);
     GM_registerMenuCommand('Ativar/desativar coach Mittens',toggleCoach);
+    GM_registerMenuCommand('Ativar/desativar animações Mittens',toggleMittensAnimations);
+    for(const [state,label] of Object.entries({start:'início',good:'acerto',fail:'erro',hint:'dica',complete:'conclusão'}))GM_registerMenuCommand('Importar animação Mittens: '+label,()=>importMittensAnimation(state));
+    GM_registerMenuCommand('Restaurar animações Mittens',()=>{GM_setValue(MITTENS_MEDIA_KEY,{});coachMotionKey='';syncCoach();});
     let coachFrame=0;
     new MutationObserver(records=>{
       if(coachFrame||!records.some(r=>r.target.closest?.('.puzzle__feedback,.puzzle__moves,.puzzle__side__metas')||[...r.addedNodes].some(n=>n.nodeType===1&&(n.matches?.('.puzzle__feedback,main.puzzle')||n.querySelector?.('.puzzle__feedback')))))return;
@@ -710,7 +788,7 @@ body.cct-puzzle-ui.cct-focus #cct-focus-toggle{background:#3b3834;color:#f1efeb}
     refreshTheme().catch(e=>{console.error('[Chess.com Theme]',e);setStatus('Tema: erro ao carregar imagens');});
     GM_registerMenuCommand('Ativar/desativar indicadores Chess.com',()=>{const next=!markersEnabled();GM_setValue(MARKERS_KEY,next);apply();alert('Indicadores Chess.com: '+(next?'ativados':'desativados'));});
     GM_registerMenuCommand('Reaplicar tema salvo',()=>refreshTheme().then(()=>setStatus('Tema reaplicado')));
-    GM_registerMenuCommand('Diagnóstico do tema',()=>{const b=document.querySelector('cg-board');alert('Versão: 2.4 | Tabuleiros: '+document.querySelectorAll('cg-board').length+' | Light: '+(getTheme().board===LIGHT_BOARD?'sim':'não')+' | CSS: '+(b?getComputedStyle(b).backgroundImage.slice(0,200):'sem tabuleiro')+' | Pseudo: '+(b?getComputedStyle(b,'::before').backgroundImage.slice(0,100):'-'));});
+    GM_registerMenuCommand('Diagnóstico do tema',()=>{const b=document.querySelector('cg-board');alert('Versão: 2.5 | Tabuleiros: '+document.querySelectorAll('cg-board').length+' | Light: '+(getTheme().board===LIGHT_BOARD?'sim':'não')+' | CSS: '+(b?getComputedStyle(b).backgroundImage.slice(0,200):'sem tabuleiro')+' | Pseudo: '+(b?getComputedStyle(b,'::before').backgroundImage.slice(0,100):'-'));});
     GM_registerMenuCommand('Restaurar indicadores Light',()=>{GM_setValue(MARKER_STYLE_KEY,null);apply();});
     if(typeof GM_addValueChangeListener==='function'){GM_addValueChangeListener(KEY,()=>refreshTheme());GM_addValueChangeListener(MARKER_STYLE_KEY,()=>apply());GM_addValueChangeListener(BADGES_KEY,syncBadges);GM_addValueChangeListener(COACH_KEY,syncCoach);}
   }
