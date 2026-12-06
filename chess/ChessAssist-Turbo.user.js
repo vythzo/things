@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChessAssist Turbo
 // @namespace    chessassist-study
-// @version      1.4.3
+// @version      1.5.0
 // @description  Stockfish local com fallback remoto e controles em Ajustes
 // @match        https://www.chess.com/*
 // @run-at       document-idle
@@ -1736,7 +1736,8 @@
           const score=line.match(/\bscore (cp|mate) (-?\d+)/),pv=line.match(/\bpv ([a-h][1-8][a-h][1-8][qrbn]?)(?:\s|$)/),d=line.match(/\bdepth (\d+)/);
           if(!score||!pv||!d||/\b(?:upperbound|lowerbound)\b/.test(line))return;
           const value=Number(score[2])*sign;
-          last={success:true,move:pv[1],bestmove:"bestmove "+pv[1],evaluation:score[1]==="cp"?value/100:null,mate:score[1]==="mate"?value:null,depth:Number(d[1]),engine:selectedEngine};
+          const variation=(line.split(/\bpv\s+/)[1]||"").trim().split(/\s+/).filter(m=>validMove.test(m)).slice(0,8);
+          last={success:true,pv:variation,move:pv[1],bestmove:"bestmove "+pv[1],evaluation:score[1]==="cp"?value/100:null,mate:score[1]==="mate"?value:null,depth:Number(d[1]),engine:selectedEngine};
           onUpdate(last);
         }else if(line.startsWith("bestmove ")){
           const m=line.split(/\s+/)[1];
@@ -1756,7 +1757,8 @@
       const r=await fetch("https://stockfish.online/api/s/v2.php?depth="+d+"&fen="+encodeURIComponent(fen),{signal:c.signal,credentials:"omit"});
       if(r.status===429){const h=r.headers.get("Retry-After"),sec=Number(h);apiRetry=Date.now()+Math.max(5000,h&&Number.isFinite(sec)?sec*1000:h?Date.parse(h)-Date.now()||0:0);}
       if(!r.ok)throw Error("HTTP "+r.status);const data=await r.json();if(!data.success)throw Error("API indisponível");const m=data.bestmove?.split(/\s+/)[1];
-      return {...data,move:validMove.test(m||"")?m:null,depth:d,engine:"API Stockfish"};
+      const variation=typeof data.continuation==="string"?data.continuation.trim().split(/\s+/).filter(x=>validMove.test(x)).slice(0,8):[];
+      return {...data,pv:variation,move:validMove.test(m||"")?m:null,depth:d,engine:"API Stockfish"};
     }finally{clearTimeout(timer);signal.removeEventListener("abort",abort);}
   }
   function remember(fen,data){cache.delete(fen);cache.set(fen,data);while(cache.size>128)cache.delete(cache.keys().next().value);renderedKey=null;}
@@ -1801,7 +1803,8 @@ async function process(){
         <div style="display:flex;align-items:center;justify-content:space-between;gap:5px"><b>Smart Coach</b><button type="button" data-coach-toggle role="switch" aria-label="Smart Coach" style="width:36px;height:20px;border:0;border-radius:20px;background:#333;padding:3px;cursor:pointer"><span style="display:block;width:14px;height:14px;border-radius:50%;background:white;transition:transform .15s"></span></button></div>
         <div data-coach-status style="color:#aaa;font-size:10px"></div>
         <div data-coach-badge style="display:none;align-items:center;gap:7px;font-size:12px;font-weight:650;"></div>
-        <div data-coach-feedback style="line-height:1.45;overflow-wrap:anywhere">Faça um lance para receber comentários.</div>
+        <div data-coach-feedback style="line-height:1.55;white-space:pre-line;overflow-wrap:anywhere">Faça um lance para receber comentários.</div>
+        <div data-coach-focus style="color:#aaa;font-size:10px;line-height:1.4;border-top:1px solid #292929;padding-top:6px;"></div>
       </div>
       <div style="${block}">
         <b>Progressive Hint</b>
@@ -1878,12 +1881,169 @@ async function process(){
         if(offered>=3&&offered-captured>=2&&reply>0&&offered-reply>=2&&Number.isFinite(x)&&Number.isFinite(y)&&x<2&&y>=-0.25&&x-y<=0.2)return "Brilliant";
         return verdict.label;
     }
+    const coachBrain=(function createCoachBrain(){
+  const files="abcdefgh",value={p:1,n:3,b:3,r:5,q:9,k:0,".":0},nom={p:"peão",n:"cavalo",b:"bispo",r:"torre",q:"dama",k:"rei"};
+  const sq=i=>files[i%8]+(8-Math.floor(i/8)), idx=s=>typeof s==="string"&&/^[a-h][1-8]$/.test(s)?(8-Number(s[1]))*8+files.indexOf(s[0]):-1;
+  const side=p=>!p||p==="."?null:p===p.toUpperCase()?"w":"b",other=s=>s==="w"?"b":"w",type=p=>p?.toLowerCase()||".",val=p=>value[type(p)]||0;
+  const label=(p,i)=> (nom[type(p)]||"peça")+" de "+sq(i);
+  const xy=i=>[i%8,Math.floor(i/8)];
+  function position(fen){
+    if(typeof fen!=="string")return null;
+    const [raw,t,rights,ep]=fen.split(/\s+/);
+    const cells=raw.replace(/\//g,"").replace(/[1-8]/g,n=>".".repeat(+n)).split("");
+    if(cells.length!==64||!cells.every(p=>/^[prnbqkPRNBQK.]$/.test(p))||!["w","b"].includes(t)||cells.filter(p=>p==="K").length!==1||cells.filter(p=>p==="k").length!==1)return null;
+    return {cells,t,rights:rights||"-",ep:idx(ep)};
+  }
+  function attacks(b,f,t){
+    if(f===t||f<0||t<0||f>=64||t>=64)return false;
+    const p=b[f],k=type(p);if(k===".")return false;
+    const [x,y]=xy(f),[u,v]=xy(t),dx=u-x,dy=v-y,ax=Math.abs(dx),ay=Math.abs(dy);
+    if(k==="p")return ax===1&&dy===(side(p)==="w"?-1:1);
+    if(k==="n")return ax*ay===2;
+    if(k==="k")return Math.max(ax,ay)===1;
+    const diag=ax===ay,straight=dx===0||dy===0;
+    if(k==="b"&&!diag||k==="r"&&!straight||k==="q"&&!diag&&!straight)return false;
+    const sx=Math.sign(dx),sy=Math.sign(dy);
+    for(let a=x+sx,d=y+sy;a!==u||d!==v;a+=sx,d+=sy)if(b[d*8+a]!==".")return false;
+    return true;
+  }
+  function attackers(b,i,s){return b.flatMap((p,j)=>side(p)===s&&attacks(b,j,i)?[j]:[]);}
+  function check(b,s){const k=b.indexOf(s==="w"?"K":"k");return k<0||attackers(b,k,other(s)).length>0;}
+  function apply(pos,m){
+    if(!pos||typeof m!=="string"||!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(m))return null;
+    const f=idx(m.slice(0,2)),t=idx(m.slice(2,4)),b=pos.cells.slice(),p=b[f],s=side(p),k=type(p),victim=b[t],enemy=other(s);
+    if(!s||s!==pos.t||side(victim)===s||type(victim)==="k"||f===t)return null;
+    const [x,y]=xy(f),[u,v]=xy(t),dx=u-x,dy=v-y,dir=s==="w"?-1:1;
+    let taken=victim,castle=false,newEP=-1;
+    if(k==="p"){
+      if(dx===0&&victim==="."&&dy===dir){}
+      else if(dx===0&&victim==="."&&dy===dir*2&&y===(s==="w"?6:1)&&b[f+8*dir]==="."){newEP=f+8*dir;}
+      else if(Math.abs(dx)===1&&dy===dir&&side(victim)===enemy){}
+      else if(Math.abs(dx)===1&&dy===dir&&victim==="."&&t===pos.ep&&type(b[t-8*dir])==="p"&&side(b[t-8*dir])===enemy){taken=b[t-8*dir];b[t-8*dir]=".";}
+      else return null;
+      if(v===0||v===7){if(!m[4])return null;}else if(m[4])return null;
+    }else if(k==="k"&&Math.abs(dx)===2&&dy===0){
+      const rank=s==="w"?7:0,rf=rank*8+(dx>0?7:0),rt=f+Math.sign(dx),right=s==="w"?(dx>0?"K":"Q"):(dx>0?"k":"q");
+      if(y!==rank||x!==4||!pos.rights.includes(right)||b[rf]!== (s==="w"?"R":"r")||check(b,s))return null;
+      for(let j=f+Math.sign(dx);j!==rf;j+=Math.sign(dx))if(b[j]!==".")return null;
+      const mid=b.slice();mid[f]=".";mid[rt]=p;if(check(mid,s))return null;
+      b[rf]=".";b[rt]=s==="w"?"R":"r";castle=true;
+    }else if(!attacks(b,f,t)||m[4])return null;
+    b[f]=".";b[t]=m[4]?(s==="w"?m[4].toUpperCase():m[4]):p;
+    if(check(b,s))return null;
+    let rights=pos.rights;
+    if(k==="k")rights=rights.replace(s==="w"?/[KQ]/g:/[kq]/g,"");
+    for(const [i,ch] of [[63,"K"],[56,"Q"],[7,"k"],[0,"q"]])if(f===i||t===i)rights=rights.replace(ch,"");
+    return {cells:b,t:enemy,rights,ep:newEP,f,to:t,p,taken,castle,check:check(b,enemy)};
+  }
+  function captureTargets(pos,s){
+    if(!pos)return [];
+    const b=pos.cells,turn={...pos,t:s,ep:s===pos.t?pos.ep:-1},result=[];
+    for(let i=0;i<64;i++){
+      if(side(b[i])!==other(s)||val(b[i])===0)continue;
+      const legal=attackers(b,i,s).filter(j=>apply(turn,sq(j)+sq(i)+(type(b[j])==="p"&&[0,7].includes(Math.floor(i/8))?"q":"")));
+      if(!legal.length)continue;
+      const defs=attackers(b,i,other(s)),min=Math.min(...legal.map(j=>type(b[j])==="k"?99:val(b[j])));
+      if(!defs.length||min<val(b[i]))result.push({i,p:b[i],value:val(b[i]),undef:!defs.length,attackers:legal});
+    }
+    return result.sort((a,b)=>b.value-a.value);
+  }
+  function features(pos,m){
+    const a=apply(pos,m);if(!a)return null;
+    const b=a.cells,s=pos.t,p=b[a.to],k=type(p),enemy=other(s),targets=[];
+    for(let i=0;i<64;i++)if(side(b[i])===enemy&&(type(b[i])==="k"||val(b[i])>=3)&&attacks(b,a.to,i))targets.push(i);
+    const fork=targets.length>=2&&targets.some(i=>type(b[i])==="k"||val(b[i])>val(p)||!attackers(b,i,enemy).length)?targets:[];
+    const pin=[];
+    if(["b","r","q"].includes(k)){
+      const king=b.indexOf(enemy==="w"?"K":"k");
+      if(king>=0){
+        const [x,y]=xy(a.to),[u,v]=xy(king),dx=u-x,dy=v-y,diag=Math.abs(dx)===Math.abs(dy),straight=!dx||!dy;
+        if((k==="b"&&diag||k==="r"&&straight||k==="q"&&(diag||straight))&&(dx||dy)){
+          const sx=Math.sign(dx),sy=Math.sign(dy),between=[];
+          for(let h=x+sx,j=y+sy;h!==u||j!==v;h+=sx,j+=sy){const i=j*8+h;if(b[i]!==".")between.push(i);}
+          if(between.length===1&&side(b[between[0]])===enemy)pin.push(between[0]);
+        }
+      }
+    }
+    const center=[27,28,35,36],beforeCenter=center.filter(i=>attacks(pos.cells,a.f,i)).length,afterCenter=center.filter(i=>attacks(b,a.to,i)||i===a.to).length;
+    const develops=["n","b"].includes(k)&&Math.floor(a.f/8)===(s==="w"?7:0)&&Math.floor(a.to/8)!==Math.floor(a.f/8);
+    const pawnFile=a.to%8,doubled=k==="p"&&b.filter((q,i)=>q===p&&i%8===pawnFile).length>1&&pos.cells.filter((q,i)=>q===p&&i%8===pawnFile).length<2;
+    return {...a,piece:p,fork,pin,center:afterCenter>beforeCenter,develops,doubled};
+  }
+  function reason(pos,m,f){
+    if(!f)return null;
+    if(f.castle)return {tag:"segurança do rei",text:"o roque tira o rei do centro e ativa uma torre",hint:"Como você pode proteger o rei e colocar uma torre em jogo?"};
+    if(m.length===5)return {tag:"promoção",text:"o peão chega à última fileira e se transforma em outra peça",hint:"Observe o peão que pode chegar à última fileira."};
+    if(f.fork.length)return {tag:"garfos",text:"a peça passa a atacar "+f.fork.map(i=>label(f.cells[i],i)).join(" e ")+", criando um possível garfo",hint:"Procure uma peça capaz de atacar dois alvos importantes ao mesmo tempo."};
+    if(f.pin.length)return {tag:"cravadas",text:"a peça cria uma cravada contra "+label(f.cells[f.pin[0]],f.pin[0])+" e o rei",hint:"Procure alinhar uma peça adversária com o rei para restringir seus movimentos."};
+    if(f.check)return {tag:"xeques",text:"o lance dá xeque e obriga o adversário a responder",hint:"Examine primeiro os xeques e as respostas possíveis."};
+    if(val(f.taken)>0)return {tag:"capturas",text:"o lance captura um "+nom[type(f.taken)]+" em "+sq(f.to),hint:"Compare as capturas disponíveis e calcule possíveis recapturas."};
+    const threats=captureTargets(pos,other(pos.t)),remaining=captureTargets(f,pos.t===f.t?other(pos.t):f.t);
+    const saved=threats.find(t=>t.i===f.f&&t.undef&&!remaining.some(u=>u.i===f.to));
+    if(saved)return {tag:"peças ameaçadas",text:"o lance retira uma peça atacada e sem defesa de sua casa anterior",hint:"Há uma peça sua atacada e sem defesa. Pense em como protegê-la."};
+    if(f.develops)return {tag:"desenvolvimento",text:"o lance desenvolve uma peça que ainda estava na fileira inicial",hint:"Qual peça ainda está na posição inicial e poderia participar mais do jogo?"};
+    if(f.center)return {tag:"controle do centro",text:"a peça passa a influenciar mais casas centrais",hint:"Compare quais lances aumentam seu controle do centro."};
+    return {tag:"cálculo",text:"o motor prefere essa alternativa na busca realizada",hint:"Compare dois lances candidatos. Para cada um, calcule a resposta mais forte do outro lado."};
+  }
+  function notation(pos,m){
+    const p=pos?.cells[idx(m?.slice(0,2))];return (nom[type(p)]||"peça")+" "+m.slice(0,2)+"–"+m.slice(2,4)+(m[4]?" ("+nom[m[4]]+")":"");
+  }
+  function score(d,s){if(!d)return null;if(d.mate!=null&&Number.isFinite(Number(d.mate)))return Math.sign(Number(d.mate))*(s==="w"?1:-1)*100;if(d.evaluation!=null&&Number.isFinite(Number(d.evaluation)))return Number(d.evaluation)*(s==="w"?1:-1);return null;}
+  function line(pos,first,rest=[]){let p=pos;const out=[];for(const m of [first,...rest].slice(0,3)){const a=apply(p,m);if(!a)break;out.push(notation(p,m));p=a;}return out.join(" → ");}
+  function explain(before,after,a,b,v,brilliant,history=[]){
+    const pos=position(before),post=position(after);if(!pos||!post)return null;
+    const played=features(pos,v.move),best=features(pos,a.move);
+    if(!played||!best)return null;
+    const better=reason(pos,a.move,best),actual=reason(pos,v.move,played),reply=features(post,b.move),replyReason=reply&&reason(post,b.move,reply);
+    const prev=score(a,v.side),now=score(b,v.side),loss=prev!=null&&now!=null?Math.max(0,prev-now):null;
+    const bad=["Inaccuracy","Mistake","Blunder"].includes(v.label);
+    const variant=Math.abs(pos.cells.reduce((h,p,i)=>h+(i+1)*p.charCodeAt(0),0)+v.move.charCodeAt(1))%3;
+    const intro=brilliant?["Esse é o tipo de lance que vale estudar.","Que ideia interessante!","Gostei da coragem desse lance."][variant]:({Best:["Boa! Você encontrou o lance do motor.","Muito bem, sua escolha coincide com a do motor.","Esse foi um ótimo lance."],Excellent:["Boa decisão.","Seu raciocínio funcionou bem.","Foi uma escolha bem sólida."],Good:["É um lance razoável.","A ideia faz sentido.","Você manteve boa parte da avaliação."],Inaccuracy:["A ideia não era ruim, mas havia algo melhor.","Aqui dava para extrair mais da posição.","Esse é um bom momento para comparar alternativas."],Mistake:["Aqui precisamos revisar seu cálculo.","Esse lance deixou a posição mais difícil.","Vamos entender o que mudou."],Blunder:["Esse foi um erro importante, mas dá para aprender bastante com ele.","Aqui a posição mudou bastante. Vamos analisar.","Esse lance merece uma revisão cuidadosa."]}[v.label]||["Vamos revisar."])[variant];
+    const paras=[intro+" Você jogou "+notation(pos,v.move)+"."];
+    let tag=bad?better.tag:actual.tag;
+    if(bad){
+      if(loss!==null&&loss>=0.15&&loss<30)paras.push("A avaliação caiu cerca de "+loss.toFixed(1).replace(".",",")+" peões na escala do motor.");
+      const threatened=captureTargets(post,post.t),prior=captureTargets(pos,other(pos.t)),newThreat=threatened.find(t=>!prior.some(u=>u.i===t.i&&u.p===t.p)||t.i===played.to);
+      if(now!==null&&now<=-90&&prev!==null&&prev>-90){tag="segurança do rei";paras.push("O motor passou a prever mate contra você. Priorize a segurança do rei.");}
+      else if(reply&&reply.taken!=="."&&side(reply.taken)===v.side&&val(reply.taken)>0){tag=reply.fork.length?"garfos":"peças ameaçadas";paras.push("A resposta que o motor considera mais forte é "+notation(post,b.move)+", capturando seu "+nom[type(reply.taken)]+". Isso merece atenção; confira se existe compensação ou recaptura.");}
+      else if(reply?.fork.length){tag="garfos";paras.push("A resposta "+notation(post,b.move)+" cria um possível garfo contra "+reply.fork.map(i=>label(reply.cells[i],i)).join(" e ")+".");}
+      else if(reply?.pin.length){tag="cravadas";paras.push("A resposta "+notation(post,b.move)+" deixa seu "+label(reply.cells[reply.pin[0]],reply.pin[0])+" cravado ao rei.");}
+      else if(newThreat){tag="peças ameaçadas";paras.push("Depois do seu lance, o "+label(newThreat.p,newThreat.i)+(newThreat.undef?" está atacado e sem defesa geométrica.":" pode ser capturado por material de menor valor.")+" Calcule as trocas antes de decidir.");}
+      else if(played.doubled){tag="estrutura de peões";paras.push("Seu lance criou peões dobrados na coluna "+files[played.to%8]+". Veja se a estrutura oferece alguma compensação.");}
+      else if(reply?.check){tag="segurança do rei";paras.push("O adversário dispõe de um xeque considerado forte pelo motor: "+notation(post,b.move)+".");}
+      else if(reply&&replyReason&&replyReason.tag!=="cálculo")paras.push("Na resposta "+notation(post,b.move)+", "+replyReason.text+".");
+      else paras.push("Não identifiquei uma causa tática simples; a diferença pode depender de uma sequência mais longa.");
+      paras.push("Uma alternativa era "+notation(pos,a.move)+": "+better.text+".");
+      const pv=Array.isArray(a.pv)?a.pv:[];
+      const seq=line(pos,a.move,pv[0]===a.move?pv.slice(1):[]);
+      if(seq.includes(" → "))paras.push("Linha do motor: "+seq+".");
+      const advice={garfos:"Antes de jogar, procure ataques duplos dos dois lados.",cravadas:"Confira quais peças estão alinhadas com o rei.", "peças ameaçadas":"Faça uma checagem rápida: quais peças suas ficarão atacadas ou perderão defesa?", "segurança do rei":"Calcule primeiro os xeques do adversário.", "estrutura de peões":"Compare a estrutura de peões antes e depois da troca."};
+      paras.push(advice[tag]||better.hint);
+    }else{
+      paras.push((brilliant?"O motor indica uma possível oferta de material com compensação. ":"")+actual.text.charAt(0).toUpperCase()+actual.text.slice(1)+".");
+      if(reply?.check)paras.push("Só não esqueça de calcular o xeque que o adversário pode dar em seguida.");
+      else if(v.label!=="Best"&&v.move!==a.move)paras.push("Compare depois com "+notation(pos,a.move)+"; essa era a preferência do motor.");
+      else if(now!==null&&now>=90)paras.push("O motor prevê uma sequência de mate a seu favor.");
+      else paras.push("Mantenha o hábito de calcular a resposta do outro lado antes de confirmar o lance.");
+    }
+    if(bad&&history.filter(h=>h.topic===tag).length>=2)paras.push("Esse tema já apareceu em outros erros seus. Vale dedicar alguns exercícios a "+tag+".");
+    return {text:paras.join("\n\n"),topic:tag};
+  }
+  function hint(fen,m,d){
+    const p=position(fen),f=features(p,m);if(!p||!f)return null;
+    if(d?.mate!=null&&Number(d.mate)!==0&&Math.sign(Number(d.mate))===(p.t==="w"?1:-1))return "O motor prevê mate a seu favor. Calcule os xeques e as casas de fuga do rei.";
+    if(check(p.cells,p.t))return "Seu rei está em xeque. Compare as defesas legais e as respostas que elas permitem.";
+    return reason(p,m,f)?.hint||null;
+  }
+  return {explain,hint,position,apply,features,reason};
+})();
     function describe(fen,move,stage,data){
         if(!movePattern.test(move||""))return "Ainda não há solução disponível.";
         const from=move.slice(0,2),to=move.slice(2,4),p=pieceAt(fen,from)?.toLowerCase(),victim=pieceAt(fen,to)?.toLowerCase(),name=names[p]||"Peça";
         const castle=p==="k"&&Math.abs(from.charCodeAt(0)-to.charCodeAt(0))===2;
         const enPassant=p==="p"&&from[0]!==to[0]&&(!victim||victim===".");
         if(stage===1){
+            const contextual=coachBrain.hint(fen,move,data);if(contextual)return contextual;
             if(data?.mate!=null&&Number(data.mate)!==0&&Math.sign(Number(data.mate))===(parse(fen).turn==="w"?1:-1))return "Existe uma sequência de mate prevista pelo motor. Procure lances forçantes.";
             if(castle)return "Procure uma maneira de melhorar a segurança do rei.";
             if(move.length===5)return "Há uma oportunidade de promoção.";
@@ -1922,9 +2082,11 @@ async function process(){
             const material=pieceAt(x.before,verdict.move.slice(0,2));
             lastFeedback=(dict[verdict.label]||verdict.label)+" "+(names[material?.toLowerCase()]||"Peça")+" · "+verdict.move.slice(0,2)+" → "+verdict.move.slice(2,4)+". "+(verdict.label==="Best"?"Continue comparando as respostas do adversário.":"Ao revisar, "+describe(x.before,a.move,1,a).toLowerCase());
             if(lastBadge==="Brilliant")lastFeedback="Possível sacrifício brilhante: o motor aceita a oferta de material sem perda significativa de avaliação. "+lastFeedback;
+            const insight=coachBrain.explain(x.before,x.after,a,b,verdict,lastBadge==="Brilliant",records);
+            if(insight)lastFeedback=insight.text;
             if(["Mistake","Blunder","Inaccuracy"].includes(verdict.label)&&a.move!==verdict.move){
                 if(!records.some(z=>z.fen===x.before&&z.best===a.move&&z.played===verdict.move)){
-                    records.unshift({fen:x.before,best:a.move,played:verdict.move,label:verdict.label,at:Date.now(),solves:0,attempts:0,mate:a.mate??null});
+                    records.unshift({fen:x.before,best:a.move,played:verdict.move,label:verdict.label,topic:insight?.topic||"cálculo",at:Date.now(),solves:0,attempts:0,mate:a.mate??null});
                     records=records.slice(0,100);save();
                 }
             }
@@ -1942,6 +2104,9 @@ async function process(){
         setText(status,!allowed()?"Aguardando um tabuleiro compatível.":!enabled?"Desativado":ownOnly?"Desative ‘Só meus lances’ para salvar erros.":"Ativo · comentários após a análise");
         showBadge(on&&!ownOnly?lastBadge:"");
         setText(feedback,on?(lastFeedback||"Faça um lance com o lado do tabuleiro voltado para você."):"Ative o Smart Coach para receber comentários.");
+        const themes=new Map();for(const record of records){if(record.topic&&typeof record.topic==="string"&&!record.solves)themes.set(record.topic,(themes.get(record.topic)||0)+1);}
+        const focus=[...themes].sort((a,b)=>b[1]-a[1])[0];
+        setText(find("focus"),focus?"Seu foco de treino: "+focus[0]+" · "+focus[1]+" erro(s) a revisar.":"Seu foco de treino será definido conforme seus erros.");
         const d=current?cache.get(current):null;
         const ready=on&&!finished&&Boolean(d?.move)&&!d.provisional;
         next.disabled=!ready||hintLevel>=3;
