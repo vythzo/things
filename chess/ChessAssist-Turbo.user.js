@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChessAssist Turbo
 // @namespace    chessassist-study
-// @version      1.4.0
+// @version      1.4.1
 // @description  Stockfish local com fallback remoto e controles em Ajustes
 // @match        https://www.chess.com/*
 // @run-at       document-idle
@@ -1792,7 +1792,7 @@ async function process(){
         const saved=JSON.parse(localStorage.getItem(storageKey)||"[]");
         if(Array.isArray(saved))records=saved.filter(x=>x&&typeof x.fen==="string"&&x.fen.length<160&&parse(x.fen).cells.length===64&&/^[prnbqkPRNBQK.]{64}$/.test(parse(x.fen).cells)&&movePattern.test(x.best)&&movePattern.test(x.played)&&["Mistake","Blunder","Inaccuracy"].includes(x.label)).slice(0,100);
     }catch{records=[];storageOK=false;}
-    const allowed=()=>/^(?:\/analysis(?:\/.*)?|\/practice(?:\/.*)?|\/play\/computer(?:\/.*)?|\/bots(?:\/.*)?|\/lessons(?:\/.*)?)$/i.test(location.pathname.replace(/\/+$/,""));
+    const allowed=()=>studyPage();
     function save(){try{localStorage.setItem(storageKey,JSON.stringify(records));storageOK=true;}catch{storageOK=false;}}
     const block="background:#101010;border:1px solid #292929;border-radius:9px;padding:9px;margin-bottom:8px;display:grid;gap:7px;font-size:11px;color:#ddd;";
     const btn="border:1px solid #383838;border-radius:6px;background:#202020;color:#eee;padding:7px;font:11px system-ui;cursor:pointer;";
@@ -1800,7 +1800,7 @@ async function process(){
       <div style="${block}">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:5px"><b>Smart Coach</b><button type="button" data-coach-toggle role="switch" aria-label="Smart Coach" style="width:36px;height:20px;border:0;border-radius:20px;background:#333;padding:3px;cursor:pointer"><span style="display:block;width:14px;height:14px;border-radius:50%;background:white;transition:transform .15s"></span></button></div>
         <div data-coach-status style="color:#aaa;font-size:10px"></div>
-        <div data-coach-feedback style="line-height:1.45;overflow-wrap:anywhere">Faça um lance no treino para receber comentários.</div>
+        <div data-coach-feedback style="line-height:1.45;overflow-wrap:anywhere">Faça um lance para receber comentários.</div>
       </div>
       <div style="${block}">
         <b>Progressive Hint</b>
@@ -1879,14 +1879,14 @@ async function process(){
         toggle.firstElementChild.style.transform=enabled?"translateX(16px)":"none";
         toggle.setAttribute("aria-checked",String(enabled));
         toggle.disabled=!allowed();
-        setText(status,!allowed()?"Disponível em análise, treino e partidas contra bots.":!enabled?"Desativado":ownOnly?"Desative ‘Só meus lances’ para salvar erros.":"Ativo · comentários após a análise");
-        setText(feedback,on?(lastFeedback||"Faça um lance com o lado do tabuleiro voltado para você."):"Ative o Smart Coach nas páginas de treino.");
+        setText(status,!allowed()?"Aguardando um tabuleiro compatível.":!enabled?"Desativado":ownOnly?"Desative ‘Só meus lances’ para salvar erros.":"Ativo · comentários após a análise");
+        setText(feedback,on?(lastFeedback||"Faça um lance com o lado do tabuleiro voltado para você."):"Ative o Smart Coach para receber comentários.");
         const d=current?cache.get(current):null;
         const ready=on&&!finished&&Boolean(d?.move)&&!d.provisional;
         next.disabled=!ready||hintLevel>=3;
         setText(next,hintLevel===0?"Pedir dica":hintLevel===1?"Outra dica":hintLevel===2?"Revelar lance":"Lance revelado");
         setText(hintEl,!on?"Dicas disponíveis com o Coach ativo.":finished?"Partida encerrada.":!ready?"Calculando posição...":hintLevel===0?"Tente encontrar o melhor lance sozinho.":describe(current,d.move,hintLevel,d));
-        setText(count,records.length+" posição"+(records.length===1?" salva":"ões salvas")+" · "+records.filter(x=>x.solves>0).length+" resolvida(s)"+(storageOK?"":" · armazenamento indisponível"));
+        setText(count,records.length+(records.length===1?" posição salva":" posições salvas")+" · "+records.filter(x=>x.solves>0).length+" resolvida(s)"+(storageOK?"":" · armazenamento indisponível"));
         startBtn.disabled=!allowed()||!records.length;
         exerciseBox.style.display=allowed()&&exercise?"grid":"none";
         if(!allowed()){exercise=null;chosen=null;drawKey="";}
