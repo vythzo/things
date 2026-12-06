@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChessAssist Turbo
 // @namespace    chessassist-study
-// @version      1.3.0
+// @version      1.3.1
 // @description  Stockfish local com fallback remoto e controles em Ajustes
 // @match        https://www.chess.com/*
 // @run-at       document-idle
@@ -344,7 +344,23 @@
         </div>
     `;
 
+    let panelVisible = false;
+    panel.style.visibility = "hidden";
+    panel.inert = true;
+    panel.setAttribute("aria-hidden","true");
     document.body.append(panel);
+
+    function togglePanelF8(event) {
+        if (event.key !== "F8" || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.repeat) return;
+        event.preventDefault();
+        panelVisible = !panelVisible;
+        if (!panelVisible && panel.contains(document.activeElement)) document.activeElement.blur();
+        panel.style.visibility = panelVisible ? "visible" : "hidden";
+        panel.inert = !panelVisible;
+        panel.setAttribute("aria-hidden", String(!panelVisible));
+        if (panelVisible) resize();
+    }
+    window.addEventListener("keydown", togglePanelF8, true);
 
     const header = panel.querySelector("[data-header]");
     const close = panel.querySelector("[data-close]");
@@ -1951,6 +1967,7 @@ async function process(){
         controller.abort();
         openingController.abort();
         clearInterval(timer);
+        window.removeEventListener("keydown", togglePanelF8, true);
         document.removeEventListener("pointerdown",dismissLevelDropdown,true);
 
         window.removeEventListener(
