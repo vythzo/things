@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChessAssist Turbo
 // @namespace    chessassist-study
-// @version      1.4.1
+// @version      1.4.2
 // @description  Stockfish local com fallback remoto e controles em Ajustes
 // @match        https://www.chess.com/*
 // @run-at       document-idle
@@ -1785,7 +1785,7 @@ async function process(){
     const storageKey="caTrainingMistakesV1";
     const movePattern=/^[a-h][1-8][a-h][1-8][qrbn]?$/;
     const glyphs={K:"♔",Q:"♕",R:"♖",B:"♗",N:"♘",P:"♙",k:"♚",q:"♛",r:"♜",b:"♝",n:"♞",p:"♟︎"};
-    let enabled=false, records=[], pending=[], lastFeedback="", lastFen=null, hintLevel=0, exercise=null, chosen=null, exerciseHint=0, solved=false, exerciseText="", drawKey="";
+    let enabled=false, records=[], pending=[], lastFeedback="", lastBadge="", lastFen=null, hintLevel=0, exercise=null, chosen=null, exerciseHint=0, solved=false, exerciseText="", drawKey="";
     let storageOK=true;
     try{
         enabled=localStorage.getItem("caCoachEnabled")==="true";
@@ -1800,6 +1800,7 @@ async function process(){
       <div style="${block}">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:5px"><b>Smart Coach</b><button type="button" data-coach-toggle role="switch" aria-label="Smart Coach" style="width:36px;height:20px;border:0;border-radius:20px;background:#333;padding:3px;cursor:pointer"><span style="display:block;width:14px;height:14px;border-radius:50%;background:white;transition:transform .15s"></span></button></div>
         <div data-coach-status style="color:#aaa;font-size:10px"></div>
+        <div data-coach-badge style="display:none;align-items:center;gap:7px;font-size:12px;font-weight:650;"></div>
         <div data-coach-feedback style="line-height:1.45;overflow-wrap:anywhere">Faça um lance para receber comentários.</div>
       </div>
       <div style="${block}">
@@ -1821,6 +1822,38 @@ async function process(){
     const find=k=>trainingSection.querySelector("[data-coach-"+k+"]");
     const toggle=find("toggle"),status=find("status"),feedback=find("feedback"),hintEl=find("hint"),next=find("next"),count=find("count"),startBtn=find("start"),exerciseBox=find("exercise"),mini=find("board"),task=find("task"),resultEl=find("result"),exHintBtn=find("exhint");
     function setText(el,t){if(el.textContent!==t)el.textContent=t;}
+    const badgeRow=find("badge");
+    let renderedBadge=null;
+    function showBadge(label){
+        if(label===renderedBadge)return;
+        renderedBadge=label;badgeRow.replaceChildren();badgeRow.style.display=label?"flex":"none";
+        if(!label)return;
+        const brilliant=label==="Brilliant";
+        const info=labels[label];
+        if(!brilliant&&!info)return;
+        const accent=brilliant?"#26a6a1":info[1];
+        const fallback=()=>{const mark=document.createElement("span");mark.style.cssText="width:24px;height:24px;border-radius:50%;display:grid;place-items:center;flex-shrink:0;color:white;font:bold 13px Arial;background:"+accent;mark.textContent=({Brilliant:"!!",Best:"★",Excellent:"!",Good:"✓",Inaccuracy:"?!",Mistake:"?",Blunder:"??"})[label]||"!";return mark;};
+        let icon;
+        if(brilliant)icon=fallback();
+        else{icon=document.createElement("img");icon.src=info[0];icon.alt="";icon.style.cssText="width:24px;height:24px;object-fit:contain;flex-shrink:0;image-rendering:auto;";icon.onerror=()=>{if(icon.isConnected)icon.replaceWith(fallback());};}
+        const title=document.createElement("span");title.textContent=brilliant?"Brilliant · estimado":label;title.style.color=accent;
+        badgeRow.append(icon,title);
+    }
+    // A conservative candidate heuristic, not Chess.com's official Brilliant classifier.
+    function coachBadge(before,after,a,b,verdict){
+        if(verdict.label!=="Best"||Number(a.depth)<12||Number(b.depth)<12||!Number.isFinite(Number(a.depth))||!Number.isFinite(Number(b.depth)))return verdict.label;
+        if(a.mate!=null||b.mate!=null||a.evaluation==null||b.evaluation==null)return verdict.label;
+        if(!movePattern.test(b.move||"")||verdict.move.length!==4||b.move.length!==4)return verdict.label;
+        const values={p:1,n:3,b:3,r:5,q:9,k:0,".":0};
+        const from=verdict.move.slice(0,2),to=verdict.move.slice(2,4);
+        if(b.move.slice(2,4)!==to)return verdict.label;
+        const offered=values[pieceAt(before,from)?.toLowerCase()]||0;
+        const captured=values[pieceAt(before,to)?.toLowerCase()]||0;
+        const reply=values[pieceAt(after,b.move.slice(0,2))?.toLowerCase()]||0;
+        const sign=verdict.side==="w"?1:-1,x=Number(a.evaluation)*sign,y=Number(b.evaluation)*sign;
+        if(offered>=3&&offered-captured>=2&&reply>0&&offered-reply>=2&&Number.isFinite(x)&&Number.isFinite(y)&&x<2&&y>=-0.25&&x-y<=0.2)return "Brilliant";
+        return verdict.label;
+    }
     function describe(fen,move,stage,data){
         if(!movePattern.test(move||""))return "Ainda não há solução disponível.";
         const from=move.slice(0,2),to=move.slice(2,4),p=pieceAt(fen,from)?.toLowerCase(),victim=pieceAt(fen,to)?.toLowerCase(),name=names[p]||"Peça";
@@ -1839,7 +1872,7 @@ async function process(){
     }
     function coachMode(){return enabled&&allowed();}
     function reset(){
-        pending=[];lastFen=null;hintLevel=0;lastFeedback="";drawKey="";
+        pending=[];lastFen=null;hintLevel=0;lastFeedback="";lastBadge="";drawKey="";
     }
     function observe(before,after,side){
         if(!coachMode()||!before||!after||ownOnly)return;
@@ -1861,8 +1894,10 @@ async function process(){
             const verdict=classify(x.before,x.after,a,b);
             if(!verdict||!movePattern.test(a.move||""))return false;
             const dict={Best:"Melhor lance encontrado.",Excellent:"Excelente: a avaliação mudou pouco.",Good:"Bom lance: pequena perda estimada.",Inaccuracy:"Imprecisão: havia uma alternativa mais forte.",Mistake:"Erro: sua posição piorou.",Blunder:"Erro grave: houve grande perda de vantagem estimada."};
+            lastBadge=coachBadge(x.before,x.after,a,b,verdict);
             const material=pieceAt(x.before,verdict.move.slice(0,2));
             lastFeedback=(dict[verdict.label]||verdict.label)+" "+(names[material?.toLowerCase()]||"Peça")+" · "+verdict.move.slice(0,2)+" → "+verdict.move.slice(2,4)+". "+(verdict.label==="Best"?"Continue comparando as respostas do adversário.":"Ao revisar, "+describe(x.before,a.move,1,a).toLowerCase());
+            if(lastBadge==="Brilliant")lastFeedback="Possível sacrifício brilhante: o motor aceita a oferta de material sem perda significativa de avaliação. "+lastFeedback;
             if(["Mistake","Blunder","Inaccuracy"].includes(verdict.label)&&a.move!==verdict.move){
                 if(!records.some(z=>z.fen===x.before&&z.best===a.move&&z.played===verdict.move)){
                     records.unshift({fen:x.before,best:a.move,played:verdict.move,label:verdict.label,at:Date.now(),solves:0,attempts:0,mate:a.mate??null});
@@ -1880,6 +1915,7 @@ async function process(){
         toggle.setAttribute("aria-checked",String(enabled));
         toggle.disabled=!allowed();
         setText(status,!allowed()?"Aguardando um tabuleiro compatível.":!enabled?"Desativado":ownOnly?"Desative ‘Só meus lances’ para salvar erros.":"Ativo · comentários após a análise");
+        showBadge(on&&!ownOnly?lastBadge:"");
         setText(feedback,on?(lastFeedback||"Faça um lance com o lado do tabuleiro voltado para você."):"Ative o Smart Coach para receber comentários.");
         const d=current?cache.get(current):null;
         const ready=on&&!finished&&Boolean(d?.move)&&!d.provisional;
