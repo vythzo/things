@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChessAssist Turbo
 // @namespace    chessassist-study
-// @version      1.3.4
+// @version      1.4.0
 // @description  Stockfish local com fallback remoto e controles em Ajustes
 // @match        https://www.chess.com/*
 // @run-at       document-idle
@@ -385,6 +385,22 @@
     const openingMore = panel.querySelector("[data-opening-more]");
     const openingRetry = panel.querySelector("[data-opening-retry]");
     const openingClear = panel.querySelector("[data-opening-clear]");
+    const trainingTab = document.createElement("button");
+    trainingTab.type="button";
+    trainingTab.id="chess-assist-tab-training";
+    trainingTab.dataset.tab="training";
+    trainingTab.setAttribute("role","tab");
+    trainingTab.setAttribute("aria-controls","chess-assist-section-training");
+    trainingTab.style.cssText="flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:4px;padding:7px 2px;border:1px solid transparent;border-radius:5px;background:none;color:#999;cursor:pointer;font:11px Arial;";
+    trainingTab.innerHTML='<svg data-tab-art aria-hidden="true" width="18" height="18" viewBox="0 0 48 48" fill="none" stroke="#dedede" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" style="flex-shrink:0;pointer-events:none;"><path d="M3 19L24 8L45 19L24 30Z M11 24V35Q24 44 37 35V24 M45 19V32"/></svg>Treino';
+    panel.querySelector('[data-tab="settings"]').before(trainingTab);
+    const trainingSection=document.createElement("section");
+    trainingSection.dataset.section="training";
+    trainingSection.id="chess-assist-section-training";
+    trainingSection.setAttribute("role","tabpanel");
+    trainingSection.setAttribute("aria-labelledby",trainingTab.id);
+    trainingSection.style.display="none";
+    panel.querySelector('[data-section="settings"]').before(trainingSection);
     const tabs = [...panel.querySelectorAll("[data-tab]")];
     const sections = [...panel.querySelectorAll("[data-section]")];
     const palette = panel.querySelector("[data-palette]");
@@ -1765,6 +1781,168 @@ async function process(){
   catch(e){if(active&&version===analysisVersion&&!signal.aborted){retryAt=Date.now()+1200;console.warn("[ChessAssist Turbo]",e);}}
   finally{if(cache.get(fen)?.provisional)cache.delete(fen);busy=false;inFlight=null;renderedKey=null;if(active&&studyPage()&&eligible(fen)&&!cache.has(fen)&&(fen===current||fen===previous))add(fen);}
 }
+    const training = (function trainingIntegration(){
+    const storageKey="caTrainingMistakesV1";
+    const movePattern=/^[a-h][1-8][a-h][1-8][qrbn]?$/;
+    const glyphs={K:"♔",Q:"♕",R:"♖",B:"♗",N:"♘",P:"♙",k:"♚",q:"♛",r:"♜",b:"♝",n:"♞",p:"♟︎"};
+    let enabled=false, records=[], pending=[], lastFeedback="", lastFen=null, hintLevel=0, exercise=null, chosen=null, exerciseHint=0, solved=false, exerciseText="", drawKey="";
+    let storageOK=true;
+    try{
+        enabled=localStorage.getItem("caCoachEnabled")==="true";
+        const saved=JSON.parse(localStorage.getItem(storageKey)||"[]");
+        if(Array.isArray(saved))records=saved.filter(x=>x&&typeof x.fen==="string"&&x.fen.length<160&&parse(x.fen).cells.length===64&&/^[prnbqkPRNBQK.]{64}$/.test(parse(x.fen).cells)&&movePattern.test(x.best)&&movePattern.test(x.played)&&["Mistake","Blunder","Inaccuracy"].includes(x.label)).slice(0,100);
+    }catch{records=[];storageOK=false;}
+    const allowed=()=>/^(?:\/analysis(?:\/.*)?|\/practice(?:\/.*)?|\/play\/computer(?:\/.*)?|\/bots(?:\/.*)?|\/lessons(?:\/.*)?)$/i.test(location.pathname.replace(/\/+$/,""));
+    function save(){try{localStorage.setItem(storageKey,JSON.stringify(records));storageOK=true;}catch{storageOK=false;}}
+    const block="background:#101010;border:1px solid #292929;border-radius:9px;padding:9px;margin-bottom:8px;display:grid;gap:7px;font-size:11px;color:#ddd;";
+    const btn="border:1px solid #383838;border-radius:6px;background:#202020;color:#eee;padding:7px;font:11px system-ui;cursor:pointer;";
+    trainingSection.innerHTML=`
+      <div style="${block}">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:5px"><b>Smart Coach</b><button type="button" data-coach-toggle role="switch" aria-label="Smart Coach" style="width:36px;height:20px;border:0;border-radius:20px;background:#333;padding:3px;cursor:pointer"><span style="display:block;width:14px;height:14px;border-radius:50%;background:white;transition:transform .15s"></span></button></div>
+        <div data-coach-status style="color:#aaa;font-size:10px"></div>
+        <div data-coach-feedback style="line-height:1.45;overflow-wrap:anywhere">Faça um lance no treino para receber comentários.</div>
+      </div>
+      <div style="${block}">
+        <b>Progressive Hint</b>
+        <div data-coach-hint style="line-height:1.45;min-height:28px">Tente encontrar o lance antes de pedir uma dica.</div>
+        <button type="button" data-coach-next style="${btn}">Pedir dica</button>
+      </div>
+      <div style="${block}">
+        <b>Mistake Trainer</b>
+        <div data-coach-count style="color:#aaa"></div>
+        <div style="display:flex;gap:5px"><button type="button" data-coach-start style="${btn}flex:1">Revisar erro</button><button type="button" data-coach-clear style="${btn}">Limpar</button></div>
+        <div data-coach-exercise style="display:none;gap:7px">
+          <div data-coach-task></div>
+          <div data-coach-board style="display:grid;grid-template-columns:repeat(8,minmax(0,1fr));width:100%;border:1px solid #444;border-radius:3px;overflow:hidden;box-sizing:border-box"></div>
+          <div data-coach-result style="line-height:1.4;min-height:22px"></div>
+          <div style="display:flex;gap:5px"><button type="button" data-coach-exhint style="${btn}flex:1">Dica</button><button type="button" data-coach-skip style="${btn}flex:1">Próximo</button></div>
+        </div>
+      </div>`;
+    const find=k=>trainingSection.querySelector("[data-coach-"+k+"]");
+    const toggle=find("toggle"),status=find("status"),feedback=find("feedback"),hintEl=find("hint"),next=find("next"),count=find("count"),startBtn=find("start"),exerciseBox=find("exercise"),mini=find("board"),task=find("task"),resultEl=find("result"),exHintBtn=find("exhint");
+    function setText(el,t){if(el.textContent!==t)el.textContent=t;}
+    function describe(fen,move,stage,data){
+        if(!movePattern.test(move||""))return "Ainda não há solução disponível.";
+        const from=move.slice(0,2),to=move.slice(2,4),p=pieceAt(fen,from)?.toLowerCase(),victim=pieceAt(fen,to)?.toLowerCase(),name=names[p]||"Peça";
+        const castle=p==="k"&&Math.abs(from.charCodeAt(0)-to.charCodeAt(0))===2;
+        const enPassant=p==="p"&&from[0]!==to[0]&&(!victim||victim===".");
+        if(stage===1){
+            if(data?.mate!=null&&Number(data.mate)!==0&&Math.sign(Number(data.mate))===(parse(fen).turn==="w"?1:-1))return "Existe uma sequência de mate prevista pelo motor. Procure lances forçantes.";
+            if(castle)return "Procure uma maneira de melhorar a segurança do rei.";
+            if(move.length===5)return "Há uma oportunidade de promoção.";
+            if((victim&&victim!==".")||enPassant)return "Examine as capturas possíveis e as respostas do adversário.";
+            if(["d4","d5","e4","e5"].includes(to))return "Examine lances que disputam o centro.";
+            return "Compare os lances candidatos: ameaças, segurança do rei e atividade das peças.";
+        }
+        if(stage===2)return "Considere mover "+name.toLowerCase()+" em "+from+".";
+        return name+" · "+from+" → "+to+(move.length===5?" = "+(names[move[4]]||move[4]):"")+(castle?" · roque":"")+".";
+    }
+    function coachMode(){return enabled&&allowed();}
+    function reset(){
+        pending=[];lastFen=null;hintLevel=0;lastFeedback="";drawKey="";
+    }
+    function observe(before,after,side){
+        if(!coachMode()||!before||!after||ownOnly)return;
+        if(!actualMove(before,after)||parse(before).turn!==side)return;
+        if(!pending.some(x=>x.before===before&&x.after===after))pending.push({before,after,created:Date.now()});
+        if(pending.length>8)pending.shift();
+    }
+    function evaluate(){
+        if(!coachMode()||ownOnly){pending=[];return;}
+        pending=pending.filter(x=>{
+            if(Date.now()-x.created>90000)return false;
+            const a=cache.get(x.before),b=cache.get(x.after);
+            if(!a||!b||a.provisional||b.provisional){
+                if(!a)add(x.before);
+                if(!b)add(x.after);
+                return true;
+            }
+            if(a.engine!==b.engine)return false;
+            const verdict=classify(x.before,x.after,a,b);
+            if(!verdict||!movePattern.test(a.move||""))return false;
+            const dict={Best:"Melhor lance encontrado.",Excellent:"Excelente: a avaliação mudou pouco.",Good:"Bom lance: pequena perda estimada.",Inaccuracy:"Imprecisão: havia uma alternativa mais forte.",Mistake:"Erro: sua posição piorou.",Blunder:"Erro grave: houve grande perda de vantagem estimada."};
+            const material=pieceAt(x.before,verdict.move.slice(0,2));
+            lastFeedback=(dict[verdict.label]||verdict.label)+" "+(names[material?.toLowerCase()]||"Peça")+" · "+verdict.move.slice(0,2)+" → "+verdict.move.slice(2,4)+". "+(verdict.label==="Best"?"Continue comparando as respostas do adversário.":"Ao revisar, "+describe(x.before,a.move,1,a).toLowerCase());
+            if(["Mistake","Blunder","Inaccuracy"].includes(verdict.label)&&a.move!==verdict.move){
+                if(!records.some(z=>z.fen===x.before&&z.best===a.move&&z.played===verdict.move)){
+                    records.unshift({fen:x.before,best:a.move,played:verdict.move,label:verdict.label,at:Date.now(),solves:0,attempts:0,mate:a.mate??null});
+                    records=records.slice(0,100);save();
+                }
+            }
+            return false;
+        });
+    }
+    function update(){
+        const on=coachMode();
+        if(lastFen!==current){lastFen=current;hintLevel=0;}
+        toggle.style.background=enabled?"#777":"#333";
+        toggle.firstElementChild.style.transform=enabled?"translateX(16px)":"none";
+        toggle.setAttribute("aria-checked",String(enabled));
+        toggle.disabled=!allowed();
+        setText(status,!allowed()?"Disponível em análise, treino e partidas contra bots.":!enabled?"Desativado":ownOnly?"Desative ‘Só meus lances’ para salvar erros.":"Ativo · comentários após a análise");
+        setText(feedback,on?(lastFeedback||"Faça um lance com o lado do tabuleiro voltado para você."):"Ative o Smart Coach nas páginas de treino.");
+        const d=current?cache.get(current):null;
+        const ready=on&&!finished&&Boolean(d?.move)&&!d.provisional;
+        next.disabled=!ready||hintLevel>=3;
+        setText(next,hintLevel===0?"Pedir dica":hintLevel===1?"Outra dica":hintLevel===2?"Revelar lance":"Lance revelado");
+        setText(hintEl,!on?"Dicas disponíveis com o Coach ativo.":finished?"Partida encerrada.":!ready?"Calculando posição...":hintLevel===0?"Tente encontrar o melhor lance sozinho.":describe(current,d.move,hintLevel,d));
+        setText(count,records.length+" posição"+(records.length===1?" salva":"ões salvas")+" · "+records.filter(x=>x.solves>0).length+" resolvida(s)"+(storageOK?"":" · armazenamento indisponível"));
+        startBtn.disabled=!allowed()||!records.length;
+        exerciseBox.style.display=allowed()&&exercise?"grid":"none";
+        if(!allowed()){exercise=null;chosen=null;drawKey="";}
+    }
+    function drawExercise(){
+        if(!exercise)return;
+        const p=parse(exercise.fen),flip=p.turn==="b";
+        task.textContent=(flip?"Pretas":"Brancas")+" jogam · "+({Mistake:"Erro",Blunder:"Erro grave",Inaccuracy:"Imprecisão"}[exercise.label]||"Revisão");
+        mini.replaceChildren();
+        const sequence=Array.from({length:64},(_,i)=>flip?63-i:i);
+        for(const i of sequence){
+            const sq=squares[i],piece=p.cells[i];
+            const b=document.createElement("button");b.type="button";
+            b.setAttribute("aria-label",sq+(piece!=="."?" "+(names[piece.toLowerCase()]||""):""));
+            b.style.cssText="position:relative;aspect-ratio:1;border:0;padding:0;min-width:0;display:grid;place-items:center;cursor:pointer;background:"+((Math.floor(i/8)+i%8)%2?"#666a70":"#c3c5c8")+";color:"+(color(piece)==="w"?"#fff":"#171717")+";font:22px 'Segoe UI Symbol',serif;line-height:1;text-shadow:"+(color(piece)==="w"?"0 0 2px #222":"0 0 1px #aaa")+";";
+            if(chosen===sq)b.style.boxShadow="inset 0 0 0 2px #b026ff";
+            if((solved||exerciseHint>=3)&&[exercise.best.slice(0,2),exercise.best.slice(2,4)].includes(sq))b.style.boxShadow="inset 0 0 0 2px #65b878";
+            b.textContent=glyphs[piece]||"";
+            if((flip?i%8===7:i%8===0)||(flip?i<8:i>=56)){
+                const label=document.createElement("span");label.style.cssText="position:absolute;bottom:1px;left:1px;font:7px Arial;color:#292929;pointer-events:none;text-shadow:none;";
+                label.textContent=((flip?i%8===7:i%8===0)?sq[1]:"")+((flip?i<8:i>=56)?sq[0]:"");b.append(label);
+            }
+            b.onclick=()=>{
+                if(solved||!allowed())return;
+                if(color(piece)===p.turn){chosen=chosen===sq?null:sq;drawExercise();return;}
+                if(!chosen)return;
+                let move=chosen+sq;
+                if(pieceAt(exercise.fen,chosen)?.toLowerCase()==="p"&&/[18]$/.test(sq)){
+                    const promo=prompt("Promover para: q (dama), r (torre), b (bispo), n (cavalo)","q");
+                    if(!promo||!/^[qrbn]$/i.test(promo))return;move+=promo.toLowerCase();
+                }
+                exercise.attempts=(exercise.attempts||0)+1;chosen=null;
+                if(move===exercise.best){solved=true;if(exerciseHint<3)exercise.solves=(exercise.solves||0)+1;exerciseText=exerciseHint<3?"Acertou o lance do motor!":"Lance reproduzido após a solução.";}
+                else exerciseText=move===exercise.played?"Esse foi o lance que você jogou antes. Tente outra opção.":"Não é o lance salvo pelo motor. Tente novamente; pode haver outras boas jogadas.";
+                save();drawExercise();update();
+            };
+            mini.append(b);
+        }
+        resultEl.textContent=exerciseText;
+        exHintBtn.disabled=solved||exerciseHint>=3;
+    }
+    function openExercise(advance=false){
+        if(!allowed()||!records.length)return;
+        const ordered=records.slice().sort((a,b)=>(a.solves||0)-(b.solves||0)||b.at-a.at);
+        const idx=ordered.indexOf(exercise);
+        exercise=ordered[advance&&idx>=0?(idx+1)%ordered.length:0];
+        chosen=null;exerciseHint=0;solved=false;exerciseText="Clique na peça e na casa de destino.";drawExercise();update();resize();
+    }
+    toggle.onclick=()=>{if(!allowed())return;enabled=!enabled;try{localStorage.setItem("caCoachEnabled",String(enabled));}catch{}reset();hideMarkers();renderedKey=null;update();};
+    next.onclick=()=>{if(!next.disabled){hintLevel=Math.min(3,hintLevel+1);update();}};
+    startBtn.onclick=()=>openExercise();
+    find("skip").onclick=()=>openExercise(true);
+    find("clear").onclick=()=>{if(!records.length||!confirm("Apagar todas as posições salvas neste navegador?"))return;records=[];exercise=null;chosen=null;save();update();resize();};
+    exHintBtn.onclick=()=>{if(!exercise||solved||!allowed())return;exerciseHint=Math.min(3,exerciseHint+1);exerciseText=describe(exercise.fen,exercise.best,exerciseHint,exercise);drawExercise();};
+    return {coachMode,reset,observe,evaluate,update,hideAnswers:()=>coachMode(),hintLevel:()=>hintLevel};
+})();
     let lastStudyState=null;
     function tick() {
         if (!active || !document.body) return;
@@ -1783,6 +1961,7 @@ async function process(){
             resize();
         }
 
+        training.update();
         const permitted=studyPage();
         if(permitted!==lastStudyState){
             lastStudyState=permitted;
@@ -1847,7 +2026,7 @@ async function process(){
                 !gameEnded(board)
             );
 
-        if (newGame) {resetGame();libraryFirstMove=null;librarySelectionKey="";}
+        if (newGame) {resetGame();training.reset();libraryFirstMove=null;librarySelectionKey="";}
 
         lastPath = location.pathname;
         lastGame = board.game;
@@ -1880,6 +2059,7 @@ async function process(){
             hideMarkers();
 
             if (previous) {
+                training.observe(previous,current,ownSide);
                 add(previous);
                 const move = actualMove(previous,current);
                 if (!ownOnly && move && parse(previous).turn!==ownSide) {
@@ -1913,8 +2093,10 @@ async function process(){
             }
         }
 
-        drawMateStatus(data);
-        const bookMove = bookFor(current);
+        training.evaluate();
+        training.update();
+        drawMateStatus(training.hideAnswers()?null:data);
+        const bookMove = training.hideAnswers()?null:bookFor(current);
         const displayData = bookMove ? {move:bookMove,book:true} : data;
         const renderKey =
             (bookMove||"")+"|"+current+"|"+
@@ -1925,12 +2107,14 @@ async function process(){
         if (renderKey!==renderedKey) {
             renderedKey = renderKey;
 
-            drawHint(board,displayData);
+            if(training.hideAnswers()){hint.textContent="Modo treino · peça uma dica na aba Treino.";mateStatus.style.display="none";}
+            else drawHint(board,displayData);
             if (!ownOnly) drawReview();
         }
 
         if (
             !finished &&
+            !training.hideAnswers() &&
             indicator &&
             eligible(current) &&
             displayData?.move
