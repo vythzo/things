@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChessAssist Loader
 // @namespace    chessassist-study
-// @version      1.1.0
+// @version      1.1.1
 // @description  Carrega ChessAssist Turbo e integra a Groq com armazenamento do Tampermonkey
 // @match        https://www.chess.com/*
 // @run-at       document-idle
@@ -26,12 +26,13 @@
         const k=key.trim();
         if(!/^gsk_[A-Za-z0-9_-]{20,200}$/.test(k)){alert("Formato de chave Groq inválido.");return;}
         GM_setValue(KEY,k);
-        alert("Chave salva. Abra Treino e clique em Testar conexão.");
+        alert("Chave salva. Abra a aba Treino e ative o Smart Coach.");
     });
     GM_registerMenuCommand("Smart Coach — remover chave Groq",()=>{
         if(confirm("Remover a chave da Groq deste Tampermonkey?"))GM_deleteValue(KEY);
     });
-    let busy=false,lastCall=0;
+    let loadedVersion="aguardando",busy=false,lastCall=0;
+    GM_registerMenuCommand("ChessAssist — versão carregada",()=>alert("Loader 1.1.1 · Turbo "+loadedVersion));
     const transport=Object.freeze({
         hasKey(){return Boolean(GM_getValue(KEY,""));},
         async complete(messages){
@@ -64,7 +65,8 @@
     try {
         const url="https://raw.githubusercontent.com/vythzo/things/main/chess/ChessAssist-Turbo.user.js?t="+Date.now();
         const code=await new Promise((resolve,reject)=>GM_xmlhttpRequest({
-            method:"GET",url,anonymous:true,timeout:20000,
+            method:"GET",url,anonymous:true,nocache:true,revalidate:true,timeout:20000,
+            headers:{"Cache-Control":"no-cache, no-store","Pragma":"no-cache"},
             onload:r=>r.status===200?resolve(r.responseText):reject(Error("HTTP "+r.status)),
             onerror:()=>reject(Error("Falha ao acessar GitHub")),
             ontimeout:()=>reject(Error("Tempo limite do GitHub"))
@@ -73,8 +75,9 @@
             throw Error("Arquivo ChessAssist inesperado.");
         // Keep the key and the GM APIs in this loader; expose only the limited transport.
         new Function("window","document","coachTransport",code+"\n//# sourceURL=ChessAssist-Turbo.js")(unsafeWindow,unsafeWindow.document,transport);
-        console.info("[ChessAssist Loader] Versão do GitHub carregada.");
+        loadedVersion=code.match(/^\/\/\s*@version\s+([^\s]+)/m)?.[1]||"desconhecida";
+        console.info("[ChessAssist Loader] Turbo "+loadedVersion+" carregado.");
     } catch (error) {
-        console.error("[ChessAssist Loader] Falha ao carregar:",error);
+        loadedVersion="erro: "+String(error?.message||error);console.error("[ChessAssist Loader] Falha ao carregar:",error);
     }
 })();
