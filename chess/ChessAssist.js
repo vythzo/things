@@ -361,18 +361,6 @@
     const openingClear = panel.querySelector("[data-opening-clear]");
     const tabs = [...panel.querySelectorAll("[data-tab]")];
     const sections = [...panel.querySelectorAll("[data-section]")];
-    const studyLink=document.createElement("a");
-    studyLink.href="/analysis";
-    studyLink.textContent="Abrir análise";
-    studyLink.style.cssText="display:block;padding:10px;color:#aaa;text-align:center;background:#101010;border:1px solid #242424;border-radius:8px;font-size:12px;text-decoration:none";
-    studyLink.dataset.studyLink="";
-    const openingsLink=studyLink.cloneNode(true);
-    openingsLink.textContent="Abrir treino de aberturas";
-    sections.find(el=>el.dataset.section==="analysis").append(studyLink);
-    sections.find(el=>el.dataset.section==="openings").append(openingsLink);
-    const gateStyle=document.createElement("style");
-    gateStyle.textContent='#chess-assist-panel[data-study="false"] [data-section="analysis"] > div,#chess-assist-panel[data-study="false"] [data-section="openings"] > div{display:none!important}#chess-assist-panel[data-study="true"] [data-study-link]{display:none!important}';
-    panel.append(gateStyle);
     const palette = panel.querySelector("[data-palette]");
     const colorCode = panel.querySelector("[data-color-code]");
     const colorPreview = panel.querySelector("[data-color-preview]");
@@ -1037,7 +1025,7 @@
         return groups;
     }
     function renderOpeningList() {
-        if(!openingCatalog) return;
+        if(!studyPage()||!openingCatalog) return;
         const terms=normalizeOpening(openingSearch.value).trim().split(/\s+/).filter(Boolean);
         const groups=librarySide?libraryGroups[librarySide]:[];
         const matches=groups.filter(o=>(librarySide!=="b"||!libraryFirstMove||o.first.has(libraryFirstMove))&&terms.every(t=>o.search.includes(t)));
@@ -1156,7 +1144,7 @@
             const res=await fetch("https://raw.githubusercontent.com/vythzo/things/main/chess/openings.json",{signal:openingController.signal});
             if(!res.ok) throw Error("HTTP "+res.status);
             const data=await res.json();
-            if(!active) return;
+            if(!active||!studyPage()) return;
             if(!Array.isArray(data.entries)||!data.entries.length) throw Error("Invalid catalog");
             openingCatalog=data.entries.filter(e=>Array.isArray(e)&&e.length===4&&/^[A-E]\d\d$/.test(e[0])&&typeof e[1]==="string"&&typeof e[2]==="string"&&typeof e[3]==="string"&&/^[a-h][1-8][a-h][1-8][qrbn]?(?: [a-h][1-8][a-h][1-8][qrbn]?)*$/.test(e[3])).map(entry=>({entry,search:searchKey(entry)}));
             libraryGroups=makeLibraries(openingCatalog);
@@ -1164,7 +1152,7 @@
             if(saved) chooseOpening(saved,false);
             else renderOpeningList();
         } catch(e) {
-            if(!active) return;
+            if(!active||!studyPage()) return;
             openingCatalog=null;openingResults.textContent="Não foi possível carregar o catálogo.";
             openingRetry.style.display="block";
         } finally {openingLoading=false;}
@@ -1267,7 +1255,7 @@
         bulletToggle.style.background = bulletMode ? "#707070" : "#292929";
         bulletToggle.firstElementChild.style.transform = bulletMode ? "translateX(16px)" : "none";
         bulletToggle.setAttribute("aria-checked",String(bulletMode));
-        engineText.textContent = bulletMode ? "BULLET ACTIVE" : "ENGINE READY";
+        engineText.textContent = !studyPage() ? "MENU READY" : bulletMode ? "BULLET ACTIVE" : "ENGINE READY";
         engineMode.style.color = bulletMode ? "#f5f5f5" : "#bdbdbd";
         engineMode.style.borderColor = bulletMode ? "#484848" : "#303030";
         engineDot.style.background = bulletMode ? "#f5f5f5" : "#888";
@@ -1737,9 +1725,12 @@
                 cancelPending();analysisVersion++;
                 cache.clear();queue.length=0;resetGame();
                 updateLibrary(null,null);
-                hint.textContent="Análise pausada";
+                hint.textContent="Aguardando tabuleiro de treino...";
                 mateStatus.textContent="";mateStatus.style.display="none";
                 openingStatus.textContent="";openingSelected.style.display="none";
+                openingSearch.disabled=true;openingResults.replaceChildren();openingCount.textContent="—";
+                openingMore.style.display="none";openingRetry.style.display="none";
+                libraryHelp.textContent="Aguardando tabuleiro de treino...";
                 engineText.textContent="MENU READY";
                 engineDot.style.background="#777";
             }else{
