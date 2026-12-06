@@ -201,6 +201,27 @@
     }
   }
 
+  const BADGES_KEY='myChessTheme_moveBadges_v1';
+  const badgesEnabled=()=>GM_getValue(BADGES_KEY,false)===true;
+  // Hide only known native move-classification glyphs; keep hints, arrows and endgame markers.
+  const BADGE_PATHS=['M37.734 21.947','M40.436 60.851','M31.8 22.22','M60.823 58.9','M54.967 62.349','M71.967 62.349','M87 32.8','M79.4 68'];
+  const BADGE_CSS=['.cg-custom-svgs','.cg-custom-below'].flatMap(root=>BADGE_PATHS.map(prefix=>'body.cct-hide-move-badges .cg-wrap '+root+' g:has(>circle):has(>path[d^="'+prefix+'"]){visibility:hidden!important;}')).join('\n');
+  function syncBadges(){
+    if(!document.body)return;
+    const on=badgesEnabled();
+    document.body.classList.toggle('cct-hide-move-badges',!on);
+    const b=document.getElementById('cct-badges-toggle');
+    if(b){
+      b.setAttribute('aria-pressed',String(on));
+      b.querySelector('.cct-badge-switch')?.setAttribute('data-on',String(on));
+      b.title=on?'Ocultar selos no tabuleiro':'Mostrar selos no tabuleiro';
+    }
+  }
+  function toggleBadges(){
+    GM_setValue(BADGES_KEY,!badgesEnabled());
+    syncBadges();
+    setStatus('Selos de lances: '+(badgesEnabled()?'ativados':'desativados'));
+  }
   const PUZZLE_LAYOUT_KEY='myChessTheme_puzzleLayout_v1';
   const FOCUS_KEY='myChessTheme_puzzleFocus_v1';
   const PUZZLE_LAYOUT_CSS = `
@@ -364,6 +385,11 @@ body.cct-puzzle-ui #cct-puzzle-nav{
 #cct-puzzle-nav .cct-nav-item:hover,#cct-puzzle-nav .cct-nav-item[aria-pressed=true]{background:#35322e;color:white!important}
 #cct-puzzle-nav .cct-nav-item.cct-active{background:#1f1d1b;color:#f4f2ee!important}
 #cct-puzzle-nav .cct-nav-bottom{margin-top:auto}
+#cct-puzzle-nav #cct-badges-toggle{gap:9px}
+#cct-badges-toggle .cct-badge-switch{margin-left:auto;width:26px;height:15px;min-width:26px;border-radius:10px;background:#57544f;position:relative}
+#cct-badges-toggle .cct-badge-switch::after{content:"";position:absolute;left:2px;top:2px;width:11px;height:11px;border-radius:50%;background:#e8e6e2;transition:transform .12s}
+#cct-badges-toggle .cct-badge-switch[data-on=true]{background:#81b64c}
+#cct-badges-toggle .cct-badge-switch[data-on=true]::after{transform:translateX(11px)}
 }
 #cct-puzzle-nav,#cct-focus-toggle{display:none}
 @media(min-width:1000px) and (min-height:480px){
@@ -456,9 +482,12 @@ body.cct-puzzle-ui.cct-focus #cct-focus-toggle{background:#3b3834;color:#f1efeb}
     };
     const brand=document.createElement('a');brand.href='/';brand.className='cct-brand';brand.innerHTML=icon('play')+'<span>Lichess</span>';nav.append(brand);
     nav.append(link('play','Jogar','/','#d8c4a5'),link('learn','Aprender','/learn','#5da7d6'),link('puzzle','Problemas','/training','#ef913a',true),link('watch','Assistir','/tv','#b0b4bd'),link('people','Comunidade','/player','#86ad69'),button('history','Histórico','cct-history'),button('settings','Configurações','cct-settings'));
+    const badgeButton=document.createElement('button');badgeButton.type='button';badgeButton.id='cct-badges-toggle';badgeButton.className='cct-nav-item';
+    badgeButton.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><span>Selos</span><span class="cct-badge-switch" aria-hidden="true"></span>';
+    badgeButton.onclick=toggleBadges;nav.append(badgeButton);
     const bottom=document.createElement('div');bottom.className='cct-nav-bottom';
     bottom.append(link('search','Pesquisar','/player','#9b9894'),link('mail','Mensagens','/inbox','#9b9894'),link('account','Minha conta','/account/preferences/game-display','#9b9894'));
-    const restore=document.createElement('button');restore.className='cct-nav-item';restore.type='button';restore.innerHTML=icon('board')+'<span>Layout original</span>';restore.onclick=()=>{GM_setValue(PUZZLE_LAYOUT_KEY,false);setupPuzzleLayout();window.dispatchEvent(new Event('resize'));};bottom.append(restore);nav.append(bottom);root.append(nav);
+    const restore=document.createElement('button');restore.className='cct-nav-item';restore.type='button';restore.innerHTML=icon('board')+'<span>Layout original</span>';restore.onclick=()=>{GM_setValue(PUZZLE_LAYOUT_KEY,false);setupPuzzleLayout();window.dispatchEvent(new Event('resize'));};bottom.append(restore);nav.append(bottom);root.append(nav);syncBadges();
     requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')));
   }
   function apply() {
@@ -481,7 +510,8 @@ body.cct-puzzle-ui.cct-focus #cct-focus-toggle{background:#3b3834;color:#f1efeb}
       rules.push(`html body .cg-wrap piece.${role}.${side},html body cg-board piece.${role}.${side},html body .cg-wrap .piece.${role}.${side},html body #promotion-choice piece.${role}.${side}{background-image:${cssUrl(u)} !important;background-size:contain !important;background-repeat:no-repeat !important;background-position:center !important;}`);
     }
     if(markersEnabled()) rules.push(...markerRules());
-    rules.push(PUZZLE_LAYOUT_CSS);
+    rules.push(PUZZLE_LAYOUT_CSS,BADGE_CSS);
+    syncBadges();
     setupPuzzleLayout();
     if(!style||!style.isConnected){
       document.getElementById('my-chesscom-theme-css')?.remove();
@@ -589,9 +619,10 @@ body.cct-puzzle-ui.cct-focus #cct-focus-toggle{background:#3b3834;color:#f1efeb}
     apply();
   }
   if(isLichess){
-    setStatus('Chess.com Theme 2.2 · '+(getTheme().board===LIGHT_BOARD?'Light':getTheme().board?'tabuleiro salvo':'Light'));
+    setStatus('Chess.com Theme 2.3 · '+(getTheme().board===LIGHT_BOARD?'Light':getTheme().board?'tabuleiro salvo':'Light'));
     GM_registerMenuCommand('Alternar layout Chess.com dos problemas',()=>{GM_setValue(PUZZLE_LAYOUT_KEY,GM_getValue(PUZZLE_LAYOUT_KEY,true)===false);setupPuzzleLayout();window.dispatchEvent(new Event('resize'));});
     GM_registerMenuCommand('Ativar/desativar modo foco',()=>toggleFocus());
+    GM_registerMenuCommand('Mostrar/ocultar selos dos lances',toggleBadges);
     document.addEventListener('keydown',e=>{
       if(e.key==='Escape'&&!e.defaultPrevented&&document.body.classList.contains('cct-focus')&&!document.querySelector('dialog[open],.promotion-choice,#promotion-choice'))toggleFocus(false);
     });
@@ -610,8 +641,8 @@ body.cct-puzzle-ui.cct-focus #cct-focus-toggle{background:#3b3834;color:#f1efeb}
     refreshTheme().catch(e=>{console.error('[Chess.com Theme]',e);setStatus('Tema: erro ao carregar imagens');});
     GM_registerMenuCommand('Ativar/desativar indicadores Chess.com',()=>{const next=!markersEnabled();GM_setValue(MARKERS_KEY,next);apply();alert('Indicadores Chess.com: '+(next?'ativados':'desativados'));});
     GM_registerMenuCommand('Reaplicar tema salvo',()=>refreshTheme().then(()=>setStatus('Tema reaplicado')));
-    GM_registerMenuCommand('Diagnóstico do tema',()=>{const b=document.querySelector('cg-board');alert('Versão: 2.2 | Tabuleiros: '+document.querySelectorAll('cg-board').length+' | Light: '+(getTheme().board===LIGHT_BOARD?'sim':'não')+' | CSS: '+(b?getComputedStyle(b).backgroundImage.slice(0,200):'sem tabuleiro')+' | Pseudo: '+(b?getComputedStyle(b,'::before').backgroundImage.slice(0,100):'-'));});
+    GM_registerMenuCommand('Diagnóstico do tema',()=>{const b=document.querySelector('cg-board');alert('Versão: 2.3 | Tabuleiros: '+document.querySelectorAll('cg-board').length+' | Light: '+(getTheme().board===LIGHT_BOARD?'sim':'não')+' | CSS: '+(b?getComputedStyle(b).backgroundImage.slice(0,200):'sem tabuleiro')+' | Pseudo: '+(b?getComputedStyle(b,'::before').backgroundImage.slice(0,100):'-'));});
     GM_registerMenuCommand('Restaurar indicadores Light',()=>{GM_setValue(MARKER_STYLE_KEY,null);apply();});
-    if(typeof GM_addValueChangeListener==='function'){GM_addValueChangeListener(KEY,()=>refreshTheme());GM_addValueChangeListener(MARKER_STYLE_KEY,()=>apply());}
+    if(typeof GM_addValueChangeListener==='function'){GM_addValueChangeListener(KEY,()=>refreshTheme());GM_addValueChangeListener(MARKER_STYLE_KEY,()=>apply());GM_addValueChangeListener(BADGES_KEY,syncBadges);}
   }
 })();
