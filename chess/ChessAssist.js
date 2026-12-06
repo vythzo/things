@@ -361,15 +361,17 @@
     const openingClear = panel.querySelector("[data-opening-clear]");
     const tabs = [...panel.querySelectorAll("[data-tab]")];
     const sections = [...panel.querySelectorAll("[data-section]")];
-    const availability = document.createElement("div");
-    availability.style.cssText="padding:9px;margin:0 0 9px;background:#181818;border:1px solid #333;border-radius:8px;color:#bdbdbd;font-size:11px;line-height:1.5";
-    const availabilityText=document.createElement("div");
     const studyLink=document.createElement("a");
-    studyLink.href="/analysis";studyLink.textContent="Abrir tabuleiro de análise";studyLink.style.cssText="display:block;color:#9cca73;margin-top:4px;text-decoration:none";
-    availability.append(availabilityText,studyLink);
-    sections[0].before(availability);
+    studyLink.href="/analysis";
+    studyLink.textContent="Abrir análise";
+    studyLink.style.cssText="display:block;padding:10px;color:#aaa;text-align:center;background:#101010;border:1px solid #242424;border-radius:8px;font-size:12px;text-decoration:none";
+    studyLink.dataset.studyLink="";
+    const openingsLink=studyLink.cloneNode(true);
+    openingsLink.textContent="Abrir treino de aberturas";
+    sections.find(el=>el.dataset.section==="analysis").append(studyLink);
+    sections.find(el=>el.dataset.section==="openings").append(openingsLink);
     const gateStyle=document.createElement("style");
-    gateStyle.textContent='#chess-assist-panel[data-study="false"] [data-section="analysis"] > div,#chess-assist-panel[data-study="false"] [data-section="openings"] > div{display:none!important}';
+    gateStyle.textContent='#chess-assist-panel[data-study="false"] [data-section="analysis"] > div,#chess-assist-panel[data-study="false"] [data-section="openings"] > div{display:none!important}#chess-assist-panel[data-study="true"] [data-study-link]{display:none!important}';
     panel.append(gateStyle);
     const palette = panel.querySelector("[data-palette]");
     const colorCode = panel.querySelector("[data-color-code]");
@@ -1731,8 +1733,6 @@
         if(permitted!==lastStudyState){
             lastStudyState=permitted;
             panel.dataset.study=String(permitted);
-            availability.style.display=permitted?"none":"block";
-            availabilityText.textContent="Painel disponível. Análise pausada fora do treino. Para revisar uma partida, abra o tabuleiro de análise depois do término.";
             if(!permitted){
                 cancelPending();analysisVersion++;
                 cache.clear();queue.length=0;resetGame();
