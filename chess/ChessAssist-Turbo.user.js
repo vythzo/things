@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChessAssist Turbo
 // @namespace    chessassist-study
-// @version      1.7.2
+// @version      1.7.3
 // @description  Stockfish local com fallback remoto e controles em Ajustes
 // @match        https://www.chess.com/*
 // @run-at       document-idle
@@ -143,7 +143,7 @@
                 <img src="https://stockfishchess.org/images/logo/icon_128x128.png" alt="Stockfish" title="Logotipo oficial do Stockfish — Klein Maetschke" width="29" height="29" style="display:block;width:100%;height:100%;object-fit:contain;" referrerpolicy="no-referrer">
             </div>
             <div style="min-width:0;display:flex;flex-direction:column;gap:2px;">
-                <span style="font-size:12px;letter-spacing:.5px;font-weight:700;color:#f2f2f2;">STOCKFISH <span style="font-size:9px;color:#aaa;font-weight:400;">v1.7.2</span></span>
+                <span style="font-size:12px;letter-spacing:.5px;font-weight:700;color:#f2f2f2;">STOCKFISH <span style="font-size:9px;color:#aaa;font-weight:400;">v1.7.3</span></span>
                 <span data-engine-mode style="display:inline-flex;align-items:center;gap:5px;align-self:flex-start;padding:2px 6px;border:1px solid #353535;border-radius:5px;background:#101010;color:#bdbdbd;white-space:nowrap;font-size:9px;letter-spacing:.6px;line-height:1.2;font-weight:600;">
                     <span data-engine-dot style="width:5px;height:5px;flex-shrink:0;border-radius:50%;background:#999;"></span>
                     <span data-engine-text>ENGINE READY</span>
@@ -967,8 +967,8 @@
         };
     }
 
-    function mark(board,s,el) {
-        if (!indicator || finished) {
+    function mark(board,s,el,trainingPosition=false) {
+        if (!indicator || (finished&&!trainingPosition)) {
             el.style.display = "none";
             return;
         }
@@ -2279,6 +2279,23 @@ async function process(){
         try{sessionStorage.setItem(reviewSession+"Resume",JSON.stringify({id:recordId(exercise),hint:exerciseHint}));}catch{}
         const u=new URL(reviewUrl(exercise));u.searchParams.set("caRetry",String(Date.now()));location.assign(u.href);
     }
+    // Draw on the same overlays used by normal analysis, without duplicating them.
+    function progressiveMarkers(board,move,stage){
+        if(!indicator||!board||stage<2||!movePattern.test(move||"")){hideMarkers();return;}
+        mark(board,move.slice(0,2),origin,true);
+        if(stage>=3)mark(board,move.slice(2,4),dest,true);
+        else dest.style.display="none";
+    }
+    function coachMarkers(board,data){
+        const path=location.pathname.replace(/\/+$/,"");
+        const practice=/^\/(?:analysis|practice|lessons|bots)(?:\/|$)/i.test(path)||/^\/play\/computer(?:\/|$)/i.test(path);
+        if(!practice||!coachMode()||finished||lastFen!==current||!current||getFen(board)!==current||data?.provisional||cloud.waitingHint(current)){hideMarkers();return;}
+        progressiveMarkers(board,data?.move,hintLevel);
+    }
+    function reviewMarkers(board){
+        if(!nativeReview||!exercise||!baseline||attempted||solved||rollback||!positionMatch(getFen(board),baseline)||cloud.waitingHint(exercise.fen)){hideMarkers();return;}
+        progressiveMarkers(board,exercise.best,exerciseHint);
+    }
     function tickReview(board){
         if(!nativeReview||!exercise)return false;
         hideMarkers();
@@ -2321,6 +2338,7 @@ async function process(){
             }
         }
         update();
+        reviewMarkers(board);
         return true;
     }
     function openExercise(advance=false){
@@ -2333,16 +2351,16 @@ async function process(){
     }
 
     toggle.onclick=()=>{if(!allowed())return;enabled=!enabled;try{localStorage.setItem("caCoachEnabled",String(enabled));}catch{}reset();hideMarkers();renderedKey=null;update();};
-    next.onclick=()=>{if(!next.disabled){hintLevel=Math.min(3,hintLevel+1);if(hintLevel<3)cloud.requestHint(current,cache.get(current));update();}};
+    next.onclick=()=>{if(!next.disabled){hintLevel=Math.min(3,hintLevel+1);if(hintLevel<3)cloud.requestHint(current,cache.get(current));update();coachMarkers(getBoard(),cache.get(current));}};
     startBtn.onclick=()=>openExercise();
     find("skip").onclick=()=>openExercise(true);
     find("clear").onclick=()=>{if(nativeReview||!records.length||!confirm("Apagar todas as posições salvas neste navegador?"))return;records=[];exercise=null;chosen=null;save();update();resize();};
     find("retry").onclick=()=>{if(nativeReview&&exercise)location.assign(reviewUrl(exercise));};
     find("copy").onclick=async()=>{if(!exercise)return;try{await navigator.clipboard.writeText(exercise.fen);exerciseText="FEN copiado. Cole em Configurar posição no Chess.com.";drawExercise();}catch{prompt("Copie o FEN da posição:",exercise.fen);}};
     find("exit").onclick=()=>{if(!nativeReview)return;try{sessionStorage.removeItem(reviewSession);}catch{}const u=new URL(location.href);u.searchParams.delete("caReview");location.assign(u.href);};
-    exHintBtn.onclick=()=>{if(!nativeReview||!exercise||!baseline||attempted||solved||exHintBtn.disabled)return;exerciseHint=Math.min(3,exerciseHint+1);if(exerciseHint<3)cloud.requestHint(exercise.fen,{move:exercise.best,mate:exercise.mate??null});drawExercise();};
+    exHintBtn.onclick=()=>{if(!nativeReview||!exercise||!baseline||attempted||solved||exHintBtn.disabled)return;exerciseHint=Math.min(3,exerciseHint+1);if(exerciseHint<3)cloud.requestHint(exercise.fen,{move:exercise.best,mate:exercise.mate??null});drawExercise();reviewMarkers(getBoard());};
     initReview();
-    return {coachMode,reset,observe,evaluate,update,tickReview,dispose:()=>cloud.reset(),hideAnswers:()=>coachMode()||nativeReview,hintLevel:()=>hintLevel};
+    return {coachMode,reset,observe,evaluate,update,tickReview,coachMarkers,dispose:()=>cloud.reset(),hideAnswers:()=>coachMode()||nativeReview,hintLevel:()=>hintLevel};
 })();
     let lastStudyState=null;
     function tick() {
@@ -2515,9 +2533,10 @@ async function process(){
             else {drawHint(board,displayData);if(!ownOnly)drawReview();}
         }
 
-        if (
+        if (coaching) {
+            training.coachMarkers(board,data);
+        } else if (
             !finished &&
-            !training.hideAnswers() &&
             indicator &&
             eligible(current) &&
             displayData?.move
