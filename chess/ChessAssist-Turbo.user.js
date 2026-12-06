@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChessAssist Turbo
 // @namespace    chessassist-study
-// @version      1.3.2
+// @version      1.3.3
 // @description  Stockfish local com fallback remoto e controles em Ajustes
 // @match        https://www.chess.com/*
 // @run-at       document-idle
@@ -173,7 +173,7 @@
         <div data-body style="padding:10px;max-height:calc(100vh - 56px);overflow-y:auto;box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#333 #080808;">
             <div role="tablist" aria-label="Seções do painel" style="display:flex;gap:4px;padding:4px;background:#090909;border:1px solid #222222;border-radius:10px;margin-bottom:12px;">
                 <button type="button" role="tab" data-tab="analysis" id="chess-assist-tab-analysis" aria-controls="chess-assist-section-analysis" style="flex:1;display:flex;align-items:center;justify-content:center;gap:5px;padding:7px 4px;border:1px solid transparent;border-radius:5px;background:none;color:#999;cursor:pointer;font:12px Arial;">
-                    <svg data-tab-art aria-hidden="true" width="18" height="18" viewBox="0 0 48 48" fill="none" stroke="#dedede" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" style="display:block;width:18px;height:18px;flex-shrink:0;pointer-events:none;"><path d="M13 38H33M15 34C15 26 27 24 27 17L18 23Q10 26 10 19L20 9V4L27 10Q39 13 37 26"/><path d="M23 32L30 25L35 28L44 17M38 17H44V23"/></svg>
+                    <svg data-tab-art aria-hidden="true" width="18" height="18" viewBox="0 0 48 48" fill="none" stroke="#dedede" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" style="display:block;width:18px;height:18px;flex-shrink:0;pointer-events:none;"><path d="M7.8 32.3L13.2 25.7M19 24.5L21 25.5M27.8 24.3L31.2 20.7M37.3 14.7L40 11.7"/><circle cx="5.5" cy="35.2" r="3.6"/><circle cx="15.5" cy="23" r="3.6"/><circle cx="24.5" cy="27" r="3.6"/><circle cx="34.2" cy="17.5" r="3.6"/><circle cx="42.5" cy="8.7" r="3.6"/></svg>
                     Análise
                 </button>
                 <button type="button" role="tab" data-tab="openings" id="chess-assist-tab-openings" aria-controls="chess-assist-section-openings" style="flex:1.15;display:flex;align-items:center;justify-content:center;gap:4px;padding:7px 3px;border:1px solid transparent;border-radius:5px;background:none;color:#999;cursor:pointer;font:11px Arial;">
