@@ -7,6 +7,11 @@
 
     document.getElementById("assist-hide-badge")?.remove();
 
+    // Panel availability is independent from analysis availability.
+    function studyPage() {
+        const path=location.pathname.replace(/\/+$/,"");
+        return /^(?:\/analysis|\/practice(?:\/.*)?|\/play\/computer(?:\/.*)?|\/bots(?:\/.*)?|\/lessons(?:\/.*)?)$/i.test(path);
+    }
     const names = {
         p: "Peão",
         n: "Cavalo",
@@ -356,6 +361,16 @@
     const openingClear = panel.querySelector("[data-opening-clear]");
     const tabs = [...panel.querySelectorAll("[data-tab]")];
     const sections = [...panel.querySelectorAll("[data-section]")];
+    const availability = document.createElement("div");
+    availability.style.cssText="padding:9px;margin:0 0 9px;background:#181818;border:1px solid #333;border-radius:8px;color:#bdbdbd;font-size:11px;line-height:1.5";
+    const availabilityText=document.createElement("div");
+    const studyLink=document.createElement("a");
+    studyLink.href="/analysis";studyLink.textContent="Abrir tabuleiro de análise";studyLink.style.cssText="display:block;color:#9cca73;margin-top:4px;text-decoration:none";
+    availability.append(availabilityText,studyLink);
+    sections[0].before(availability);
+    const gateStyle=document.createElement("style");
+    gateStyle.textContent='#chess-assist-panel[data-study="false"] [data-section="analysis"] > div,#chess-assist-panel[data-study="false"] [data-section="openings"] > div{display:none!important}';
+    panel.append(gateStyle);
     const palette = panel.querySelector("[data-palette]");
     const colorCode = panel.querySelector("[data-color-code]");
     const colorPreview = panel.querySelector("[data-color-preview]");
@@ -494,7 +509,7 @@
         for (const el of sections) {
             el.style.display = el.dataset.section === name ? "" : "none";
         }
-        if (name==="openings") loadOpenings();
+        if (name==="openings" && studyPage()) loadOpenings();
         if (reposition) movePanel(r.left,r.top);
     }
     for (const el of tabs) {
@@ -1131,7 +1146,7 @@
         } else renderOpeningList();
     }
     async function loadOpenings() {
-        if(openingCatalog||openingLoading||!active) return;
+        if(!studyPage()||openingCatalog||openingLoading||!active) return;
         openingLoading=true;
         openingResults.textContent="Carregando catálogo...";
         openingRetry.style.display="none";
@@ -1157,6 +1172,7 @@
     openingRetry.onclick=loadOpenings;
     openingClear.onclick=()=>chooseOpening(null);
     function bookFor(fen) {
+        if(!studyPage()) return null;
         if(!openingChoice||openingChoice.side!==librarySide) return null;
         const p=fen?parse(fen):null;
         const fields=fen?fen.split(/\s+/):[];
@@ -1197,7 +1213,7 @@
     let controller = new AbortController();
 
     function eligible(fen) {
-        return Boolean(fen && (!ownOnly || (!finished && ownSide && fen===current && parse(fen).turn===ownSide)));
+        return Boolean(studyPage() && fen && (!ownOnly || (!finished && ownSide && fen===current && parse(fen).turn===ownSide)));
     }
 
     function cancelPending() {
@@ -1217,6 +1233,7 @@
     }
 
     function resetAnalysis() {
+        if(!studyPage()){hideMarkers();return;}
         cancelPending();
         analysisVersion++;
 
@@ -1608,7 +1625,7 @@
 
     async function process() {
         if (
-            !active ||
+            !studyPage() || !active ||
             busy ||
             !queue.length ||
             Date.now()<retryAt
@@ -1692,6 +1709,7 @@
         }
     }
 
+    let lastStudyState=null;
     function tick() {
         if (!active || !document.body) return;
 
@@ -1709,6 +1727,29 @@
             resize();
         }
 
+        const permitted=studyPage();
+        if(permitted!==lastStudyState){
+            lastStudyState=permitted;
+            panel.dataset.study=String(permitted);
+            availability.style.display=permitted?"none":"block";
+            availabilityText.textContent="Painel disponível. Análise pausada fora do treino. Para revisar uma partida, abra o tabuleiro de análise depois do término.";
+            if(!permitted){
+                cancelPending();analysisVersion++;
+                cache.clear();queue.length=0;resetGame();
+                updateLibrary(null,null);
+                hint.textContent="Análise pausada";
+                mateStatus.textContent="";mateStatus.style.display="none";
+                openingStatus.textContent="";openingSelected.style.display="none";
+                engineText.textContent="MENU READY";
+                engineDot.style.background="#777";
+            }else{
+                resetGame();lastPath="";lastGame=null;lastPly=null;librarySelectionKey="";
+                updateBulletUI();
+                if(savedOpening.w||savedOpening.b||tabs.some(el=>el.dataset.tab==="openings"&&el.getAttribute("aria-selected")==="true"))loadOpenings();
+            }
+            resize();
+        }
+        if(!permitted){hideMarkers();engineText.textContent="MENU READY";return;}
         const board = getBoard();
         const fen = getFen(board);
 
@@ -1880,5 +1921,5 @@
     close.onclick = window.chessAssistStop;
 
     tick();
-    if(savedOpening.w||savedOpening.b) loadOpenings();
+    if(studyPage()&&(savedOpening.w||savedOpening.b)) loadOpenings();
 })();
