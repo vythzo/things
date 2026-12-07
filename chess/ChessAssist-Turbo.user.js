@@ -1807,17 +1807,6 @@ async function process(){
           ||(counts.get(b.topic)||0)-(counts.get(a.topic)||0)
           ||(severity[b.label]||0)-(severity[a.label]||0)||b.at-a.at);
     }
-    if(records.length){
-        const unique=[];
-        for(const r of records){
-            const prior=unique.find(x=>positionKey(x.fen)===positionKey(r.fen)||positionMatch(x.fen,r.fen));
-            if(!prior){unique.push(r);continue;}
-            prior.solves=Math.max(Number(prior.solves)||0,Number(r.solves)||0);
-            prior.attempts=Math.max(Number(prior.attempts)||0,Number(r.attempts)||0);
-            prior.lastReviewed=Math.max(Number(prior.lastReviewed)||0,Number(r.lastReviewed)||0);
-        }
-        if(unique.length!==records.length){records=unique;save();}
-    }
     const block="background:#101010;border:1px solid #292929;border-radius:9px;padding:9px;margin-bottom:8px;display:grid;gap:7px;font-size:11px;color:#ddd;";
     const btn="border:1px solid #383838;border-radius:6px;background:#202020;color:#eee;padding:7px;font:11px system-ui;cursor:pointer;";
     trainingSection.innerHTML=`
@@ -2390,6 +2379,17 @@ async function process(){
     find("copy").onclick=async()=>{if(!exercise)return;try{await navigator.clipboard.writeText(exercise.fen);exerciseText="FEN copiado. Cole em Configurar posição no Chess.com.";drawExercise();}catch{prompt("Copie o FEN da posição:",exercise.fen);}};
     find("exit").onclick=()=>{if(!nativeReview)return;try{sessionStorage.removeItem(reviewSession);}catch{}const u=new URL(location.href);u.searchParams.delete("caReview");location.assign(u.href);};
     exHintBtn.onclick=()=>{if(!nativeReview||!exercise||!baseline||attempted||solved||exHintBtn.disabled)return;exerciseHint=Math.min(3,exerciseHint+1);if(exerciseHint<3)cloud.requestHint(exercise.fen,{move:exercise.best,mate:exercise.mate??null});drawExercise();reviewMarkers(getBoard());};
+    if(records.length){
+        const unique=[];
+        for(const r of records){
+            const prior=unique.find(x=>positionKey(x.fen)===positionKey(r.fen)||positionMatch(x.fen,r.fen));
+            if(!prior){unique.push(r);continue;}
+            prior.solves=Math.max(Number(prior.solves)||0,Number(r.solves)||0);
+            prior.attempts=Math.max(Number(prior.attempts)||0,Number(r.attempts)||0);
+            prior.lastReviewed=Math.max(Number(prior.lastReviewed)||0,Number(r.lastReviewed)||0);
+        }
+        if(unique.length!==records.length){records=unique;save();}
+    }
     initReview();
     return {coachMode,reset,observe,evaluate,update,tickReview,coachMarkers,dispose:()=>cloud.reset(),hideAnswers:()=>coachMode()||nativeReview,hintLevel:()=>hintLevel};
 })();
