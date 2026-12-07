@@ -1792,12 +1792,38 @@ async function process(){
     const reviewSession="caNativeReviewV1";
     try{
         enabled=localStorage.getItem("caCoachEnabled")==="true";
-        const saved=JSON.parse(localStorage.getItem(storageKey)||"[]");
-        if(Array.isArray(saved))records=saved.filter(x=>x&&typeof x.fen==="string"&&x.fen.length<160&&parse(x.fen).cells.length===64&&/^[prnbqkPRNBQK.]{64}$/.test(parse(x.fen).cells)&&movePattern.test(x.best)&&movePattern.test(x.played)&&["Mistake","Blunder","Inaccuracy"].includes(x.label)).slice(0,100);
+        records=readRecords();
     }catch{records=[];storageOK=false;}
     const allowed=()=>studyPage()&&(/^\/(?:analysis|practice|lessons|bots)(?:\/|$)/i.test(location.pathname)||/^\/play\/computer(?:\/|$)/i.test(location.pathname));
     function save(){try{localStorage.setItem(storageKey,JSON.stringify(records));storageOK=true;}catch{storageOK=false;}}
+    function readRecords(){
+        const saved=JSON.parse(localStorage.getItem(storageKey)||"[]");
+        return Array.isArray(saved)?saved.filter(x=>x&&typeof x.fen==="string"&&x.fen.length<160&&parse(x.fen).cells.length===64&&/^[prnbqkPRNBQK.]{64}$/.test(parse(x.fen).cells)&&movePattern.test(x.best)&&movePattern.test(x.played)&&["Mistake","Blunder","Inaccuracy"].includes(x.label)).slice(0,100):[];
+    }
     function positionKey(fen){return fen.trim().split(/\s+/).slice(0,4).join(" ");}
+    function deduplicate(list){
+        const unique=[];
+        for(const r of list){
+            const prior=unique.find(x=>positionKey(x.fen)===positionKey(r.fen)||positionMatch(x.fen,r.fen));
+            if(!prior){unique.push(r);continue;}
+            prior.solves=Math.max(Number(prior.solves)||0,Number(r.solves)||0);
+            prior.attempts=Math.max(Number(prior.attempts)||0,Number(r.attempts)||0);
+            prior.lastReviewed=Math.max(Number(prior.lastReviewed)||0,Number(r.lastReviewed)||0);
+        }
+        return unique;
+    }
+    function refreshRecords(){
+        if(!storageOK)return;
+        try{
+            const currentId=exercise&&recordId(exercise);
+            records=deduplicate(readRecords());
+            if(currentId)exercise=records.find(r=>recordId(r)===currentId)||exercise;
+        }catch{storageOK=false;}
+    }
+    function onReviewStorage(event){
+        if(!active||(event.key!==storageKey&&event.key!==null))return;
+        refreshRecords();update();
+    }
     function pendingRecords(){return records.filter(r=>!(Number(r.solves)>0));}
     function reviewOrder(list){
         const counts=new Map();
@@ -1988,15 +2014,15 @@ async function process(){
     if(!f)return null;
     if(f.castle)return {tag:"segurança do rei",text:"o roque tira o rei do centro e ativa uma torre",hint:"Como você pode proteger o rei e colocar uma torre em jogo?"};
     if(m.length===5)return {tag:"promoção",text:"o peão chega à última fileira e se transforma em outra peça",hint:"Observe o peão que pode chegar à última fileira."};
-    if(f.fork.length)return {tag:"garfos",text:"a peça passa a atacar "+f.fork.map(i=>label(f.cells[i],i)).join(" e ")+", criando um possível garfo",hint:"Procure uma peça capaz de atacar dois alvos importantes ao mesmo tempo."};
-    if(f.pin.length)return {tag:"cravadas",text:"a peça cria uma cravada contra "+label(f.cells[f.pin[0]],f.pin[0])+" e o rei",hint:"Procure alinhar uma peça adversária com o rei para restringir seus movimentos."};
+    if(f.fork.length)return {tag:"garfos",text:"a peça passa a atacar "+f.fork.map(i=>label(f.cells[i],i)).join(" e ")+", atacando duas peças de uma vez",hint:"Procure uma peça capaz de atacar dois alvos importantes ao mesmo tempo."};
+    if(f.pin.length)return {tag:"cravadas",text:"a peça prende "+label(f.cells[f.pin[0]],f.pin[0])+" e o rei",hint:"Procure alinhar uma peça adversária com o rei para restringir seus movimentos."};
     if(f.check)return {tag:"xeques",text:"o lance dá xeque e obriga o adversário a responder",hint:"Examine primeiro os xeques e as respostas possíveis."};
     if(val(f.taken)>0)return {tag:"capturas",text:"o lance captura um "+nom[type(f.taken)]+" em "+sq(f.to),hint:"Compare as capturas disponíveis e calcule possíveis recapturas."};
     const threats=captureTargets(pos,other(pos.t)),remaining=captureTargets(f,pos.t===f.t?other(pos.t):f.t);
     const saved=threats.find(t=>t.i===f.f&&t.undef&&!remaining.some(u=>u.i===f.to));
     if(saved)return {tag:"peças ameaçadas",text:"o lance retira uma peça atacada e sem defesa de sua casa anterior",hint:"Há uma peça sua atacada e sem defesa. Pense em como protegê-la."};
     if(f.develops)return {tag:"desenvolvimento",text:"o lance desenvolve uma peça que ainda estava na fileira inicial",hint:"Qual peça ainda está na posição inicial e poderia participar mais do jogo?"};
-    if(f.center)return {tag:"controle do centro",text:"a peça passa a influenciar mais casas centrais",hint:"Compare quais lances aumentam seu controle do centro."};
+    if(f.center)return {tag:"controle do centro",text:"a peça passa a controlar mais casas no centro",hint:"Compare quais lances aumentam seu controle do centro."};
     return {tag:"cálculo",text:"o motor prefere essa alternativa na busca realizada",hint:"Compare dois lances candidatos. Para cada um, calcule a resposta mais forte do outro lado."};
   }
   function notation(pos,m){
@@ -2019,10 +2045,10 @@ async function process(){
       if(loss!==null&&loss>=0.15&&loss<30)paras.push("A avaliação caiu cerca de "+loss.toFixed(1).replace(".",",")+" peões na escala do motor.");
       const threatened=captureTargets(post,post.t),prior=captureTargets(pos,other(pos.t)),newThreat=threatened.find(t=>!prior.some(u=>u.i===t.i&&u.p===t.p)||t.i===played.to);
       if(now!==null&&now<=-90&&prev!==null&&prev>-90){tag="segurança do rei";paras.push("O motor passou a prever mate contra você. Priorize a segurança do rei.");}
-      else if(reply&&reply.taken!=="."&&side(reply.taken)===v.side&&val(reply.taken)>0){tag=reply.fork.length?"garfos":"peças ameaçadas";paras.push("A resposta que o motor considera mais forte é "+notation(post,b.move)+", capturando seu "+nom[type(reply.taken)]+". Isso merece atenção; confira se existe compensação ou recaptura.");}
+      else if(reply&&reply.taken!=="."&&side(reply.taken)===v.side&&val(reply.taken)>0){tag=reply.fork.length?"garfos":"peças ameaçadas";paras.push("A resposta que o motor considera mais forte é "+notation(post,b.move)+", capturando seu "+nom[type(reply.taken)]+". Veja se você consegue capturar de volta.");}
       else if(reply?.fork.length){tag="garfos";paras.push("A resposta "+notation(post,b.move)+" cria um possível garfo contra "+reply.fork.map(i=>label(reply.cells[i],i)).join(" e ")+".");}
       else if(reply?.pin.length){tag="cravadas";paras.push("A resposta "+notation(post,b.move)+" deixa seu "+label(reply.cells[reply.pin[0]],reply.pin[0])+" cravado ao rei.");}
-      else if(newThreat){tag="peças ameaçadas";paras.push("Depois do seu lance, o "+label(newThreat.p,newThreat.i)+(newThreat.undef?" está atacado e sem defesa geométrica.":" pode ser capturado por material de menor valor.")+" Calcule as trocas antes de decidir.");}
+      else if(newThreat){tag="peças ameaçadas";paras.push("Depois do seu lance, o "+label(newThreat.p,newThreat.i)+(newThreat.undef?" está atacado e sem outra peça defendendo.":" pode ser capturado por material de menor valor.")+" Calcule as trocas antes de decidir.");}
       else if(played.doubled){tag="estrutura de peões";paras.push("Seu lance criou peões dobrados na coluna "+files[played.to%8]+". Veja se a estrutura oferece alguma compensação.");}
       else if(reply?.check){tag="segurança do rei";paras.push("O adversário dispõe de um xeque considerado forte pelo motor: "+notation(post,b.move)+".");}
       else if(reply&&replyReason&&replyReason.tag!=="cálculo")paras.push("Na resposta "+notation(post,b.move)+", "+replyReason.text+".");
@@ -2114,7 +2140,7 @@ async function process(){
           if(job.serial!==reviewSerial)return;
           let data;try{data=JSON.parse(String(answer).match(/\{[\s\S]*\}/)?.[0]||"");}catch{throw Error("Resposta inválida");}
           const parts=[["O que aconteceu",data.what],["Por quê",data.why],["O que fazer",data.tip]];
-          if(parts.some(([,v])=>typeof v!=="string"||!v.trim()||v.trim().split(/\s+/).length>28))throw Error("Comentário fora do formato");
+          if(parts.some(([,v],i)=>typeof v!=="string"||!v.trim()||v.trim().split(/\s+/).length>[12,20,18][i])||new Set(parts.map(([,v])=>tidy(v,240).toLowerCase())).size!==3)throw Error("Comentário fora do formato");
           lastFeedback=parts.map(([k,v])=>k+": "+tidy(v,240)).join("\n\n");reviewWaiting=false;
         }else{
           if(job.serial!==hintSerial||job.fen!==hintPosition())return;
@@ -2192,6 +2218,7 @@ async function process(){
             if(insight)lastFeedback=insight.text;
             cloud.observeReview(x,a,b,verdict,insight);
             if(["Mistake","Blunder","Inaccuracy"].includes(verdict.label)&&a.move!==verdict.move){
+                refreshRecords();
                 if(!records.some(z=>positionKey(z.fen)===positionKey(x.before)||positionMatch(z.fen,x.before))){
                     records.unshift({fen:x.before,best:a.move,played:verdict.move,label:verdict.label,topic:insight?.topic||"cálculo",at:Date.now(),solves:0,attempts:0,mate:a.mate??null});
                     records=records.slice(0,100);save();
@@ -2340,6 +2367,7 @@ async function process(){
             const m=actualMove(baseline,fen);
             const legal=m&&coachBrain.apply(coachBrain.position(baseline),m);
             if(legal&&legal.cells.join("")===parse(fen).cells){
+                refreshRecords();
                 attempted=true;exercise.attempts=(Number(exercise.attempts)||0)+1;exercise.lastReviewed=Date.now();
                 if(m===exercise.best){
                     solved=true;if(exerciseHint===0)exercise.solves=(Number(exercise.solves)||0)+1;
@@ -2362,6 +2390,7 @@ async function process(){
     }
     function openExercise(advance=false){
         if(!allowed())return;
+        refreshRecords();
         if(advance&&exercise){exercise.lastReviewed=Date.now();save();}
         const ordered=reviewOrder(pendingRecords().filter(r=>!advance||r!==exercise));
         const rec=ordered[0];if(!rec)return;
@@ -2380,18 +2409,12 @@ async function process(){
     find("exit").onclick=()=>{if(!nativeReview)return;try{sessionStorage.removeItem(reviewSession);}catch{}const u=new URL(location.href);u.searchParams.delete("caReview");location.assign(u.href);};
     exHintBtn.onclick=()=>{if(!nativeReview||!exercise||!baseline||attempted||solved||exHintBtn.disabled)return;exerciseHint=Math.min(3,exerciseHint+1);if(exerciseHint<3)cloud.requestHint(exercise.fen,{move:exercise.best,mate:exercise.mate??null});drawExercise();reviewMarkers(getBoard());};
     if(records.length){
-        const unique=[];
-        for(const r of records){
-            const prior=unique.find(x=>positionKey(x.fen)===positionKey(r.fen)||positionMatch(x.fen,r.fen));
-            if(!prior){unique.push(r);continue;}
-            prior.solves=Math.max(Number(prior.solves)||0,Number(r.solves)||0);
-            prior.attempts=Math.max(Number(prior.attempts)||0,Number(r.attempts)||0);
-            prior.lastReviewed=Math.max(Number(prior.lastReviewed)||0,Number(r.lastReviewed)||0);
-        }
+        const unique=deduplicate(records);
         if(unique.length!==records.length){records=unique;save();}
     }
+    window.addEventListener("storage",onReviewStorage);
     initReview();
-    return {coachMode,reset,observe,evaluate,update,tickReview,coachMarkers,dispose:()=>cloud.reset(),hideAnswers:()=>coachMode()||nativeReview,hintLevel:()=>hintLevel};
+    return {coachMode,reset,observe,evaluate,update,tickReview,coachMarkers,dispose:()=>{window.removeEventListener("storage",onReviewStorage);cloud.reset();},hideAnswers:()=>coachMode()||nativeReview,hintLevel:()=>hintLevel};
 })();
     let lastStudyState=null;
     function tick() {
