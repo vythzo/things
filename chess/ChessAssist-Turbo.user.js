@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChessAssist Turbo
 // @namespace    chessassist-study
-// @version      1.7.4
+// @version      1.7.5
 // @description  Stockfish local com fallback remoto e controles em Ajustes
 // @match        https://www.chess.com/*
 // @run-at       document-idle
@@ -2062,11 +2062,7 @@ async function process(){
     const transport=typeof coachTransport!=="undefined"?coachTransport:null;
     const state=find("ai-state");
     let generation=0,busy=false,lastCall=0,queuedReview=null,queuedHint=null,reviewSerial=0,hintSerial=0,hintData=null,issue="",retryAt=0,reviewWaiting=false,hintWaiting=null;
-    const allowedNow=()=>{
-      const path=location.pathname.replace(/\/+$/,"");
-      if(/^\/(?:analysis|practice|lessons|bots)(?:\/|$)/i.test(path)||/^\/play\/computer(?:\/|$)/i.test(path))return true;
-      const b=getBoard();return Boolean(b&&gameEnded(b)&&finished&&getFen(b)===current);
-    };
+    const allowedNow=()=>studyPage();
     const configured=()=>{try{return Boolean(transport?.hasKey());}catch{return false;}};
     const reviewActive=()=>nativeReview&&Boolean(exercise)&&/^\/analysis(?:\/|$)/.test(location.pathname);
     const hintPosition=()=>reviewActive()?exercise.fen:current;
@@ -2084,7 +2080,7 @@ async function process(){
       const on=coachMode()||reviewActive(),key=configured(),allowed=allowedNow();
       if(!on||!allowed||!key){if(queuedReview||queuedHint||hintData||reviewWaiting||hintWaiting){generation++;queuedReview=null;queuedHint=null;hintData=null;reviewWaiting=false;hintWaiting=null;requestedFen=null;} }
       if(hintWaiting&&hintWaiting!==hintPosition()){hintWaiting=null;requestedFen=null;hintSerial++;queuedHint=null;}
-      const text=!on?"":!transport?"Atualize o Loader para usar a IA.":!key?"Configure a chave Groq no Tampermonkey.":!allowed?"IA disponível em treino e revisão.":issue&&Date.now()<retryAt?issue:busy?"Groq · analisando…":"Groq · ativa";
+      const text=!on?"":!transport?"Atualize o Loader para usar a IA.":!key?"Configure a chave Groq no Tampermonkey.":!allowed?"Aguardando tabuleiro.":issue&&Date.now()<retryAt?issue:busy?"Groq · analisando…":"Groq · ativa";
       setText(state,text);
       state.style.display=text?"":"none";
       if(canUse()&&!busy&&Date.now()>=retryAt&&Date.now()-lastCall>=2800){
