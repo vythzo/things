@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChessAssist Loader
 // @namespace    chessassist-study
-// @version      1.1.1
+// @version      1.1.2
 // @description  Carrega ChessAssist Turbo e integra a Groq com armazenamento do Tampermonkey
 // @match        https://www.chess.com/*
 // @run-at       document-idle
@@ -32,8 +32,25 @@
         if(confirm("Remover a chave da Groq deste Tampermonkey?"))GM_deleteValue(KEY);
     });
     let loadedVersion="aguardando",busy=false,lastCall=0;
-    GM_registerMenuCommand("ChessAssist — versão carregada",()=>alert("Loader 1.1.1 · Turbo "+loadedVersion));
+    GM_registerMenuCommand("ChessAssist — versão carregada",()=>alert("Loader 1.1.2 · Turbo "+loadedVersion));
+    async function fetchLatest(){
+        const url="https://raw.githubusercontent.com/vythzo/things/main/chess/ChessAssist-Turbo.user.js?t="+Date.now();
+        const code=await new Promise((resolve,reject)=>GM_xmlhttpRequest({
+            method:"GET",url,anonymous:true,nocache:true,revalidate:true,timeout:20000,
+            headers:{"Cache-Control":"no-cache, no-store","Pragma":"no-cache"},
+            onload:r=>r.status===200?resolve(r.responseText):reject(Error("HTTP "+r.status)),
+            onerror:()=>reject(Error("Falha ao acessar GitHub")),
+            ontimeout:()=>reject(Error("Tempo limite do GitHub"))
+        }));
+        if (!code.startsWith("// ==UserScript==") || !code.includes("// @name         ChessAssist Turbo"))
+            throw Error("Arquivo ChessAssist inesperado.");
+        return code;
+    }
     const transport=Object.freeze({
+        async checkUpdate(){
+            const code=await fetchLatest();
+            return code.match(/^\/\/\s*@version\s+([^\s]+)/m)?.[1]||"desconhecida";
+        },
         hasKey(){return Boolean(GM_getValue(KEY,""));},
         async complete(messages){
             if(busy||Date.now()-lastCall<2500)throw Error("Aguarde alguns segundos antes de perguntar novamente.");
@@ -63,16 +80,7 @@
         }
     });
     try {
-        const url="https://raw.githubusercontent.com/vythzo/things/main/chess/ChessAssist-Turbo.user.js?t="+Date.now();
-        const code=await new Promise((resolve,reject)=>GM_xmlhttpRequest({
-            method:"GET",url,anonymous:true,nocache:true,revalidate:true,timeout:20000,
-            headers:{"Cache-Control":"no-cache, no-store","Pragma":"no-cache"},
-            onload:r=>r.status===200?resolve(r.responseText):reject(Error("HTTP "+r.status)),
-            onerror:()=>reject(Error("Falha ao acessar GitHub")),
-            ontimeout:()=>reject(Error("Tempo limite do GitHub"))
-        }));
-        if (!code.startsWith("// ==UserScript==") || !code.includes("// @name         ChessAssist Turbo"))
-            throw Error("Arquivo ChessAssist inesperado.");
+        const code=await fetchLatest();
         // Keep the key and the GM APIs in this loader; expose only the limited transport.
         new Function("window","document","coachTransport",code+"\n//# sourceURL=ChessAssist-Turbo.js")(unsafeWindow,unsafeWindow.document,transport);
         loadedVersion=code.match(/^\/\/\s*@version\s+([^\s]+)/m)?.[1]||"desconhecida";
