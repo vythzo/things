@@ -46,7 +46,7 @@ corner(panel,12)
 stroke(panel,C.line)
 local header=create("Frame",panel,{Position=UDim2.fromOffset(15,5),Size=UDim2.fromOffset(232,35),BackgroundTransparency=1,Active=true})
 label(header,"EB",0,0,42,35,21,C.text,Enum.Font.GothamBold)
-label(header," /  v10.0",37,0,110,35,11,C.muted,Enum.Font.GothamMedium)
+label(header," /  v11.0",37,0,110,35,11,C.muted,Enum.Font.GothamMedium)
 local close=create("TextButton",panel,{Text="×",Position=UDim2.fromOffset(262,9),Size=UDim2.fromOffset(26,26),BackgroundTransparency=1,TextColor3=C.muted,Font=Enum.Font.Gotham,TextSize=21,AutoButtonColor=false})
 create("Frame",panel,{Position=UDim2.fromOffset(15,43),Size=UDim2.fromOffset(270,1),BackgroundColor3=C.line,BorderSizePixel=0})
 local tabs={}
@@ -56,7 +56,7 @@ for i,name in ipairs({"Treino","PvP","Missões"}) do
     corner(tab,7)
     local page
     if i==1 then
-        page=create("ScrollingFrame",panel,{Name="Page"..i,Position=UDim2.fromOffset(0,86),Size=UDim2.fromOffset(300,403),CanvasSize=UDim2.fromOffset(0,528),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,ScrollBarImageColor3=C.accent,ScrollingDirection=Enum.ScrollingDirection.Y,Visible=true})
+        page=create("ScrollingFrame",panel,{Name="Page"..i,Position=UDim2.fromOffset(0,86),Size=UDim2.fromOffset(300,403),CanvasSize=UDim2.fromOffset(0,570),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,ScrollBarImageColor3=C.accent,ScrollingDirection=Enum.ScrollingDirection.Y,Visible=true})
     else
         page=create("Frame",panel,{Name="Page"..i,Position=UDim2.fromOffset(0,86),Size=UDim2.fromOffset(300,403),BackgroundTransparency=1,Visible=false})
     end
@@ -118,22 +118,23 @@ local tasPlay=tasButton("▶ Reproduzir",153,223,132,32)
 local tasPause=tasButton("Pausar",15,261,86,28)
 local tasStop=tasButton("Parar",107,261,86,28)
 local tasExport=tasButton("Exportar",199,261,86,28)
-local tasProgress=create("Frame",training,{Position=UDim2.fromOffset(15,301),Size=UDim2.fromOffset(270,5),BackgroundColor3=C.off,BorderSizePixel=0})
+local tasGhost=tasButton("Prévia exata • fantasma",15,295,270,28)
+local tasProgress=create("Frame",training,{Position=UDim2.fromOffset(15,334),Size=UDim2.fromOffset(270,5),BackgroundColor3=C.off,BorderSizePixel=0})
 corner(tasProgress,3)
 local tasFill=create("Frame",tasProgress,{Size=UDim2.fromScale(0,1),BackgroundColor3=C.accent,BorderSizePixel=0})
 corner(tasFill,3)
-local tasStats=label(training,"0,0 s • 0 amostras",15,313,270,17,11,C.muted)
-local tasStatus=label(training,"F7 grava • F9 reproduz • F10 para",15,335,270,17,10,C.muted)
+local tasStats=label(training,"0,0 s • 0 amostras",15,346,270,17,11,C.muted)
+local tasStatus=label(training,"F7 grava • F9 reproduz • F10 para",15,368,270,17,10,C.muted)
 tasStatus.TextTruncate=Enum.TextTruncate.AtEnd
-create("Frame",training,{Position=UDim2.fromOffset(15,366),Size=UDim2.fromOffset(270,1),BackgroundColor3=C.line,BorderSizePixel=0})
-label(training,"Smart Parkour",15,371,200,26,14,C.text,Enum.Font.GothamMedium)
-local smartPoint=tasButton("+ Ponto",15,404,86,30)
-local smartMark=tasButton("Final",107,404,86,30)
-local smartCalc=tasButton("Calcular",199,404,86,30)
-local smartClear=tasButton("Limpar",15,440,67,28)
-local smartStatus=label(training,"Marque o destino",91,440,194,28,10,C.muted)
+create("Frame",training,{Position=UDim2.fromOffset(15,399),Size=UDim2.fromOffset(270,1),BackgroundColor3=C.line,BorderSizePixel=0})
+label(training,"Smart Parkour",15,404,200,26,14,C.text,Enum.Font.GothamMedium)
+local smartPoint=tasButton("+ Ponto",15,437,86,30)
+local smartMark=tasButton("Final",107,437,86,30)
+local smartCalc=tasButton("Calcular",199,437,86,30)
+local smartClear=tasButton("Limpar",15,473,67,28)
+local smartStatus=label(training,"Marque o destino",91,473,194,28,10,C.muted)
 smartStatus.TextTruncate=Enum.TextTruncate.AtEnd
-local smartHint=label(training,"F5: ponto • F6: final • prévia",15,472,270,15,10,C.muted)
+local smartHint=label(training,"F5: ponto • F6: final • prévia",15,505,270,15,10,C.muted)
 smartHint.TextTruncate=Enum.TextTruncate.AtEnd
 
 local enabled=false
@@ -627,9 +628,9 @@ do
     local playing=nil
     local allowed={W=true,A=true,S=true,D=true,Up=true,Down=true,Left=true,Right=true,Space=true,LeftShift=true,RightShift=true,LeftControl=true,RightControl=true}
     local maxDuration=600
-    local maxFrames=18000
+    local maxFrames=36000
     local maxEvents=12000
-    local sampleInterval=1/30
+    local sampleInterval=1/60
     local function rounded(n)
         return math.round(n*10000)/10000
     end
@@ -687,7 +688,8 @@ do
     end
     local function updateTAS()
         tasPart.Text="Parte "..partIndex
-        tasPlay.Text=playing and (playing.phase=="approach" and "Indo ao início" or "Reproduzindo") or "▶ Reproduzir"
+        tasPlay.Text=playing and not playing.ghost and (playing.phase=="approach" and "Indo ao início" or "Reproduzindo") or "▶ Reproduzir"
+        tasGhost.Text=playing and playing.ghost and "Prévia em execução" or "Prévia exata • fantasma"
         tasPause.Text=playing and playing.paused and "Continuar" or "Pausar"
         tasFill.Size=UDim2.fromScale(playing and math.clamp(playing.time/math.max(1,playing.duration),0,1) or 0,1)
         tasRoute.Text=routes[routeIndex]
@@ -700,7 +702,7 @@ do
             tasStats.Text=string.format("%.1f s  •  %d amostras",elapsed(recording)/1000,#recording.data.samples)
         elseif playing then
             tasStats.Text=playing.phase=="approach" and "Retornando ao início da gravação" or string.format("%.1f / %.1f s • %d%%",playing.time/1000,playing.duration/1000,math.floor(math.clamp(playing.time/math.max(1,playing.duration),0,1)*100))
-            tasBadge.Text=playing.paused and "PAUSA" or (playing.phase=="approach" and "INÍCIO" or "PLAY")
+            tasBadge.Text=playing.paused and "PAUSA" or (playing.ghost and "GHOST" or (playing.phase=="approach" and "INÍCIO" or "PLAY"))
             tasBadge.TextColor3=C.accent
         elseif latest then
             tasStats.Text=string.format("%.1f s  •  %d amostras",latest.durationMs/1000,#latest.samples)
@@ -781,9 +783,9 @@ do
         local route=routes[routeIndex]
         local timestamp=DateTime.now().UnixTimestampMillis
         local data={
-            version="EB_TAS/3.0",route=route,part=partIndex,placeId=game.PlaceId,createdAtMs=timestamp,
+            version="EB_TAS/4.0",route=route,part=partIndex,placeId=game.PlaceId,createdAtMs=timestamp,
             filename=slotFile(),
-            gravity=workspace.Gravity,targetHz=30,samples={},events={},droppedEvents=0,
+            gravity=workspace.Gravity,targetHz=60,samples={},events={},droppedEvents=0,
             sampleSchema={"tMs","rootCFrame","linearVelocity","angularVelocity","moveDirection","humanoidState","floorMaterial","walkSpeed","jumpPower","jumpHeight","jump","cameraCFrame","autoRotate","useJumpPower","mouseBehavior","cameraOffset","fieldOfView","cameraFocus"},
             cframeSchema={"x","y","z","r00","r01","r02","r10","r11","r12","r20","r21","r22"}
         }
@@ -846,7 +848,7 @@ do
             local t=os.clock()-rec.started
             if t>=maxDuration or #data.samples>=maxFrames then stopTAS("limit"); return end
             if t>=rec.nextSample then
-                rec.nextSample=t+sampleInterval
+                rec.nextSample=math.max(rec.nextSample+sampleInterval,t)
                 if not sample(rec) then stopTAS("character_changed"); return end
             end
             if t>=rec.nextUI then
@@ -908,11 +910,15 @@ do
         playing=nil
         RunService:UnbindFromRenderStep(renderName)
         for _,c in ipairs(p.connections) do c:Disconnect() end
-        if p.hum.Parent then
-            p.hum:Move(Vector3.zero,false)
-            p.hum.Jump=false
+        if p.ghost then
+            if p.model then p.model:Destroy() end
+        else
+            if p.hum and p.hum.Parent then
+                p.hum:Move(Vector3.zero,false)
+                p.hum.Jump=false
+            end
+            pcall(restoreView,p)
         end
-        pcall(restoreView,p)
         if alive then
             tasStatus.Text=reason or "Reprodução encerrada"
             updateTAS()
@@ -940,7 +946,7 @@ do
             end
         end
         table.sort(jumps)
-        local p={character=char,hum=hum,root=root,camera=camera,samples=samples,time=0,duration=samples[#samples][1],index=1,jumps=jumps,jumpIndex=1,paused=false,connections={},nextUI=0,phase="approach",startPos=startPos,approachTime=0,navPending=false,navPoints=nil,navIndex=1,navAttempts=0,lastProgress=0,lastDistance=math.huge,oldAutoRotate=hum.AutoRotate,oldOffset=hum.CameraOffset,oldCameraType=camera.CameraType,oldSubject=camera.CameraSubject,oldFOV=camera.FieldOfView,oldMouse=UIS.MouseBehavior}
+        local p={stableTime=0,character=char,hum=hum,root=root,camera=camera,samples=samples,time=0,duration=samples[#samples][1],index=1,jumps=jumps,jumpIndex=1,paused=false,connections={},nextUI=0,phase="approach",startPos=startPos,approachTime=0,navPending=false,navPoints=nil,navIndex=1,navAttempts=0,lastProgress=0,lastDistance=math.huge,oldAutoRotate=hum.AutoRotate,oldOffset=hum.CameraOffset,oldCameraType=camera.CameraType,oldSubject=camera.CameraSubject,oldFOV=camera.FieldOfView,oldMouse=UIS.MouseBehavior}
         playing=p
         local function watch(signal,fn) table.insert(p.connections,signal:Connect(fn)) end
         watch(hum.Died,function() if playing==p then stopPlayback("Personagem caiu ou morreu") end end)
@@ -988,15 +994,22 @@ do
             p.approachTime+=dt
             if p.approachTime>90 then stopPlayback("Tempo limite para voltar ao início"); return end
             local remaining=p.startPos-root.Position
-            if planar(remaining).Magnitude<=0.65 and math.abs(remaining.Y)<=2 and hum.FloorMaterial~=Enum.Material.Air then
-                beginReplay()
+            if planar(remaining).Magnitude<=0.30 and math.abs(remaining.Y)<=0.9 and hum.FloorMaterial~=Enum.Material.Air then
+                hum:Move(Vector3.zero,false)
+                if planar(root.AssemblyLinearVelocity).Magnitude<=0.8 and math.abs(root.AssemblyLinearVelocity.Y)<=1 then
+                    p.stableTime+=dt
+                else
+                    p.stableTime=0
+                end
+                if p.stableTime>=0.20 then beginReplay() end
                 return
             end
+            p.stableTime=0
             if p.navPending then hum:Move(Vector3.zero,false); return end
             if not p.navPoints then
                 if planar(remaining).Magnitude<3.5 and math.abs(remaining.Y)<2 and hum.FloorMaterial~=Enum.Material.Air then
                     local move=planar(remaining)
-                    hum:Move(move.Magnitude>0 and move.Unit*math.min(1,move.Magnitude*2) or Vector3.zero,false)
+                    hum:Move(move.Magnitude>0 and move.Unit*math.min(0.65,move.Magnitude*0.5) or Vector3.zero,false)
                     return
                 end
                 requestPath()
@@ -1032,8 +1045,14 @@ do
             end
             hum:Move(dist>0.01 and move.Unit*math.min(1,dist) or Vector3.zero,false)
         end
-        local function applyView(f,n,alpha)
+        local function applyView(f,n,alpha,orientationOnly)
             local pose=cframeOf(f[2]):Lerp(cframeOf(n[2]),alpha)
+            if orientationOnly then
+                local look=planar(pose.LookVector)
+                if look.Magnitude>0.01 then root.CFrame=CFrame.lookAt(root.Position,root.Position+look.Unit) end
+                hum.AutoRotate=false
+                return
+            end
             local camA,camB=cframeOf(f[12]),cframeOf(n[12])
             if camA then
                 local recorded=camA:Lerp(camB or camA,alpha)
@@ -1045,11 +1064,6 @@ do
                     camera.Focus=CFrame.new(root.Position+(focus.Position-pose.Position))*focus.Rotation
                 else camera.Focus=CFrame.new(root.Position) end
             end
-            local look=planar(pose.LookVector)
-            if look.Magnitude>0.01 then
-                root.CFrame=CFrame.lookAt(root.Position,root.Position+look.Unit)
-            end
-            hum.AutoRotate=false
             local offsetA,offsetB=vectorOf(f[16]),vectorOf(n[16])
             if offsetA then hum.CameraOffset=offsetA:Lerp(offsetB or offsetA,alpha) end
             if number(f[17]) and f[17]>=1 and f[17]<=120 then camera.FieldOfView=f[17] end
@@ -1068,14 +1082,21 @@ do
             local delta=target-root.Position
             if delta.Magnitude>7 then stopPlayback("Desvio alto • refaça esta parte"); return end
             local base=planar(motionOf(f):Lerp(motionOf(n),alpha))
-            local correction=planar(delta)*math.min(0.4,3/math.max(hum.WalkSpeed,1))
-            if correction.Magnitude>0.35 then correction=correction.Unit*0.35 end
-            local move=base+correction
+            local velA,velB=vectorOf(f[3]),vectorOf(n[3])
+            local recordedVel=velA and planar(velA:Lerp(velB or velA,alpha)) or base*hum.WalkSpeed
+            local speed=math.max(hum.WalkSpeed,1)
+            local ground=f[7]~="Air" and hum.FloorMaterial~=Enum.Material.Air
+            local error=planar(delta)
+            local correction=error*(ground and 5 or 2.5)/speed
+            local feed=ground and recordedVel/speed or base
+            local move=feed+correction
             if move.Magnitude>1 then move=move.Unit end
-            applyView(f,n,alpha)
+            if base.Magnitude<0.04 and recordedVel.Magnitude<0.25 and error.Magnitude<0.12 then move=Vector3.zero end
+            p.viewFrame={f,n,alpha}
+            applyView(f,n,alpha,true)
             hum:Move(move,false)
             local jump=false
-            while p.jumpIndex<=#p.jumps and p.jumps[p.jumpIndex]<=nextTime do
+            while p.jumpIndex<=#p.jumps and p.jumps[p.jumpIndex]<=nextTime+math.min(25,dt*1000) do
                 jump=true
                 p.jumpIndex+=1
             end
@@ -1099,11 +1120,20 @@ do
             if p.phase=="approach" then approach(dt) else replay(dt) end
         end
         local ok,err=pcall(function()
-            RunService:BindToRenderStep(renderName,Enum.RenderPriority.Camera.Value+1,function(dt)
+            watch(RunService.PreSimulation,function(dt)
                 local success,failure=pcall(step,dt)
                 if not success then
                     warn("[EB TAS] "..tostring(failure))
                     stopPlayback("Falha durante a reprodução")
+                end
+            end)
+            RunService:BindToRenderStep(renderName,Enum.RenderPriority.Camera.Value+1,function()
+                if playing~=p or p.paused or p.phase~="replay" or not p.viewFrame then return end
+                local v=p.viewFrame
+                local success,failure=pcall(applyView,v[1],v[2],v[3],false)
+                if not success then
+                    warn("[EB TAS] "..tostring(failure))
+                    stopPlayback("Falha na câmera")
                 end
             end)
         end)
@@ -1111,12 +1141,42 @@ do
         tasStatus.Text="Calculando retorno ao início..."
         updateTAS()
     end
+    local function startGhost()
+        if recording or playing then return end
+        if not validRecording(latest) then tasStatus.Text="Grave uma parte válida primeiro"; return end
+        local samples=latest.samples
+        local model=create("Model",workspace,{Name="EB_TAS_Ghost"})
+        local body=create("Part",model,{Name="Body",Size=Vector3.new(2,2,1),Anchored=true,CanCollide=false,CanTouch=false,CanQuery=false,CastShadow=false,Material=Enum.Material.Neon,Color=C.accent,Transparency=0.45})
+        local head=create("Part",model,{Name="Head",Size=Vector3.new(1,1,1),Anchored=true,CanCollide=false,CanTouch=false,CanQuery=false,CastShadow=false,Shape=Enum.PartType.Ball,Material=Enum.Material.Neon,Color=C.accent,Transparency=0.45})
+        local p={ghost=true,model=model,phase="ghost",samples=samples,time=0,duration=samples[#samples][1],index=1,paused=false,connections={},nextUI=0}
+        playing=p
+        local function display()
+            while p.index<#samples and samples[p.index+1][1]<=p.time do p.index+=1 end
+            local a,b=samples[p.index],samples[math.min(p.index+1,#samples)]
+            local alpha=b[1]>a[1] and math.clamp((p.time-a[1])/(b[1]-a[1]),0,1) or 0
+            local pose=cframeOf(a[2]):Lerp(cframeOf(b[2]),alpha)
+            body.CFrame=pose
+            head.CFrame=pose*CFrame.new(0,1.5,0)
+        end
+        display()
+        RunService:BindToRenderStep(renderName,Enum.RenderPriority.Last.Value,function(dt)
+            if playing~=p or p.paused then return end
+            p.time=math.min(p.duration,p.time+math.max(0,dt)*1000)
+            display()
+            if p.time>=p.duration then stopPlayback("Prévia concluída"); return end
+            if p.time>=p.nextUI then p.nextUI=p.time+100; updateTAS() end
+        end)
+        tasStatus.Text="Prévia exata da trajetória registrada"
+        updateTAS()
+    end
     local function togglePause()
         if not playing then return end
         playing.paused=not playing.paused
         if playing.paused then
-            playing.hum:Move(Vector3.zero,false)
-            UIS.MouseBehavior=Enum.MouseBehavior.Default
+            if not playing.ghost then
+                playing.hum:Move(Vector3.zero,false)
+                UIS.MouseBehavior=Enum.MouseBehavior.Default
+            end
             tasStatus.Text="Pausado"
         else
             tasStatus.Text="Reprodução retomada"
@@ -1148,6 +1208,7 @@ do
     connect(tasPartNext.Activated,function() changePart(1) end)
     connect(tasRecord.Activated,toggleTAS)
     connect(tasPlay.Activated,startPlayback)
+    connect(tasGhost.Activated,startGhost)
     connect(tasPause.Activated,togglePause)
     connect(tasStop.Activated,function()
         if playing then stopPlayback("Reprodução interrompida")
