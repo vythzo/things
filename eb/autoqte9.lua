@@ -45,7 +45,7 @@ corner(panel,12)
 stroke(panel,C.line)
 local header=create("Frame",panel,{Position=UDim2.fromOffset(15,5),Size=UDim2.fromOffset(232,35),BackgroundTransparency=1,Active=true})
 label(header,"EB",0,0,42,35,21,C.text,Enum.Font.GothamBold)
-label(header," /  v8.0",37,0,110,35,11,C.muted,Enum.Font.GothamMedium)
+label(header," /  v9.0",37,0,110,35,11,C.muted,Enum.Font.GothamMedium)
 local close=create("TextButton",panel,{Text="×",Position=UDim2.fromOffset(262,9),Size=UDim2.fromOffset(26,26),BackgroundTransparency=1,TextColor3=C.muted,Font=Enum.Font.Gotham,TextSize=21,AutoButtonColor=false})
 create("Frame",panel,{Position=UDim2.fromOffset(15,43),Size=UDim2.fromOffset(270,1),BackgroundColor3=C.line,BorderSizePixel=0})
 local tabs={}
@@ -53,7 +53,12 @@ local pages={}
 for i,name in ipairs({"Treino","PvP","Missões"}) do
     local tab=create("TextButton",panel,{Name="Tab"..i,Text=name,Position=UDim2.fromOffset(15+(i-1)*92,50),Size=UDim2.fromOffset(86,28),BackgroundColor3=C.surface,BorderSizePixel=0,TextColor3=C.muted,TextSize=12,Font=Enum.Font.GothamMedium,AutoButtonColor=false})
     corner(tab,7)
-    local page=create("Frame",panel,{Name="Page"..i,Position=UDim2.fromOffset(0,86),Size=UDim2.fromOffset(300,403),BackgroundTransparency=1,Visible=i==1})
+    local page
+    if i==1 then
+        page=create("ScrollingFrame",panel,{Name="Page"..i,Position=UDim2.fromOffset(0,86),Size=UDim2.fromOffset(300,403),CanvasSize=UDim2.fromOffset(0,528),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,ScrollBarImageColor3=C.accent,ScrollingDirection=Enum.ScrollingDirection.Y,Visible=true})
+    else
+        page=create("Frame",panel,{Name="Page"..i,Position=UDim2.fromOffset(0,86),Size=UDim2.fromOffset(300,403),BackgroundTransparency=1,Visible=false})
+    end
     tabs[i]=tab
     pages[i]=page
 end
@@ -91,7 +96,7 @@ local countLabel=label(training,"0 enviados",220,88,65,16,10,C.muted)
 countLabel.TextXAlignment=Enum.TextXAlignment.Right
 
 create("Frame",training,{Position=UDim2.fromOffset(15,116),Size=UDim2.fromOffset(270,1),BackgroundColor3=C.line,BorderSizePixel=0})
-label(training,"Gravador TAS",15,121,178,26,14,C.text,Enum.Font.GothamMedium)
+label(training,"TAS • Parkour",15,121,178,26,14,C.text,Enum.Font.GothamMedium)
 local tasBadge=label(training,"PRONTO",196,121,89,26,10,C.muted,Enum.Font.GothamMedium)
 tasBadge.TextXAlignment=Enum.TextXAlignment.Right
 local function tasButton(text,x,y,w,h)
@@ -103,21 +108,31 @@ local tasPrev=tasButton("‹",15,153,32,30)
 local tasNext=tasButton("›",253,153,32,30)
 local tasRoute=label(training,"Parkour 1",51,153,198,30,12,C.accent,Enum.Font.GothamMedium)
 tasRoute.TextXAlignment=Enum.TextXAlignment.Center
-local tasRecord=tasButton("●  Gravar",15,190,168,32)
-local tasExport=tasButton("Exportar",190,190,95,32)
-local tasStats=label(training,"0,0 s  •  0 amostras",15,228,270,16,11,C.muted)
-local tasStatus=label(training,"F7: iniciar / parar",15,248,270,17,10,C.muted)
+local tasPartPrev=tasButton("‹",15,188,32,28)
+local tasPartNext=tasButton("›",253,188,32,28)
+local tasPart=label(training,"Parte 1",51,188,198,28,12,C.text,Enum.Font.GothamMedium)
+tasPart.TextXAlignment=Enum.TextXAlignment.Center
+local tasRecord=tasButton("● Gravar",15,223,132,32)
+local tasPlay=tasButton("▶ Reproduzir",153,223,132,32)
+local tasPause=tasButton("Pausar",15,261,86,28)
+local tasStop=tasButton("Parar",107,261,86,28)
+local tasExport=tasButton("Exportar",199,261,86,28)
+local tasProgress=create("Frame",training,{Position=UDim2.fromOffset(15,301),Size=UDim2.fromOffset(270,5),BackgroundColor3=C.off,BorderSizePixel=0})
+corner(tasProgress,3)
+local tasFill=create("Frame",tasProgress,{Size=UDim2.fromScale(0,1),BackgroundColor3=C.accent,BorderSizePixel=0})
+corner(tasFill,3)
+local tasStats=label(training,"0,0 s • 0 amostras",15,313,270,17,11,C.muted)
+local tasStatus=label(training,"F7 grava • F9 reproduz • F10 para",15,335,270,17,10,C.muted)
 tasStatus.TextTruncate=Enum.TextTruncate.AtEnd
-
-create("Frame",training,{Position=UDim2.fromOffset(15,274),Size=UDim2.fromOffset(270,1),BackgroundColor3=C.line,BorderSizePixel=0})
-label(training,"Smart Parkour",15,279,200,26,14,C.text,Enum.Font.GothamMedium)
-local smartPoint=tasButton("+ Ponto",15,312,86,30)
-local smartMark=tasButton("Final",107,312,86,30)
-local smartCalc=tasButton("Calcular",199,312,86,30)
-local smartClear=tasButton("Limpar",15,348,67,28)
-local smartStatus=label(training,"Marque o destino",91,348,194,28,10,C.muted)
+create("Frame",training,{Position=UDim2.fromOffset(15,366),Size=UDim2.fromOffset(270,1),BackgroundColor3=C.line,BorderSizePixel=0})
+label(training,"Smart Parkour",15,371,200,26,14,C.text,Enum.Font.GothamMedium)
+local smartPoint=tasButton("+ Ponto",15,404,86,30)
+local smartMark=tasButton("Final",107,404,86,30)
+local smartCalc=tasButton("Calcular",199,404,86,30)
+local smartClear=tasButton("Limpar",15,440,67,28)
+local smartStatus=label(training,"Marque o destino",91,440,194,28,10,C.muted)
 smartStatus.TextTruncate=Enum.TextTruncate.AtEnd
-local smartHint=label(training,"F5: ponto • F6: final • prévia",15,380,270,15,10,C.muted)
+local smartHint=label(training,"F5: ponto • F6: final • prévia",15,472,270,15,10,C.muted)
 smartHint.TextTruncate=Enum.TextTruncate.AtEnd
 
 local enabled=false
@@ -600,12 +615,15 @@ do
     end)
 end
 
-local stopTAS
+local stopTAS,stopPlayback
 do
     local routes={"Parkour 1","Parkour 2","Parkour 3","Parkour 4","Torre 1","Torre 2"}
     local routeIndex=1
     local recording=nil
     local latest=nil
+    local partIndex=1
+    local savedRoutes={}
+    local playing=nil
     local allowed={W=true,A=true,S=true,D=true,Up=true,Down=true,Left=true,Right=true,Space=true,LeftShift=true,RightShift=true,LeftControl=true,RightControl=true}
     local maxDuration=600
     local maxFrames=18000
@@ -644,7 +662,33 @@ do
         table.insert(rec.data.samples,frame)
         return true
     end
+    local function slotKey()
+        return routes[routeIndex]:gsub(" ","_").."_part_"..string.format("%02d",partIndex)
+    end
+    local function slotFile()
+        return slotKey()..".json"
+    end
+    local function loadSlot()
+        latest=savedRoutes[slotKey()]
+        if latest or type(readfile)~="function" then return end
+        for _,file in ipairs({"EB_TAS/"..slotFile(),slotFile()}) do
+            local ok,value=pcall(function()
+                if type(isfile)=="function" and not isfile(file) then return nil end
+                return HttpService:JSONDecode(readfile(file))
+            end)
+            if ok and type(value)=="table" and value.placeId==game.PlaceId and value.route==routes[routeIndex] and value.part==partIndex and type(value.samples)=="table" and #value.samples>=2 then
+                value.saved=true
+                latest=value
+                savedRoutes[slotKey()]=value
+                break
+            end
+        end
+    end
     local function updateTAS()
+        tasPart.Text="Parte "..partIndex
+        tasPlay.Text=playing and "Reproduzindo" or "▶ Reproduzir"
+        tasPause.Text=playing and playing.paused and "Continuar" or "Pausar"
+        tasFill.Size=UDim2.fromScale(playing and math.clamp(playing.time/math.max(1,playing.duration),0,1) or 0,1)
         tasRoute.Text=routes[routeIndex]
         tasBadge.Text=recording and "REC" or (latest and "SALVO*" or "PRONTO")
         tasBadge.TextColor3=recording and Color3.fromRGB(235,100,100) or C.muted
@@ -653,9 +697,15 @@ do
         tasRecord.TextColor3=recording and Color3.fromRGB(255,220,220) or C.text
         if recording then
             tasStats.Text=string.format("%.1f s  •  %d amostras",elapsed(recording)/1000,#recording.data.samples)
+        elseif playing then
+            tasStats.Text=string.format("%.1f / %.1f s • %d%%",playing.time/1000,playing.duration/1000,math.floor(math.clamp(playing.time/math.max(1,playing.duration),0,1)*100))
+            tasBadge.Text=playing.paused and "PAUSA" or "PLAY"
+            tasBadge.TextColor3=C.accent
         elseif latest then
             tasStats.Text=string.format("%.1f s  •  %d amostras",latest.durationMs/1000,#latest.samples)
             tasBadge.Text=latest.saved and "SALVO" or "CAPTURADO"
+        else
+            tasStats.Text="Sem gravação nesta parte"
         end
     end
     local function exportLatest()
@@ -717,11 +767,12 @@ do
         rec.data.eventCount=#rec.data.events
         rec.data.effectiveHz=rec.data.durationMs>0 and rounded(math.max(0,#rec.data.samples-1)/(rec.data.durationMs/1000)) or 0
         latest=rec.data
+        savedRoutes[rec.slot]=latest
         updateTAS()
         exportLatest()
     end
     local function startTAS()
-        if recording then return end
+        if recording or playing then return end
         local character=player.Character
         local hum=character and character:FindFirstChildOfClass("Humanoid")
         local root=character and character:FindFirstChild("HumanoidRootPart")
@@ -729,13 +780,13 @@ do
         local route=routes[routeIndex]
         local timestamp=DateTime.now().UnixTimestampMillis
         local data={
-            version="EB_TAS/1.0",route=route,placeId=game.PlaceId,createdAtMs=timestamp,
-            filename=route:gsub(" ","_").."_"..tostring(timestamp)..".json",
+            version="EB_TAS/2.0",route=route,part=partIndex,placeId=game.PlaceId,createdAtMs=timestamp,
+            filename=slotFile(),
             gravity=workspace.Gravity,targetHz=30,samples={},events={},droppedEvents=0,
             sampleSchema={"tMs","rootCFrame","linearVelocity","angularVelocity","moveDirection","humanoidState","floorMaterial","walkSpeed","jumpPower","jumpHeight","jump","cameraCFrame","autoRotate","useJumpPower"},
             cframeSchema={"x","y","z","r00","r01","r02","r10","r11","r12","r20","r21","r22"}
         }
-        local rec={started=os.clock(),data=data,character=character,root=root,hum=hum,connections={},pressed={},nextSample=0,nextUI=0}
+        local rec={started=os.clock(),data=data,slot=slotKey(),character=character,root=root,hum=hum,connections={},pressed={},nextSample=0,nextUI=0}
         recording=rec
         local function watch(signal,callback)
             table.insert(rec.connections,signal:Connect(callback))
@@ -805,23 +856,161 @@ do
         tasStatus.Text="Gravando • F7 para finalizar"
         updateTAS()
     end
+    local renderName="EB_TASPlayback_"..tostring(DateTime.now().UnixTimestampMillis)
+    local function positionOf(frame)
+        local c=frame and frame[2]
+        if type(c)~="table" then return nil end
+        return Vector3.new(c[1],c[2],c[3])
+    end
+    local function motionOf(frame)
+        local d=frame[5]
+        return Vector3.new(d[1],d[2],d[3])
+    end
+    local function validRecording(data)
+        if type(data)~="table" or data.placeId~=game.PlaceId or type(data.samples)~="table" or #data.samples<2 or #data.samples>maxFrames then return false end
+        local prev=-1
+        local function number(n) return type(n)=="number" and n==n and math.abs(n)<1e8 end
+        for _,f in ipairs(data.samples) do
+            if type(f)~="table" or not number(f[1]) or f[1]<prev or type(f[2])~="table" or type(f[5])~="table" then return false end
+            for i=1,3 do if not number(f[2][i]) or not number(f[5][i]) then return false end end
+            prev=f[1]
+        end
+        return prev>0 and prev<=maxDuration*1000+5000
+    end
+    stopPlayback=function(reason)
+        local p=playing
+        if not p then return end
+        playing=nil
+        RunService:UnbindFromRenderStep(renderName)
+        for _,c in ipairs(p.connections) do c:Disconnect() end
+        if p.hum.Parent then
+            p.hum:Move(Vector3.zero,false)
+            p.hum.Jump=false
+        end
+        tasStatus.Text=reason or "Reprodução encerrada"
+        updateTAS()
+    end
+    local function startPlayback()
+        if recording or playing then return end
+        if not validRecording(latest) then tasStatus.Text="Grave uma parte válida primeiro"; return end
+        local char=player.Character
+        local hum=char and char:FindFirstChildOfClass("Humanoid")
+        local root=char and char:FindFirstChild("HumanoidRootPart")
+        if not hum or not root or hum.Health<=0 then tasStatus.Text="Personagem indisponível"; return end
+        local samples=latest.samples
+        if (root.Position-positionOf(samples[1])).Magnitude>2.5 then
+            tasStatus.Text="Volte ao início da parte (até 2,5 studs)"
+            return
+        end
+        if hum.FloorMaterial==Enum.Material.Air then tasStatus.Text="Inicie a reprodução no chão"; return end
+        local p={character=char,hum=hum,root=root,samples=samples,time=0,duration=samples[#samples][1],index=1,paused=false,connections={},nextUI=0}
+        playing=p
+        local function watch(signal,fn) table.insert(p.connections,signal:Connect(fn)) end
+        watch(hum.Died,function() if playing==p then stopPlayback("Personagem caiu ou morreu") end end)
+        watch(player.CharacterRemoving,function(c) if playing==p and c==char then stopPlayback("Personagem removido") end end)
+        local function step(dt)
+            if playing~=p then return end
+            if not alive or player.Character~=char or not root.Parent or hum.Health<=0 then stopPlayback("Personagem indisponível"); return end
+            if p.paused then hum:Move(Vector3.zero,false); return end
+            if overlayOpen() or not focused then
+                p.paused=true
+                hum:Move(Vector3.zero,false)
+                tasStatus.Text="Pausado: menu ou janela"
+                updateTAS()
+                return
+            end
+            local nextTime=math.min(p.duration,p.time+math.max(0,dt)*1000)
+            local first=p.index
+            local jump=false
+            while p.index<#samples and samples[p.index+1][1]<=nextTime do
+                local prev=samples[p.index]
+                p.index+=1
+                local f=samples[p.index]
+                if (f[6]=="Jumping" and prev[6]~="Jumping") or (f[11]==true and prev[11]~=true) then jump=true end
+            end
+            local f=samples[p.index]
+            local n=samples[math.min(p.index+1,#samples)]
+            local alpha=n[1]>f[1] and math.clamp((nextTime-f[1])/(n[1]-f[1]),0,1) or 0
+            local target=positionOf(f):Lerp(positionOf(n),alpha)
+            local d=root.Position-target
+            if d.Magnitude>7 then stopPlayback("Desvio alto • refaça esta parte"); return end
+            local move=motionOf(f):Lerp(motionOf(n),alpha)
+            if move.Magnitude>1 then move=move.Unit end
+            hum:Move(move,false)
+            if jump or (p.time==0 and (f[6]=="Jumping" or f[11]==true)) then hum.Jump=true end
+            p.time=nextTime
+            if p.time>=p.duration then
+                stopPlayback("Reprodução concluída")
+                return
+            end
+            if p.time>=p.nextUI then p.nextUI=p.time+100; updateTAS() end
+        end
+        local ok,err=pcall(function()
+            RunService:BindToRenderStep(renderName,Enum.RenderPriority.Input.Value+2,function(dt)
+                local success,failure=pcall(step,dt)
+                if not success then
+                    warn("[EB TAS] "..tostring(failure))
+                    stopPlayback("Falha durante a reprodução")
+                end
+            end)
+        end)
+        if not ok then warn("[EB TAS] "..tostring(err)); stopPlayback("Falha ao iniciar"); return end
+        tasStatus.Text="Reproduzindo movimentos • 1x"
+        updateTAS()
+    end
+    local function togglePause()
+        if not playing then return end
+        playing.paused=not playing.paused
+        if playing.paused then
+            playing.hum:Move(Vector3.zero,false)
+            tasStatus.Text="Pausado"
+        else
+            tasStatus.Text="Reprodução retomada"
+        end
+        updateTAS()
+    end
     local function changeRoute(delta)
-        if recording then return end
+        if recording or playing then return end
         routeIndex=(routeIndex-1+delta)%#routes+1
+        partIndex=1
+        loadSlot()
+        tasStatus.Text=latest and "Parte carregada" or "Grave a parte selecionada"
+        updateTAS()
+    end
+    local function changePart(delta)
+        if recording or playing then return end
+        partIndex=math.clamp(partIndex+delta,1,99)
+        loadSlot()
+        tasStatus.Text=latest and "Parte carregada" or "Grave a parte selecionada"
         updateTAS()
     end
     local function toggleTAS()
+        if playing then return end
         if recording then stopTAS("manual") else startTAS() end
     end
     connect(tasPrev.Activated,function() changeRoute(-1) end)
     connect(tasNext.Activated,function() changeRoute(1) end)
+    connect(tasPartPrev.Activated,function() changePart(-1) end)
+    connect(tasPartNext.Activated,function() changePart(1) end)
     connect(tasRecord.Activated,toggleTAS)
+    connect(tasPlay.Activated,startPlayback)
+    connect(tasPause.Activated,togglePause)
+    connect(tasStop.Activated,function()
+        if playing then stopPlayback("Reprodução interrompida")
+        elseif recording then stopTAS("manual") end
+    end)
     connect(tasExport.Activated,function()
-        if recording then tasStatus.Text="Pare a gravação primeiro" else exportLatest() end
+        if recording or playing then tasStatus.Text="Pare a atividade primeiro" else exportLatest() end
     end)
     connect(UIS.InputBegan,function(input,processed)
-        if not processed and not UIS:GetFocusedTextBox() and input.KeyCode==Enum.KeyCode.F7 then toggleTAS() end
+        if processed or UIS:GetFocusedTextBox() then return end
+        if input.KeyCode==Enum.KeyCode.F7 then toggleTAS()
+        elseif input.KeyCode==Enum.KeyCode.F9 then startPlayback()
+        elseif input.KeyCode==Enum.KeyCode.F10 then
+            if playing then stopPlayback("Reprodução interrompida") elseif recording then stopTAS("manual") end
+        end
     end)
+    loadSlot()
     updateTAS()
 end
 
@@ -876,6 +1065,7 @@ end)
 connect(close.Activated,function() gui:Destroy() end)
 connect(gui.Destroying,function()
     if clearSmart then pcall(clearSmart) end
+    if stopPlayback then pcall(stopPlayback,"Menu fechado") end
     if stopTAS then pcall(stopTAS,"menu_closed") end
     alive=false
     enabled=false
