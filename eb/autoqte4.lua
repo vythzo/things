@@ -28,7 +28,7 @@ local C = {
     off=Color3.fromRGB(43,43,46)
 }
 local gui=create("ScreenGui",playerGui,{Name="EB_AutoQTE",ResetOnSpawn=false,DisplayOrder=100})
-local panel=create("Frame",gui,{Size=UDim2.fromOffset(300,166),Position=UDim2.new(0,16,0.5,-83),BackgroundColor3=C.bg,BorderSizePixel=0})
+local panel=create("Frame",gui,{Size=UDim2.fromOffset(300,206),Position=UDim2.new(0,16,0.5,-103),BackgroundColor3=C.bg,BorderSizePixel=0})
 local function corner(obj,n)
     create("UICorner",obj,{CornerRadius=UDim.new(0,n)})
 end
@@ -42,27 +42,49 @@ corner(panel,12)
 stroke(panel,C.line)
 local header=create("Frame",panel,{Position=UDim2.fromOffset(15,5),Size=UDim2.fromOffset(232,35),BackgroundTransparency=1,Active=true})
 label(header,"EB",0,0,42,35,21,C.text,Enum.Font.GothamBold)
-label(header," /  v3.0",37,0,110,35,11,C.muted,Enum.Font.GothamMedium)
+label(header," /  v4.0",37,0,110,35,11,C.muted,Enum.Font.GothamMedium)
 local close=create("TextButton",panel,{Text="×",Position=UDim2.fromOffset(262,9),Size=UDim2.fromOffset(26,26),BackgroundTransparency=1,TextColor3=C.muted,Font=Enum.Font.Gotham,TextSize=21,AutoButtonColor=false})
 create("Frame",panel,{Position=UDim2.fromOffset(15,43),Size=UDim2.fromOffset(270,1),BackgroundColor3=C.line,BorderSizePixel=0})
-label(panel,"Auto polichinelos",15,50,220,28,14,C.text,Enum.Font.GothamMedium)
-local toggle=create("TextButton",panel,{Text="",Position=UDim2.fromOffset(245,53),Size=UDim2.fromOffset(40,22),BackgroundColor3=C.off,BorderSizePixel=0,AutoButtonColor=false})
+local tabs={}
+local pages={}
+for i,name in ipairs({"Treino","PvP","Missões"}) do
+    local tab=create("TextButton",panel,{Name="Tab"..i,Text=name,Position=UDim2.fromOffset(15+(i-1)*92,50),Size=UDim2.fromOffset(86,28),BackgroundColor3=C.surface,BorderSizePixel=0,TextColor3=C.muted,TextSize=12,Font=Enum.Font.GothamMedium,AutoButtonColor=false})
+    corner(tab,7)
+    local page=create("Frame",panel,{Name="Page"..i,Position=UDim2.fromOffset(0,86),Size=UDim2.fromOffset(300,116),BackgroundTransparency=1,Visible=i==1})
+    tabs[i]=tab
+    pages[i]=page
+end
+local function selectTab(index)
+    for i,tab in ipairs(tabs) do
+        local selected=i==index
+        pages[i].Visible=selected
+        tab.BackgroundColor3=selected and C.accent or C.surface
+        tab.TextColor3=selected and C.bg or C.muted
+    end
+end
+for i=2,3 do
+    local empty=label(pages[i],"Em breve",15,25,270,44,12,C.muted,Enum.Font.GothamMedium)
+    empty.TextXAlignment=Enum.TextXAlignment.Center
+end
+local training=pages[1]
+label(training,"Auto QTE",15,0,220,28,14,C.text,Enum.Font.GothamMedium)
+local toggle=create("TextButton",training,{Text="",Position=UDim2.fromOffset(245,3),Size=UDim2.fromOffset(40,22),BackgroundColor3=C.off,BorderSizePixel=0,AutoButtonColor=false})
 corner(toggle,11)
 local knob=create("Frame",toggle,{Position=UDim2.fromOffset(3,3),Size=UDim2.fromOffset(16,16),BackgroundColor3=C.text,BorderSizePixel=0})
 corner(knob,8)
-label(panel,"Tempo de reação",15,84,170,18,11,C.muted)
-local delayLabel=label(panel,"500 ms",190,84,95,18,12,C.accent,Enum.Font.GothamMedium)
+label(training,"Tempo de reação",15,34,170,18,11,C.muted)
+local delayLabel=label(training,"500 ms",190,34,95,18,12,C.accent,Enum.Font.GothamMedium)
 delayLabel.TextXAlignment=Enum.TextXAlignment.Right
-local sliderArea=create("Frame",panel,{Position=UDim2.fromOffset(15,103),Size=UDim2.fromOffset(270,24),BackgroundTransparency=1,Active=true})
+local sliderArea=create("Frame",training,{Position=UDim2.fromOffset(15,53),Size=UDim2.fromOffset(270,24),BackgroundTransparency=1,Active=true})
 local sliderTrack=create("Frame",sliderArea,{Position=UDim2.new(0,6,0.5,-2),Size=UDim2.new(1,-12,0,4),BackgroundColor3=C.off,BorderSizePixel=0})
 corner(sliderTrack,2)
 local sliderFill=create("Frame",sliderTrack,{Size=UDim2.new(0.25,0,1,0),BackgroundColor3=C.accent,BorderSizePixel=0})
 corner(sliderFill,2)
 local sliderKnob=create("Frame",sliderTrack,{AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.new(0.25,0,0.5,0),Size=UDim2.fromOffset(12,12),BackgroundColor3=C.accent,BorderSizePixel=0,ZIndex=3})
 corner(sliderKnob,6)
-local status=label(panel,"Desativado",15,138,207,16,10,C.muted)
+local status=label(training,"Desativado",15,88,207,16,10,C.muted)
 status.TextTruncate=Enum.TextTruncate.AtEnd
-local countLabel=label(panel,"0 enviados",220,138,65,16,10,C.muted)
+local countLabel=label(training,"0 enviados",220,88,65,16,10,C.muted)
 countLabel.TextXAlignment=Enum.TextXAlignment.Right
 
 local enabled=false
@@ -193,6 +215,11 @@ local function connect(signal,callback)
     table.insert(connections,c)
     return c
 end
+for i,tab in ipairs(tabs) do
+    local index=i
+    connect(tab.Activated,function() selectTab(index) end)
+end
+selectTab(1)
 connect(toggle.Activated,function() setEnabled(not enabled) end)
 local sliderDragging=false
 local function updateSlider(x)
