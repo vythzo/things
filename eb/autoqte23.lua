@@ -20,51 +20,48 @@ local function create(class, parent, props)
 end
 
 local C = {
-    bg=Color3.fromRGB(9,9,10),
-    surface=Color3.fromRGB(20,20,22),
-    line=Color3.fromRGB(39,39,42),
-    text=Color3.fromRGB(244,243,240),
-    muted=Color3.fromRGB(136,136,139),
-    accent=Color3.fromRGB(215,196,155),
-    off=Color3.fromRGB(43,43,46)
+    bg=Color3.fromRGB(0,0,0),
+    surface=Color3.fromRGB(20,20,20),
+    line=Color3.fromRGB(85,85,85),
+    text=Color3.fromRGB(255,255,255),
+    muted=Color3.fromRGB(185,185,185),
+    accent=Color3.fromRGB(255,255,255),
+    off=Color3.fromRGB(45,45,45)
 }
 local gui=create("ScreenGui",playerGui,{Name="EB_AutoQTE",ResetOnSpawn=false,DisplayOrder=100})
-local panel=create("Frame",gui,{Size=UDim2.fromOffset(300,168),Position=UDim2.new(0,16,0.5,-84),BackgroundColor3=C.bg,BorderSizePixel=0})
+local panel=create("Frame",gui,{Size=UDim2.fromOffset(300,154),Position=UDim2.new(0,16,0.5,-77),BackgroundColor3=C.bg,BackgroundTransparency=0.20,BorderSizePixel=0})
 local function corner(obj,n)
     create("UICorner",obj,{CornerRadius=UDim.new(0,n)})
 end
 local function stroke(obj,color)
-    create("UIStroke",obj,{Color=color,Thickness=1,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
+    create("UIStroke",obj,{Color=color,Transparency=0.35,Thickness=1,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
 end
 local function label(parent,text,x,y,w,h,size,color,font)
     return create("TextLabel",parent,{Text=text,Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,h),BackgroundTransparency=1,TextColor3=color or C.text,Font=font or Enum.Font.Gotham,TextSize=size or 13,TextXAlignment=Enum.TextXAlignment.Left})
 end
 corner(panel,12)
 stroke(panel,C.line)
-local header=create("Frame",panel,{Position=UDim2.fromOffset(15,5),Size=UDim2.fromOffset(232,35),BackgroundTransparency=1,Active=true})
-label(header,"EB",0,0,42,35,21,C.text,Enum.Font.GothamBold)
-label(header," /  v22.0",37,0,110,35,11,C.muted,Enum.Font.GothamMedium)
-local close=create("TextButton",panel,{Text="×",Position=UDim2.fromOffset(262,9),Size=UDim2.fromOffset(26,26),BackgroundTransparency=1,TextColor3=C.muted,Font=Enum.Font.Gotham,TextSize=21,AutoButtonColor=false})
-create("Frame",panel,{Position=UDim2.fromOffset(15,43),Size=UDim2.fromOffset(270,1),BackgroundColor3=C.line,BorderSizePixel=0})
-local training=create("Frame",panel,{Position=UDim2.fromOffset(0,49),Size=UDim2.fromOffset(300,115),BackgroundTransparency=1})
-label(training,"Auto QTE",15,0,220,28,14,C.text,Enum.Font.GothamMedium)
+local header=create("Frame",panel,{Position=UDim2.fromOffset(15,3),Size=UDim2.fromOffset(232,30),BackgroundTransparency=1,Active=true})
+local close=create("TextButton",panel,{Text="×",Position=UDim2.fromOffset(262,5),Size=UDim2.fromOffset(26,26),BackgroundTransparency=1,TextColor3=C.text,Font=Enum.Font.Gotham,TextSize=21,AutoButtonColor=false})
+create("Frame",panel,{Position=UDim2.fromOffset(15,36),Size=UDim2.fromOffset(270,1),BackgroundColor3=C.line,BackgroundTransparency=0.30,BorderSizePixel=0})
+local training=create("Frame",panel,{Position=UDim2.fromOffset(0,42),Size=UDim2.fromOffset(300,108),BackgroundTransparency=1})
 local toggle=create("TextButton",training,{Text="",Position=UDim2.fromOffset(245,3),Size=UDim2.fromOffset(40,22),BackgroundColor3=C.off,BorderSizePixel=0,AutoButtonColor=false})
 corner(toggle,11)
 local knob=create("Frame",toggle,{Position=UDim2.fromOffset(3,3),Size=UDim2.fromOffset(16,16),BackgroundColor3=C.text,BorderSizePixel=0})
 corner(knob,8)
-label(training,"Tempo de reação",15,34,170,18,11,C.muted)
-local delayLabel=label(training,"500 ms",190,34,95,18,12,C.accent,Enum.Font.GothamMedium)
+local delayLabel=label(training,"500 ms",190,31,95,18,12,C.accent,Enum.Font.GothamMedium)
 delayLabel.TextXAlignment=Enum.TextXAlignment.Right
-local sliderArea=create("Frame",training,{Position=UDim2.fromOffset(15,53),Size=UDim2.fromOffset(270,24),BackgroundTransparency=1,Active=true})
+local sliderArea=create("Frame",training,{Position=UDim2.fromOffset(15,49),Size=UDim2.fromOffset(270,24),BackgroundTransparency=1,Active=true})
 local sliderTrack=create("Frame",sliderArea,{Position=UDim2.new(0,6,0.5,-2),Size=UDim2.new(1,-12,0,4),BackgroundColor3=C.off,BorderSizePixel=0})
 corner(sliderTrack,2)
 local sliderFill=create("Frame",sliderTrack,{Size=UDim2.new(0.25,0,1,0),BackgroundColor3=C.accent,BorderSizePixel=0})
 corner(sliderFill,2)
 local sliderKnob=create("Frame",sliderTrack,{AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.new(0.25,0,0.5,0),Size=UDim2.fromOffset(12,12),BackgroundColor3=C.accent,BorderSizePixel=0,ZIndex=3})
 corner(sliderKnob,6)
-local status=label(training,"Desativado",15,88,207,16,10,C.muted)
+create("Frame",training,{Position=UDim2.fromOffset(15,79),Size=UDim2.fromOffset(270,1),BackgroundColor3=C.line,BackgroundTransparency=0.30,BorderSizePixel=0})
+local status=label(training,"Desativado",15,86,207,16,10,C.muted)
 status.TextTruncate=Enum.TextTruncate.AtEnd
-local countLabel=label(training,"0 enviados",220,88,65,16,10,C.muted)
+local countLabel=label(training,"0 enviados",220,86,65,16,10,C.muted)
 countLabel.TextXAlignment=Enum.TextXAlignment.Right
 
 local enabled=false
