@@ -1,6 +1,8 @@
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local GuiService = game:GetService("GuiService")
+local RunService = game:GetService("RunService")
+local HttpService = game:GetService("HttpService")
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
@@ -29,7 +31,7 @@ local C = {
     off=Color3.fromRGB(43,43,46)
 }
 local gui=create("ScreenGui",playerGui,{Name="EB_AutoQTE",ResetOnSpawn=false,DisplayOrder=100})
-local panel=create("Frame",gui,{Size=UDim2.fromOffset(300,206),Position=UDim2.new(0,16,0.5,-103),BackgroundColor3=C.bg,BorderSizePixel=0})
+local panel=create("Frame",gui,{Size=UDim2.fromOffset(300,366),Position=UDim2.new(0,16,0.5,-183),BackgroundColor3=C.bg,BorderSizePixel=0})
 local function corner(obj,n)
     create("UICorner",obj,{CornerRadius=UDim.new(0,n)})
 end
@@ -43,7 +45,7 @@ corner(panel,12)
 stroke(panel,C.line)
 local header=create("Frame",panel,{Position=UDim2.fromOffset(15,5),Size=UDim2.fromOffset(232,35),BackgroundTransparency=1,Active=true})
 label(header,"EB",0,0,42,35,21,C.text,Enum.Font.GothamBold)
-label(header," /  v5.0",37,0,110,35,11,C.muted,Enum.Font.GothamMedium)
+label(header," /  v6.0",37,0,110,35,11,C.muted,Enum.Font.GothamMedium)
 local close=create("TextButton",panel,{Text="×",Position=UDim2.fromOffset(262,9),Size=UDim2.fromOffset(26,26),BackgroundTransparency=1,TextColor3=C.muted,Font=Enum.Font.Gotham,TextSize=21,AutoButtonColor=false})
 create("Frame",panel,{Position=UDim2.fromOffset(15,43),Size=UDim2.fromOffset(270,1),BackgroundColor3=C.line,BorderSizePixel=0})
 local tabs={}
@@ -51,7 +53,7 @@ local pages={}
 for i,name in ipairs({"Treino","PvP","Missões"}) do
     local tab=create("TextButton",panel,{Name="Tab"..i,Text=name,Position=UDim2.fromOffset(15+(i-1)*92,50),Size=UDim2.fromOffset(86,28),BackgroundColor3=C.surface,BorderSizePixel=0,TextColor3=C.muted,TextSize=12,Font=Enum.Font.GothamMedium,AutoButtonColor=false})
     corner(tab,7)
-    local page=create("Frame",panel,{Name="Page"..i,Position=UDim2.fromOffset(0,86),Size=UDim2.fromOffset(300,116),BackgroundTransparency=1,Visible=i==1})
+    local page=create("Frame",panel,{Name="Page"..i,Position=UDim2.fromOffset(0,86),Size=UDim2.fromOffset(300,276),BackgroundTransparency=1,Visible=i==1})
     tabs[i]=tab
     pages[i]=page
 end
@@ -87,6 +89,25 @@ local status=label(training,"Desativado",15,88,207,16,10,C.muted)
 status.TextTruncate=Enum.TextTruncate.AtEnd
 local countLabel=label(training,"0 enviados",220,88,65,16,10,C.muted)
 countLabel.TextXAlignment=Enum.TextXAlignment.Right
+
+create("Frame",training,{Position=UDim2.fromOffset(15,116),Size=UDim2.fromOffset(270,1),BackgroundColor3=C.line,BorderSizePixel=0})
+label(training,"Gravador TAS",15,121,178,26,14,C.text,Enum.Font.GothamMedium)
+local tasBadge=label(training,"PRONTO",196,121,89,26,10,C.muted,Enum.Font.GothamMedium)
+tasBadge.TextXAlignment=Enum.TextXAlignment.Right
+local function tasButton(text,x,y,w,h)
+    local b=create("TextButton",training,{Text=text,Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,h),BackgroundColor3=C.surface,TextColor3=C.text,BorderSizePixel=0,TextSize=12,Font=Enum.Font.GothamMedium,AutoButtonColor=true})
+    corner(b,7)
+    return b
+end
+local tasPrev=tasButton("‹",15,153,32,30)
+local tasNext=tasButton("›",253,153,32,30)
+local tasRoute=label(training,"Parkour 1",51,153,198,30,12,C.accent,Enum.Font.GothamMedium)
+tasRoute.TextXAlignment=Enum.TextXAlignment.Center
+local tasRecord=tasButton("●  Gravar",15,190,168,32)
+local tasExport=tasButton("Exportar",190,190,95,32)
+local tasStats=label(training,"0,0 s  •  0 amostras",15,228,270,16,11,C.muted)
+local tasStatus=label(training,"F7: iniciar / parar",15,248,270,17,10,C.muted)
+tasStatus.TextTruncate=Enum.TextTruncate.AtEnd
 
 local enabled=false
 local focused=true
@@ -235,6 +256,231 @@ local function connect(signal,callback)
     table.insert(connections,c)
     return c
 end
+local stopTAS
+do
+    local routes={"Parkour 1","Parkour 2","Parkour 3","Parkour 4","Torre 1","Torre 2"}
+    local routeIndex=1
+    local recording=nil
+    local latest=nil
+    local allowed={W=true,A=true,S=true,D=true,Up=true,Down=true,Left=true,Right=true,Space=true,LeftShift=true,RightShift=true,LeftControl=true,RightControl=true}
+    local maxDuration=600
+    local maxFrames=18000
+    local maxEvents=12000
+    local sampleInterval=1/30
+    local function rounded(n)
+        return math.round(n*10000)/10000
+    end
+    local function v3(v)
+        return {rounded(v.X),rounded(v.Y),rounded(v.Z)}
+    end
+    local function cf(c)
+        local a={c:GetComponents()}
+        for i,n in ipairs(a) do a[i]=rounded(n) end
+        return a
+    end
+    local function elapsed(rec)
+        return math.max(0,math.round((os.clock()-rec.started)*1000))
+    end
+    local function event(rec,kind,fields)
+        if #rec.data.events>=maxEvents then
+            rec.data.droppedEvents+=1
+            return
+        end
+        local e=fields or {}
+        e.t=elapsed(rec)
+        e.type=kind
+        table.insert(rec.data.events,e)
+    end
+    local function sample(rec)
+        if player.Character~=rec.character or not rec.root.Parent or not rec.hum.Parent then return false end
+        if #rec.data.samples>=maxFrames then return false end
+        local root,hum=rec.root,rec.hum
+        local cam=workspace.CurrentCamera
+        local frame={elapsed(rec),cf(root.CFrame),v3(root.AssemblyLinearVelocity),v3(root.AssemblyAngularVelocity),v3(hum.MoveDirection),hum:GetState().Name,hum.FloorMaterial.Name,hum.WalkSpeed,hum.JumpPower,hum.JumpHeight,hum.Jump,cam and cf(cam.CFrame) or false,hum.AutoRotate,hum.UseJumpPower}
+        table.insert(rec.data.samples,frame)
+        return true
+    end
+    local function updateTAS()
+        tasRoute.Text=routes[routeIndex]
+        tasBadge.Text=recording and "REC" or (latest and "SALVO*" or "PRONTO")
+        tasBadge.TextColor3=recording and Color3.fromRGB(235,100,100) or C.muted
+        tasRecord.Text=recording and "■  Parar e salvar" or "●  Gravar"
+        tasRecord.BackgroundColor3=recording and Color3.fromRGB(82,31,35) or C.surface
+        tasRecord.TextColor3=recording and Color3.fromRGB(255,220,220) or C.text
+        if recording then
+            tasStats.Text=string.format("%.1f s  •  %d amostras",elapsed(recording)/1000,#recording.data.samples)
+        elseif latest then
+            tasStats.Text=string.format("%.1f s  •  %d amostras",latest.durationMs/1000,#latest.samples)
+            tasBadge.Text=latest.saved and "SALVO" or "CAPTURADO"
+        end
+    end
+    local function exportLatest()
+        if not latest then tasStatus.Text="Nenhuma gravação para exportar" return false end
+        local ok,json=pcall(function()
+            local out=table.clone(latest)
+            out.saved=nil
+            return HttpService:JSONEncode(out)
+        end)
+        if not ok then tasStatus.Text="Falha ao gerar JSON"; warn("[EB TAS] "..tostring(json)); return false end
+        local filename=latest.filename
+        if type(writefile)=="function" then
+            local dest=filename
+            if type(makefolder)=="function" and type(isfolder)=="function" then
+                local folderOk=pcall(function()
+                    if not isfolder("EB_TAS") then makefolder("EB_TAS") end
+                end)
+                if folderOk then dest="EB_TAS/"..filename end
+            end
+            local wrote,err=pcall(writefile,dest,json)
+            if not wrote and dest~=filename then
+                dest=filename
+                wrote,err=pcall(writefile,dest,json)
+            end
+            if wrote then
+                latest.saved=true
+                tasStatus.Text="Salvo: "..filename
+                print("[EB TAS] Arquivo salvo: "..dest)
+                updateTAS()
+                return true
+            end
+            warn("[EB TAS] "..tostring(err))
+        end
+        if type(setclipboard)=="function" then
+            local copied=pcall(setclipboard,json)
+            if copied then
+                tasStatus.Text="JSON copiado; salve em um arquivo"
+                print("[EB TAS] JSON copiado: "..filename)
+                return true
+            end
+        end
+        tasStatus.Text="Sem API de exportação; use F9"
+        local chunkSize=8000
+        local total=math.ceil(#json/chunkSize)
+        for i=1,total do
+            print(string.format("[EB TAS %d/%d] ",i,total)..json:sub((i-1)*chunkSize+1,i*chunkSize))
+        end
+        return false
+    end
+    stopTAS=function(reason)
+        local rec=recording
+        if not rec then return end
+        recording=nil
+        for _,c in ipairs(rec.connections) do c:Disconnect() end
+        if #rec.data.samples<maxFrames then sample(rec) end
+        rec.data.durationMs=elapsed(rec)
+        rec.data.stopReason=reason
+        rec.data.sampleCount=#rec.data.samples
+        rec.data.eventCount=#rec.data.events
+        rec.data.effectiveHz=rec.data.durationMs>0 and rounded(math.max(0,#rec.data.samples-1)/(rec.data.durationMs/1000)) or 0
+        latest=rec.data
+        updateTAS()
+        exportLatest()
+    end
+    local function startTAS()
+        if recording then return end
+        local character=player.Character
+        local hum=character and character:FindFirstChildOfClass("Humanoid")
+        local root=character and character:FindFirstChild("HumanoidRootPart")
+        if not hum or not root or hum.Health<=0 then tasStatus.Text="Personagem indisponível"; return end
+        local route=routes[routeIndex]
+        local timestamp=DateTime.now().UnixTimestampMillis
+        local data={
+            version="EB_TAS/1.0",route=route,placeId=game.PlaceId,createdAtMs=timestamp,
+            filename=route:gsub(" ","_").."_"..tostring(timestamp)..".json",
+            gravity=workspace.Gravity,targetHz=30,samples={},events={},droppedEvents=0,
+            sampleSchema={"tMs","rootCFrame","linearVelocity","angularVelocity","moveDirection","humanoidState","floorMaterial","walkSpeed","jumpPower","jumpHeight","jump","cameraCFrame","autoRotate","useJumpPower"},
+            cframeSchema={"x","y","z","r00","r01","r02","r10","r11","r12","r20","r21","r22"}
+        }
+        local rec={started=os.clock(),data=data,character=character,root=root,hum=hum,connections={},pressed={},nextSample=0,nextUI=0}
+        recording=rec
+        local function watch(signal,callback)
+            table.insert(rec.connections,signal:Connect(callback))
+        end
+        if not UIS:GetFocusedTextBox() then
+            for _,input in ipairs(UIS:GetKeysPressed()) do
+                local key=input.KeyCode.Name
+                if allowed[key] then rec.pressed[key]=true; event(rec,"key_down",{key=key,initial=true}) end
+            end
+        end
+        watch(UIS.InputBegan,function(input,processed)
+            local key=input.KeyCode.Name
+            if recording~=rec or processed or UIS:GetFocusedTextBox() or not allowed[key] or rec.pressed[key] then return end
+            rec.pressed[key]=true
+            event(rec,"key_down",{key=key})
+        end)
+        watch(UIS.InputEnded,function(input)
+            local key=input.KeyCode.Name
+            if recording~=rec or not rec.pressed[key] then return end
+            rec.pressed[key]=nil
+            event(rec,"key_up",{key=key})
+        end)
+        watch(UIS.WindowFocusReleased,function()
+            if recording~=rec then return end
+            for key in pairs(rec.pressed) do event(rec,"key_up",{key=key,focusLost=true}) end
+            table.clear(rec.pressed)
+            event(rec,"focus_lost")
+        end)
+        watch(UIS.WindowFocused,function()
+            if recording~=rec then return end
+            event(rec,"focus_gained")
+            if not UIS:GetFocusedTextBox() then
+                for _,input in ipairs(UIS:GetKeysPressed()) do
+                    local key=input.KeyCode.Name
+                    if allowed[key] and not rec.pressed[key] then rec.pressed[key]=true; event(rec,"key_down",{key=key,resumed=true}) end
+                end
+            end
+        end)
+        watch(hum.StateChanged,function(old,new)
+            if recording==rec then event(rec,"state",{from=old.Name,to=new.Name}) end
+        end)
+        watch(UIS.JumpRequest,function()
+            if recording==rec then event(rec,"jump_request") end
+        end)
+        watch(hum.Died,function()
+            if recording==rec then stopTAS("death") end
+        end)
+        watch(player.CharacterRemoving,function(c)
+            if recording==rec and c==character then stopTAS("character_removed") end
+        end)
+        event(rec,"start",{state=hum:GetState().Name})
+        sample(rec)
+        rec.nextSample=sampleInterval
+        watch(RunService.Heartbeat,function()
+            if recording~=rec then return end
+            local t=os.clock()-rec.started
+            if t>=maxDuration or #data.samples>=maxFrames then stopTAS("limit"); return end
+            if t>=rec.nextSample then
+                rec.nextSample=t+sampleInterval
+                if not sample(rec) then stopTAS("character_changed"); return end
+            end
+            if t>=rec.nextUI then
+                rec.nextUI=t+0.2
+                updateTAS()
+            end
+        end)
+        tasStatus.Text="Gravando • F7 para finalizar"
+        updateTAS()
+    end
+    local function changeRoute(delta)
+        if recording then return end
+        routeIndex=(routeIndex-1+delta)%#routes+1
+        updateTAS()
+    end
+    local function toggleTAS()
+        if recording then stopTAS("manual") else startTAS() end
+    end
+    connect(tasPrev.Activated,function() changeRoute(-1) end)
+    connect(tasNext.Activated,function() changeRoute(1) end)
+    connect(tasRecord.Activated,toggleTAS)
+    connect(tasExport.Activated,function()
+        if recording then tasStatus.Text="Pare a gravação primeiro" else exportLatest() end
+    end)
+    connect(UIS.InputBegan,function(input,processed)
+        if not processed and not UIS:GetFocusedTextBox() and input.KeyCode==Enum.KeyCode.F7 then toggleTAS() end
+    end)
+    updateTAS()
+end
+
 for i,tab in ipairs(tabs) do
     local index=i
     connect(tab.Activated,function() selectTab(index) end)
@@ -285,6 +531,7 @@ connect(UIS.InputEnded,function(input)
 end)
 connect(close.Activated,function() gui:Destroy() end)
 connect(gui.Destroying,function()
+    if stopTAS then pcall(stopTAS,"menu_closed") end
     alive=false
     enabled=false
     generation+=1
