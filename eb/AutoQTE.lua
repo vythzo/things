@@ -18,31 +18,67 @@ local function create(class, parent, props)
     return obj
 end
 
-local gui = create("ScreenGui", playerGui, {Name="EB_AutoQTE", ResetOnSpawn=false, DisplayOrder=100})
-local panel = create("Frame", gui, {Size=UDim2.fromOffset(270,190), Position=UDim2.new(0,16,0.5,-95), BackgroundColor3=Color3.fromRGB(22,24,30), BorderSizePixel=0})
-create("UICorner",panel,{CornerRadius=UDim.new(0,12)})
-create("UIStroke",panel,{Color=Color3.fromRGB(65,70,82),Thickness=1})
-
-local function label(text,x,y,w,h)
-    return create("TextLabel",panel,{Text=text,Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,h),BackgroundTransparency=1,TextColor3=Color3.fromRGB(235,237,242),Font=Enum.Font.Gotham,TextSize=13})
+local C = {
+    bg=Color3.fromRGB(17,20,26),
+    surface=Color3.fromRGB(27,32,41),
+    line=Color3.fromRGB(47,56,70),
+    text=Color3.fromRGB(239,244,251),
+    muted=Color3.fromRGB(150,163,182),
+    accent=Color3.fromRGB(93,225,177),
+    off=Color3.fromRGB(65,74,90)
+}
+local gui = create("ScreenGui",playerGui,{Name="EB_AutoQTE",ResetOnSpawn=false,DisplayOrder=100})
+local panel = create("Frame",gui,{Size=UDim2.fromOffset(320,278),Position=UDim2.new(0,16,0.5,-139),BackgroundColor3=C.bg,BorderSizePixel=0})
+local function corner(obj,n)
+    create("UICorner",obj,{CornerRadius=UDim.new(0,n)})
 end
-local function button(text,x,y,w,h)
-    local b=create("TextButton",panel,{Text=text,Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,h),BackgroundColor3=Color3.fromRGB(42,46,56),TextColor3=Color3.fromRGB(245,245,250),Font=Enum.Font.GothamMedium,TextSize=14,BorderSizePixel=0})
-    create("UICorner",b,{CornerRadius=UDim.new(0,7)})
+local function stroke(obj,color)
+    create("UIStroke",obj,{Color=color,Thickness=1,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
+end
+corner(panel,16)
+stroke(panel,C.line)
+local function label(parent,text,x,y,w,h,size,color,font)
+    return create("TextLabel",parent,{Text=text,Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,h),BackgroundTransparency=1,TextColor3=color or C.text,Font=font or Enum.Font.Gotham,TextSize=size or 13,TextXAlignment=Enum.TextXAlignment.Left})
+end
+local function button(parent,text,x,y,w,h)
+    local b=create("TextButton",parent,{Text=text,Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,h),BackgroundColor3=C.surface,TextColor3=C.text,Font=Enum.Font.GothamMedium,TextSize=15,BorderSizePixel=0,AutoButtonColor=true})
+    corner(b,9)
     return b
 end
-local title=label("EB  /  AUTO QTE",12,6,210,30)
-title.Font=Enum.Font.GothamBold
-title.TextXAlignment=Enum.TextXAlignment.Left
-local close=button("X",232,8,28,26)
-local toggle=button("OFF",12,42,246,36)
-local minus=button("-",12,87,40,32)
-local plus=button("+",218,87,40,32)
-local delayBox=create("TextBox",panel,{Text="500",PlaceholderText="ms",Position=UDim2.fromOffset(59,87),Size=UDim2.fromOffset(152,32),BackgroundColor3=Color3.fromRGB(32,35,42),TextColor3=Color3.fromRGB(240,240,245),Font=Enum.Font.GothamMedium,TextSize=14,ClearTextOnFocus=false,BorderSizePixel=0})
-create("UICorner",delayBox,{CornerRadius=UDim.new(0,7)})
-local status=label("Desativado",12,122,246,24)
-local countLabel=label("Comandos enviados: 0",12,148,246,22)
-label("F8: ligar / desligar  |  atraso em ms",12,170,246,16).TextSize=11
+local header=create("Frame",panel,{Position=UDim2.fromOffset(12,8),Size=UDim2.fromOffset(252,46),BackgroundTransparency=1,Active=true})
+local logo=create("Frame",header,{Position=UDim2.fromOffset(0,5),Size=UDim2.fromOffset(36,36),BackgroundColor3=C.accent,BorderSizePixel=0})
+corner(logo,10)
+local mark=label(logo,"EB",0,0,36,36,14,C.bg,Enum.Font.GothamBold)
+mark.TextXAlignment=Enum.TextXAlignment.Center
+label(header,"Auto QTE",46,3,192,23,18,C.text,Enum.Font.GothamBold)
+label(header,"POLICHINELOS  /  V2.0",46,25,192,16,10,C.muted,Enum.Font.GothamMedium)
+local close=button(panel,"×",278,15,29,29)
+local rule=create("Frame",panel,{Position=UDim2.fromOffset(14,60),Size=UDim2.new(1,-28,0,1),BackgroundColor3=C.line,BorderSizePixel=0})
+local control=create("Frame",panel,{Position=UDim2.fromOffset(12,72),Size=UDim2.fromOffset(296,50),BackgroundColor3=C.surface,BorderSizePixel=0})
+corner(control,11)
+label(control,"Auto polichinelos",12,4,211,22,14,C.text,Enum.Font.GothamMedium)
+local modeLabel=label(control,"Desativado",12,26,210,18,11,C.muted)
+local toggle=button(control,"",238,13,46,24)
+toggle.AutoButtonColor=false
+corner(toggle,12)
+local knob=create("Frame",toggle,{Position=UDim2.fromOffset(3,3),Size=UDim2.fromOffset(18,18),BackgroundColor3=C.text,BorderSizePixel=0})
+corner(knob,9)
+label(panel,"TEMPO DE REAÇÃO",14,128,185,18,11,C.muted,Enum.Font.GothamMedium)
+local minus=button(panel,"−",12,151,42,35)
+local plus=button(panel,"+",266,151,42,35)
+local delayBox=create("TextBox",panel,{Text="500",PlaceholderText="ms",Position=UDim2.fromOffset(60,151),Size=UDim2.fromOffset(200,35),BackgroundColor3=C.surface,TextColor3=C.text,Font=Enum.Font.GothamMedium,TextSize=16,ClearTextOnFocus=false,BorderSizePixel=0})
+corner(delayBox,9)
+stroke(delayBox,C.line)
+local suffix=label(panel,"ms",218,151,34,35,11,C.muted)
+suffix.TextXAlignment=Enum.TextXAlignment.Center
+local statusCard=create("Frame",panel,{Position=UDim2.fromOffset(12,196),Size=UDim2.fromOffset(296,50),BackgroundColor3=C.surface,BorderSizePixel=0})
+corner(statusCard,11)
+local dot=create("Frame",statusCard,{Position=UDim2.fromOffset(12,12),Size=UDim2.fromOffset(8,8),BackgroundColor3=C.off,BorderSizePixel=0})
+corner(dot,4)
+local status=label(statusCard,"Desativado",28,4,256,22,12,C.text,Enum.Font.GothamMedium)
+local countLabel=label(statusCard,"Comandos enviados: 0",12,27,272,18,11,C.muted)
+local footer=label(panel,"F8 • ligar/desligar  |  Arraste o cabeçalho",12,251,296,19,10,C.muted)
+footer.TextXAlignment=Enum.TextXAlignment.Center
 
 local enabled=false
 local focused=true
@@ -62,9 +98,13 @@ local function setStatus(text)
     if alive and status.Text~=text then status.Text=text end
 end
 local function refresh()
-    toggle.Text=enabled and "ON  |  Auto QTE" or "OFF  |  Auto QTE"
-    toggle.BackgroundColor3=enabled and Color3.fromRGB(35,125,80) or Color3.fromRGB(76,47,53)
-    delayBox.Text=tostring(delayMs)
+    toggle.BackgroundColor3=enabled and C.accent or C.off
+    knob.Position=UDim2.fromOffset(enabled and 25 or 3,3)
+    knob.BackgroundColor3=enabled and C.bg or C.text
+    modeLabel.Text=enabled and (focused and "Ativado • janela ativa" or "Ativado • segundo plano") or "Desativado"
+    modeLabel.TextColor3=enabled and C.accent or C.muted
+    dot.BackgroundColor3=enabled and C.accent or C.off
+    if not delayBox:IsFocused() then delayBox.Text=tostring(delayMs) end
     countLabel.Text="Comandos enviados: "..count
 end
 local function setDelay(value)
@@ -73,12 +113,6 @@ local function setDelay(value)
 end
 
 local methods={}
-if type(keypress)=="function" and type(keyrelease)=="function" then
-    table.insert(methods,{name="keypress",send=function(down,key)
-        local vk=key=="Q" and 0x51 or 0x45
-        if down then keypress(vk) else keyrelease(vk) end
-    end})
-end
 local okVirtual,virtual=pcall(function() return UIS:CreateVirtualInput() end)
 if okVirtual and virtual then
     table.insert(methods,{name="VirtualInput",send=function(down,key)
@@ -99,7 +133,11 @@ local function releaseHeld()
 end
 
 local function sendKey(key)
-    local candidates=backend and {backend} or methods
+    local candidates={}
+    if backend then table.insert(candidates,backend) end
+    for _,method in ipairs(methods) do
+        if method~=backend then table.insert(candidates,method) end
+    end
     for _,method in ipairs(candidates) do
         local ok,err=pcall(method.send,true,key)
         if ok then
@@ -117,7 +155,7 @@ local function sendKey(key)
         warn("[EB] "..method.name..": "..tostring(err))
     end
     backend=nil
-    return false,"API de teclado indisponivel"
+    return false,"API interna de teclado indisponível"
 end
 
 local function visible(obj)
@@ -161,7 +199,7 @@ local function setEnabled(value)
     enabled=value and #methods>0
     releaseHeld()
     for _,p in pairs(prompts) do p.first=nil end
-    if value and not enabled then setStatus("API de teclado indisponivel")
+    if value and not enabled then setStatus("Entrada interna indisponível")
     else setStatus(enabled and "Aguardando QTE..." or "Desativado") end
     refresh()
 end
@@ -178,8 +216,24 @@ connect(delayBox.FocusLost,function() setDelay(tonumber(delayBox.Text)) end)
 connect(UIS.InputBegan,function(input,processed)
     if not processed and input.KeyCode==Enum.KeyCode.F8 then setEnabled(not enabled) end
 end)
-connect(UIS.WindowFocusReleased,function() focused=false; releaseHeld() end)
-connect(UIS.WindowFocused,function() focused=true end)
+connect(UIS.WindowFocusReleased,function() focused=false; refresh() end)
+connect(UIS.WindowFocused,function() focused=true; refresh() end)
+local dragStart,dragOrigin
+connect(header.InputBegan,function(input)
+    if input.UserInputType==Enum.UserInputType.MouseButton1 then
+        dragStart=input.Position
+        dragOrigin=panel.Position
+    end
+end)
+connect(UIS.InputChanged,function(input)
+    if dragStart and input.UserInputType==Enum.UserInputType.MouseMovement then
+        local d=input.Position-dragStart
+        panel.Position=UDim2.new(dragOrigin.X.Scale,dragOrigin.X.Offset+d.X,dragOrigin.Y.Scale,dragOrigin.Y.Offset+d.Y)
+    end
+end)
+connect(UIS.InputEnded,function(input)
+    if input.UserInputType==Enum.UserInputType.MouseButton1 then dragStart=nil end
+end)
 connect(close.Activated,function() gui:Destroy() end)
 connect(gui.Destroying,function()
     alive=false
@@ -216,8 +270,8 @@ while alive and gui.Parent do
             setStatus("Aguardando QTE...")
         elseif record.done then
             setStatus("Aguardando proxima rodada...")
-        elseif not focused or UIS:GetFocusedTextBox() then
-            setStatus("Pausado: janela ou texto")
+        elseif focused and UIS:GetFocusedTextBox() then
+            setStatus("Pausado: campo de texto")
         else
             local elapsed=(now-record.first)*1000
             setStatus(selectedKey.."  |  "..math.floor(elapsed).." / "..delayMs.." ms")
@@ -227,7 +281,7 @@ while alive and gui.Parent do
                 local sent,err=sendKey(selectedKey)
                 if alive and currentGeneration==generation then
                     if sent then count+=1; refresh(); setStatus("Tecla enviada: "..selectedKey)
-                    else setEnabled(false); setStatus("Falha na entrada"); warn("[EB] "..tostring(err)) end
+                    else setEnabled(false); setStatus("Entrada interna falhou"); warn("[EB] "..tostring(err)) end
                 end
             end
         end
