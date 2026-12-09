@@ -1,5 +1,6 @@
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
@@ -42,7 +43,7 @@ corner(panel,12)
 stroke(panel,C.line)
 local header=create("Frame",panel,{Position=UDim2.fromOffset(15,5),Size=UDim2.fromOffset(232,35),BackgroundTransparency=1,Active=true})
 label(header,"EB",0,0,42,35,21,C.text,Enum.Font.GothamBold)
-label(header," /  v4.0",37,0,110,35,11,C.muted,Enum.Font.GothamMedium)
+label(header," /  v5.0",37,0,110,35,11,C.muted,Enum.Font.GothamMedium)
 local close=create("TextButton",panel,{Text="×",Position=UDim2.fromOffset(262,9),Size=UDim2.fromOffset(26,26),BackgroundTransparency=1,TextColor3=C.muted,Font=Enum.Font.Gotham,TextSize=21,AutoButtonColor=false})
 create("Frame",panel,{Position=UDim2.fromOffset(15,43),Size=UDim2.fromOffset(270,1),BackgroundColor3=C.line,BorderSizePixel=0})
 local tabs={}
@@ -164,6 +165,26 @@ local function sendKey(key)
     return false,"API interna de teclado indisponível"
 end
 
+local function overlayOpen()
+    if UIS:GetFocusedTextBox() then return true end
+    local ok,open=pcall(function() return GuiService.MenuIsOpen end)
+    return ok and open==true
+end
+
+local function activatePrompt(obj)
+    if type(firesignal)~="function" then return false,"Ativacao direta indisponivel" end
+    if not obj or not obj:IsA("GuiButton") then return false,"Botao indisponivel" end
+    local signal=obj.MouseButton1Click
+    if type(getconnections)=="function" then
+        local ok,items=pcall(getconnections,signal)
+        if ok and type(items)=="table" and #items==0 then
+            return false,"Botao sem callback de clique"
+        end
+    end
+    local ok,err=pcall(firesignal,signal)
+    return ok,err
+end
+
 local function visible(obj)
     if not obj or not obj:IsDescendantOf(playerGui) or not obj:IsA("GuiObject") then return false end
     if obj.AbsoluteSize.X<=0 or obj.AbsoluteSize.Y<=0 then return false end
@@ -202,11 +223,10 @@ local function findScreen()
 end
 local function setEnabled(value)
     generation+=1
-    enabled=value and #methods>0
+    enabled=value
     releaseHeld()
     for _,p in pairs(prompts) do p.first=nil end
-    if value and not enabled then setStatus("Entrada interna indisponível")
-    else setStatus(enabled and "Aguardando QTE..." or "Desativado") end
+    setStatus(enabled and "Aguardando QTE..." or "Desativado")
     refresh()
 end
 
@@ -283,7 +303,7 @@ while alive and gui.Parent do
             local text=obj:FindFirstChild("TextLabel")
             local key=text and text:IsA("TextLabel") and text.Text:match("^%s*([QE])%s*$") or nil
             if key and visible(obj) and visible(text) and text.TextTransparency<1 then
-                if p.key~=key then p.key=key; p.first=nil; p.done=false end
+                if p.key~=key then p.key=key; p.first=nil; p.done=false; p.retryAt=nil; p.warned=nil end
                 p.first=p.first or now
                 if not record or p.seq>record.seq then selected,record,selectedKey=obj,p,key end
             else
@@ -299,18 +319,36 @@ while alive and gui.Parent do
             setStatus("Aguardando QTE...")
         elseif record.done then
             setStatus("Aguardando proxima rodada...")
-        elseif focused and UIS:GetFocusedTextBox() then
-            setStatus("Pausado: campo de texto")
         else
             local elapsed=(now-record.first)*1000
+            local overlay=overlayOpen()
             setStatus(selectedKey.."  |  "..math.floor(elapsed).." / "..delayMs.." ms")
             if elapsed>=delayMs and visible(selected) then
                 local currentGeneration=generation
-                record.done=true
-                local sent,err=sendKey(selectedKey)
-                if alive and currentGeneration==generation then
-                    if sent then count+=1; refresh(); setStatus("Tecla enviada: "..selectedKey)
-                    else setEnabled(false); setStatus("Entrada interna falhou"); warn("[EB] "..tostring(err)) end
+                if not record.retryAt or now>=record.retryAt then
+                    local sent,err
+                    if overlay then
+                        sent,err=activatePrompt(selected)
+                    else
+                        sent,err=sendKey(selectedKey)
+                    end
+                    if alive and currentGeneration==generation then
+                        if sent then
+                            record.done=true
+                            count+=1
+                            refresh()
+                            setStatus(overlay and "Clique solicitado: "..selectedKey or "Tecla enviada: "..selectedKey)
+                        else
+                            record.retryAt=now+0.5
+                            setStatus(overlay and "Ativo: entrada bloqueada" or "Ativo: entrada indisponivel")
+                            if not record.warned then
+                                record.warned=true
+                                warn("[EB] "..tostring(err))
+                            end
+                        end
+                    end
+                else
+                    setStatus(overlay and "Ativo: entrada bloqueada" or "Ativo: aguardando entrada")
                 end
             end
         end
