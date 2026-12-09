@@ -19,66 +19,51 @@ local function create(class, parent, props)
 end
 
 local C = {
-    bg=Color3.fromRGB(17,20,26),
-    surface=Color3.fromRGB(27,32,41),
-    line=Color3.fromRGB(47,56,70),
-    text=Color3.fromRGB(239,244,251),
-    muted=Color3.fromRGB(150,163,182),
-    accent=Color3.fromRGB(93,225,177),
-    off=Color3.fromRGB(65,74,90)
+    bg=Color3.fromRGB(9,9,10),
+    surface=Color3.fromRGB(20,20,22),
+    line=Color3.fromRGB(39,39,42),
+    text=Color3.fromRGB(244,243,240),
+    muted=Color3.fromRGB(136,136,139),
+    accent=Color3.fromRGB(215,196,155),
+    off=Color3.fromRGB(43,43,46)
 }
-local gui = create("ScreenGui",playerGui,{Name="EB_AutoQTE",ResetOnSpawn=false,DisplayOrder=100})
-local panel = create("Frame",gui,{Size=UDim2.fromOffset(320,278),Position=UDim2.new(0,16,0.5,-139),BackgroundColor3=C.bg,BorderSizePixel=0})
+local gui=create("ScreenGui",playerGui,{Name="EB_AutoQTE",ResetOnSpawn=false,DisplayOrder=100})
+local panel=create("Frame",gui,{Size=UDim2.fromOffset(300,166),Position=UDim2.new(0,16,0.5,-83),BackgroundColor3=C.bg,BorderSizePixel=0})
 local function corner(obj,n)
     create("UICorner",obj,{CornerRadius=UDim.new(0,n)})
 end
 local function stroke(obj,color)
     create("UIStroke",obj,{Color=color,Thickness=1,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
 end
-corner(panel,16)
-stroke(panel,C.line)
 local function label(parent,text,x,y,w,h,size,color,font)
     return create("TextLabel",parent,{Text=text,Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,h),BackgroundTransparency=1,TextColor3=color or C.text,Font=font or Enum.Font.Gotham,TextSize=size or 13,TextXAlignment=Enum.TextXAlignment.Left})
 end
-local function button(parent,text,x,y,w,h)
-    local b=create("TextButton",parent,{Text=text,Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,h),BackgroundColor3=C.surface,TextColor3=C.text,Font=Enum.Font.GothamMedium,TextSize=15,BorderSizePixel=0,AutoButtonColor=true})
-    corner(b,9)
-    return b
-end
-local header=create("Frame",panel,{Position=UDim2.fromOffset(12,8),Size=UDim2.fromOffset(252,46),BackgroundTransparency=1,Active=true})
-local logo=create("Frame",header,{Position=UDim2.fromOffset(0,5),Size=UDim2.fromOffset(36,36),BackgroundColor3=C.accent,BorderSizePixel=0})
-corner(logo,10)
-local mark=label(logo,"EB",0,0,36,36,14,C.bg,Enum.Font.GothamBold)
-mark.TextXAlignment=Enum.TextXAlignment.Center
-label(header,"Auto QTE",46,3,192,23,18,C.text,Enum.Font.GothamBold)
-label(header,"POLICHINELOS  /  V2.0",46,25,192,16,10,C.muted,Enum.Font.GothamMedium)
-local close=button(panel,"×",278,15,29,29)
-local rule=create("Frame",panel,{Position=UDim2.fromOffset(14,60),Size=UDim2.new(1,-28,0,1),BackgroundColor3=C.line,BorderSizePixel=0})
-local control=create("Frame",panel,{Position=UDim2.fromOffset(12,72),Size=UDim2.fromOffset(296,50),BackgroundColor3=C.surface,BorderSizePixel=0})
-corner(control,11)
-label(control,"Auto polichinelos",12,4,211,22,14,C.text,Enum.Font.GothamMedium)
-local modeLabel=label(control,"Desativado",12,26,210,18,11,C.muted)
-local toggle=button(control,"",238,13,46,24)
-toggle.AutoButtonColor=false
-corner(toggle,12)
-local knob=create("Frame",toggle,{Position=UDim2.fromOffset(3,3),Size=UDim2.fromOffset(18,18),BackgroundColor3=C.text,BorderSizePixel=0})
-corner(knob,9)
-label(panel,"TEMPO DE REAÇÃO",14,128,185,18,11,C.muted,Enum.Font.GothamMedium)
-local minus=button(panel,"−",12,151,42,35)
-local plus=button(panel,"+",266,151,42,35)
-local delayBox=create("TextBox",panel,{Text="500",PlaceholderText="ms",Position=UDim2.fromOffset(60,151),Size=UDim2.fromOffset(200,35),BackgroundColor3=C.surface,TextColor3=C.text,Font=Enum.Font.GothamMedium,TextSize=16,ClearTextOnFocus=false,BorderSizePixel=0})
-corner(delayBox,9)
-stroke(delayBox,C.line)
-local suffix=label(panel,"ms",218,151,34,35,11,C.muted)
-suffix.TextXAlignment=Enum.TextXAlignment.Center
-local statusCard=create("Frame",panel,{Position=UDim2.fromOffset(12,196),Size=UDim2.fromOffset(296,50),BackgroundColor3=C.surface,BorderSizePixel=0})
-corner(statusCard,11)
-local dot=create("Frame",statusCard,{Position=UDim2.fromOffset(12,12),Size=UDim2.fromOffset(8,8),BackgroundColor3=C.off,BorderSizePixel=0})
-corner(dot,4)
-local status=label(statusCard,"Desativado",28,4,256,22,12,C.text,Enum.Font.GothamMedium)
-local countLabel=label(statusCard,"Comandos enviados: 0",12,27,272,18,11,C.muted)
-local footer=label(panel,"F8 • ligar/desligar  |  Arraste o cabeçalho",12,251,296,19,10,C.muted)
-footer.TextXAlignment=Enum.TextXAlignment.Center
+corner(panel,12)
+stroke(panel,C.line)
+local header=create("Frame",panel,{Position=UDim2.fromOffset(15,5),Size=UDim2.fromOffset(232,35),BackgroundTransparency=1,Active=true})
+label(header,"EB",0,0,42,35,21,C.text,Enum.Font.GothamBold)
+label(header," /  v3.0",37,0,110,35,11,C.muted,Enum.Font.GothamMedium)
+local close=create("TextButton",panel,{Text="×",Position=UDim2.fromOffset(262,9),Size=UDim2.fromOffset(26,26),BackgroundTransparency=1,TextColor3=C.muted,Font=Enum.Font.Gotham,TextSize=21,AutoButtonColor=false})
+create("Frame",panel,{Position=UDim2.fromOffset(15,43),Size=UDim2.fromOffset(270,1),BackgroundColor3=C.line,BorderSizePixel=0})
+label(panel,"Auto polichinelos",15,50,220,28,14,C.text,Enum.Font.GothamMedium)
+local toggle=create("TextButton",panel,{Text="",Position=UDim2.fromOffset(245,53),Size=UDim2.fromOffset(40,22),BackgroundColor3=C.off,BorderSizePixel=0,AutoButtonColor=false})
+corner(toggle,11)
+local knob=create("Frame",toggle,{Position=UDim2.fromOffset(3,3),Size=UDim2.fromOffset(16,16),BackgroundColor3=C.text,BorderSizePixel=0})
+corner(knob,8)
+label(panel,"Tempo de reação",15,84,170,18,11,C.muted)
+local delayLabel=label(panel,"500 ms",190,84,95,18,12,C.accent,Enum.Font.GothamMedium)
+delayLabel.TextXAlignment=Enum.TextXAlignment.Right
+local sliderArea=create("Frame",panel,{Position=UDim2.fromOffset(15,103),Size=UDim2.fromOffset(270,24),BackgroundTransparency=1,Active=true})
+local sliderTrack=create("Frame",sliderArea,{Position=UDim2.new(0,6,0.5,-2),Size=UDim2.new(1,-12,0,4),BackgroundColor3=C.off,BorderSizePixel=0})
+corner(sliderTrack,2)
+local sliderFill=create("Frame",sliderTrack,{Size=UDim2.new(0.25,0,1,0),BackgroundColor3=C.accent,BorderSizePixel=0})
+corner(sliderFill,2)
+local sliderKnob=create("Frame",sliderTrack,{AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.new(0.25,0,0.5,0),Size=UDim2.fromOffset(12,12),BackgroundColor3=C.accent,BorderSizePixel=0,ZIndex=3})
+corner(sliderKnob,6)
+local status=label(panel,"Desativado",15,138,207,16,10,C.muted)
+status.TextTruncate=Enum.TextTruncate.AtEnd
+local countLabel=label(panel,"0 enviados",220,138,65,16,10,C.muted)
+countLabel.TextXAlignment=Enum.TextXAlignment.Right
 
 local enabled=false
 local focused=true
@@ -99,13 +84,12 @@ local function setStatus(text)
 end
 local function refresh()
     toggle.BackgroundColor3=enabled and C.accent or C.off
-    knob.Position=UDim2.fromOffset(enabled and 25 or 3,3)
+    knob.Position=UDim2.fromOffset(enabled and 21 or 3,3)
     knob.BackgroundColor3=enabled and C.bg or C.text
-    modeLabel.Text=enabled and (focused and "Ativado • janela ativa" or "Ativado • segundo plano") or "Desativado"
-    modeLabel.TextColor3=enabled and C.accent or C.muted
-    dot.BackgroundColor3=enabled and C.accent or C.off
-    if not delayBox:IsFocused() then delayBox.Text=tostring(delayMs) end
-    countLabel.Text="Comandos enviados: "..count
+    delayLabel.Text=tostring(delayMs).." ms"
+    sliderFill.Size=UDim2.new(delayMs/2000,0,1,0)
+    sliderKnob.Position=UDim2.new(delayMs/2000,0,0.5,0)
+    countLabel.Text=tostring(count).." enviados"
 end
 local function setDelay(value)
     if value and value==value then delayMs=math.clamp(math.floor(value+0.5),0,2000) end
@@ -210,13 +194,31 @@ local function connect(signal,callback)
     return c
 end
 connect(toggle.Activated,function() setEnabled(not enabled) end)
-connect(minus.Activated,function() setDelay(delayMs-25) end)
-connect(plus.Activated,function() setDelay(delayMs+25) end)
-connect(delayBox.FocusLost,function() setDelay(tonumber(delayBox.Text)) end)
+local sliderDragging=false
+local function updateSlider(x)
+    local width=sliderTrack.AbsoluteSize.X
+    if width<=0 then return end
+    local ratio=math.clamp((x-sliderTrack.AbsolutePosition.X)/width,0,1)
+    setDelay(math.floor(ratio*200+0.5)*10)
+end
+connect(sliderArea.InputBegan,function(input)
+    if input.UserInputType==Enum.UserInputType.MouseButton1 then
+        sliderDragging=true
+        updateSlider(input.Position.X)
+    end
+end)
+connect(UIS.InputChanged,function(input)
+    if sliderDragging and input.UserInputType==Enum.UserInputType.MouseMovement then
+        updateSlider(input.Position.X)
+    end
+end)
+connect(UIS.InputEnded,function(input)
+    if input.UserInputType==Enum.UserInputType.MouseButton1 then sliderDragging=false end
+end)
 connect(UIS.InputBegan,function(input,processed)
     if not processed and input.KeyCode==Enum.KeyCode.F8 then setEnabled(not enabled) end
 end)
-connect(UIS.WindowFocusReleased,function() focused=false; refresh() end)
+connect(UIS.WindowFocusReleased,function() focused=false; sliderDragging=false; refresh() end)
 connect(UIS.WindowFocused,function() focused=true; refresh() end)
 local dragStart,dragOrigin
 connect(header.InputBegan,function(input)
