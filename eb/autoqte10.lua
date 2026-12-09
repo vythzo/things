@@ -3,6 +3,7 @@ local UIS = game:GetService("UserInputService")
 local GuiService = game:GetService("GuiService")
 local RunService = game:GetService("RunService")
 local HttpService = game:GetService("HttpService")
+local PathfindingService = game:GetService("PathfindingService")
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
@@ -45,7 +46,7 @@ corner(panel,12)
 stroke(panel,C.line)
 local header=create("Frame",panel,{Position=UDim2.fromOffset(15,5),Size=UDim2.fromOffset(232,35),BackgroundTransparency=1,Active=true})
 label(header,"EB",0,0,42,35,21,C.text,Enum.Font.GothamBold)
-label(header," /  v9.0",37,0,110,35,11,C.muted,Enum.Font.GothamMedium)
+label(header," /  v10.0",37,0,110,35,11,C.muted,Enum.Font.GothamMedium)
 local close=create("TextButton",panel,{Text="×",Position=UDim2.fromOffset(262,9),Size=UDim2.fromOffset(26,26),BackgroundTransparency=1,TextColor3=C.muted,Font=Enum.Font.Gotham,TextSize=21,AutoButtonColor=false})
 create("Frame",panel,{Position=UDim2.fromOffset(15,43),Size=UDim2.fromOffset(270,1),BackgroundColor3=C.line,BorderSizePixel=0})
 local tabs={}
@@ -658,7 +659,7 @@ do
         if #rec.data.samples>=maxFrames then return false end
         local root,hum=rec.root,rec.hum
         local cam=workspace.CurrentCamera
-        local frame={elapsed(rec),cf(root.CFrame),v3(root.AssemblyLinearVelocity),v3(root.AssemblyAngularVelocity),v3(hum.MoveDirection),hum:GetState().Name,hum.FloorMaterial.Name,hum.WalkSpeed,hum.JumpPower,hum.JumpHeight,hum.Jump,cam and cf(cam.CFrame) or false,hum.AutoRotate,hum.UseJumpPower}
+        local frame={elapsed(rec),cf(root.CFrame),v3(root.AssemblyLinearVelocity),v3(root.AssemblyAngularVelocity),v3(hum.MoveDirection),hum:GetState().Name,hum.FloorMaterial.Name,hum.WalkSpeed,hum.JumpPower,hum.JumpHeight,hum.Jump,cam and cf(cam.CFrame) or false,hum.AutoRotate,hum.UseJumpPower,UIS.MouseBehavior.Name,v3(hum.CameraOffset),cam and cam.FieldOfView or 70,cam and cf(cam.Focus) or false}
         table.insert(rec.data.samples,frame)
         return true
     end
@@ -686,7 +687,7 @@ do
     end
     local function updateTAS()
         tasPart.Text="Parte "..partIndex
-        tasPlay.Text=playing and "Reproduzindo" or "▶ Reproduzir"
+        tasPlay.Text=playing and (playing.phase=="approach" and "Indo ao início" or "Reproduzindo") or "▶ Reproduzir"
         tasPause.Text=playing and playing.paused and "Continuar" or "Pausar"
         tasFill.Size=UDim2.fromScale(playing and math.clamp(playing.time/math.max(1,playing.duration),0,1) or 0,1)
         tasRoute.Text=routes[routeIndex]
@@ -698,8 +699,8 @@ do
         if recording then
             tasStats.Text=string.format("%.1f s  •  %d amostras",elapsed(recording)/1000,#recording.data.samples)
         elseif playing then
-            tasStats.Text=string.format("%.1f / %.1f s • %d%%",playing.time/1000,playing.duration/1000,math.floor(math.clamp(playing.time/math.max(1,playing.duration),0,1)*100))
-            tasBadge.Text=playing.paused and "PAUSA" or "PLAY"
+            tasStats.Text=playing.phase=="approach" and "Retornando ao início da gravação" or string.format("%.1f / %.1f s • %d%%",playing.time/1000,playing.duration/1000,math.floor(math.clamp(playing.time/math.max(1,playing.duration),0,1)*100))
+            tasBadge.Text=playing.paused and "PAUSA" or (playing.phase=="approach" and "INÍCIO" or "PLAY")
             tasBadge.TextColor3=C.accent
         elseif latest then
             tasStats.Text=string.format("%.1f s  •  %d amostras",latest.durationMs/1000,#latest.samples)
@@ -780,10 +781,10 @@ do
         local route=routes[routeIndex]
         local timestamp=DateTime.now().UnixTimestampMillis
         local data={
-            version="EB_TAS/2.0",route=route,part=partIndex,placeId=game.PlaceId,createdAtMs=timestamp,
+            version="EB_TAS/3.0",route=route,part=partIndex,placeId=game.PlaceId,createdAtMs=timestamp,
             filename=slotFile(),
             gravity=workspace.Gravity,targetHz=30,samples={},events={},droppedEvents=0,
-            sampleSchema={"tMs","rootCFrame","linearVelocity","angularVelocity","moveDirection","humanoidState","floorMaterial","walkSpeed","jumpPower","jumpHeight","jump","cameraCFrame","autoRotate","useJumpPower"},
+            sampleSchema={"tMs","rootCFrame","linearVelocity","angularVelocity","moveDirection","humanoidState","floorMaterial","walkSpeed","jumpPower","jumpHeight","jump","cameraCFrame","autoRotate","useJumpPower","mouseBehavior","cameraOffset","fieldOfView","cameraFocus"},
             cframeSchema={"x","y","z","r00","r01","r02","r10","r11","r12","r20","r21","r22"}
         }
         local rec={started=os.clock(),data=data,slot=slotKey(),character=character,root=root,hum=hum,connections={},pressed={},nextSample=0,nextUI=0}
@@ -857,25 +858,49 @@ do
         updateTAS()
     end
     local renderName="EB_TASPlayback_"..tostring(DateTime.now().UnixTimestampMillis)
+    local function number(n)
+        return type(n)=="number" and n==n and math.abs(n)<1e8
+    end
+    local function vectorOf(v)
+        if type(v)~="table" then return nil end
+        for i=1,3 do if not number(v[i]) then return nil end end
+        return Vector3.new(v[1],v[2],v[3])
+    end
+    local function cframeOf(v)
+        if type(v)~="table" then return nil end
+        for i=1,12 do if not number(v[i]) then return nil end end
+        return CFrame.new(table.unpack(v,1,12))
+    end
     local function positionOf(frame)
-        local c=frame and frame[2]
-        if type(c)~="table" then return nil end
-        return Vector3.new(c[1],c[2],c[3])
+        return frame and vectorOf(frame[2])
     end
     local function motionOf(frame)
-        local d=frame[5]
-        return Vector3.new(d[1],d[2],d[3])
+        return vectorOf(frame[5]) or Vector3.zero
+    end
+    local function planar(v)
+        return Vector3.new(v.X,0,v.Z)
     end
     local function validRecording(data)
         if type(data)~="table" or data.placeId~=game.PlaceId or type(data.samples)~="table" or #data.samples<2 or #data.samples>maxFrames then return false end
         local prev=-1
-        local function number(n) return type(n)=="number" and n==n and math.abs(n)<1e8 end
         for _,f in ipairs(data.samples) do
-            if type(f)~="table" or not number(f[1]) or f[1]<prev or type(f[2])~="table" or type(f[5])~="table" then return false end
-            for i=1,3 do if not number(f[2][i]) or not number(f[5][i]) then return false end end
+            if type(f)~="table" or not number(f[1]) or f[1]<prev or not cframeOf(f[2]) or not vectorOf(f[5]) then return false end
             prev=f[1]
         end
         return prev>0 and prev<=maxDuration*1000+5000
+    end
+    local function restoreView(p)
+        if p.hum.Parent then
+            p.hum.AutoRotate=p.oldAutoRotate
+            p.hum.CameraOffset=p.oldOffset
+        end
+        local camera=p.camera
+        if camera and workspace.CurrentCamera==camera then
+            camera.CameraType=p.oldCameraType
+            camera.CameraSubject=p.oldSubject
+            camera.FieldOfView=p.oldFOV
+        end
+        UIS.MouseBehavior=p.oldMouse
     end
     stopPlayback=function(reason)
         local p=playing
@@ -887,8 +912,11 @@ do
             p.hum:Move(Vector3.zero,false)
             p.hum.Jump=false
         end
-        tasStatus.Text=reason or "Reprodução encerrada"
-        updateTAS()
+        pcall(restoreView,p)
+        if alive then
+            tasStatus.Text=reason or "Reprodução encerrada"
+            updateTAS()
+        end
     end
     local function startPlayback()
         if recording or playing then return end
@@ -896,57 +924,182 @@ do
         local char=player.Character
         local hum=char and char:FindFirstChildOfClass("Humanoid")
         local root=char and char:FindFirstChild("HumanoidRootPart")
-        if not hum or not root or hum.Health<=0 then tasStatus.Text="Personagem indisponível"; return end
+        local camera=workspace.CurrentCamera
+        if not hum or not root or not camera or hum.Health<=0 then tasStatus.Text="Personagem indisponível"; return end
         local samples=latest.samples
-        if (root.Position-positionOf(samples[1])).Magnitude>2.5 then
-            tasStatus.Text="Volte ao início da parte (até 2,5 studs)"
-            return
+        local startPos=positionOf(samples[1])
+        local jumps={}
+        for _,e in ipairs(type(latest.events)=="table" and latest.events or {}) do
+            if type(e)=="table" and number(e.t) and e.type=="state" and e.to=="Jumping" then table.insert(jumps,e.t) end
         end
-        if hum.FloorMaterial==Enum.Material.Air then tasStatus.Text="Inicie a reprodução no chão"; return end
-        local p={character=char,hum=hum,root=root,samples=samples,time=0,duration=samples[#samples][1],index=1,paused=false,connections={},nextUI=0}
+        if #jumps==0 then
+            for i=2,#samples do
+                if (samples[i][6]=="Jumping" and samples[i-1][6]~="Jumping") or (samples[i][11]==true and samples[i-1][11]~=true) then
+                    table.insert(jumps,samples[i][1])
+                end
+            end
+        end
+        table.sort(jumps)
+        local p={character=char,hum=hum,root=root,camera=camera,samples=samples,time=0,duration=samples[#samples][1],index=1,jumps=jumps,jumpIndex=1,paused=false,connections={},nextUI=0,phase="approach",startPos=startPos,approachTime=0,navPending=false,navPoints=nil,navIndex=1,navAttempts=0,lastProgress=0,lastDistance=math.huge,oldAutoRotate=hum.AutoRotate,oldOffset=hum.CameraOffset,oldCameraType=camera.CameraType,oldSubject=camera.CameraSubject,oldFOV=camera.FieldOfView,oldMouse=UIS.MouseBehavior}
         playing=p
         local function watch(signal,fn) table.insert(p.connections,signal:Connect(fn)) end
         watch(hum.Died,function() if playing==p then stopPlayback("Personagem caiu ou morreu") end end)
         watch(player.CharacterRemoving,function(c) if playing==p and c==char then stopPlayback("Personagem removido") end end)
-        local function step(dt)
-            if playing~=p then return end
-            if not alive or player.Character~=char or not root.Parent or hum.Health<=0 then stopPlayback("Personagem indisponível"); return end
-            if p.paused then hum:Move(Vector3.zero,false); return end
-            if overlayOpen() or not focused then
-                p.paused=true
-                hum:Move(Vector3.zero,false)
-                tasStatus.Text="Pausado: menu ou janela"
-                updateTAS()
+        local function beginReplay()
+            p.phase="replay"
+            p.time=0
+            p.index=1
+            p.jumpIndex=1
+            p.nextUI=0
+            hum:Move(Vector3.zero,false)
+            hum.AutoRotate=false
+            camera.CameraType=Enum.CameraType.Scriptable
+            tasStatus.Text="Reproduzindo câmera e movimentos"
+            updateTAS()
+        end
+        local function requestPath()
+            if p.navPending or playing~=p then return end
+            p.navPending=true
+            p.navAttempts+=1
+            p.navPoints=nil
+            p.lastProgress=p.approachTime
+            p.lastDistance=math.huge
+            local origin=root.Position
+            task.spawn(function()
+                local ok,waypoints=pcall(function()
+                    local path=PathfindingService:CreatePath({AgentRadius=2,AgentHeight=5,AgentCanJump=true,AgentCanClimb=true,WaypointSpacing=3})
+                    path:ComputeAsync(origin,p.startPos)
+                    if path.Status~=Enum.PathStatus.Success then return nil end
+                    return path:GetWaypoints()
+                end)
+                if playing~=p then return end
+                p.navPending=false
+                if ok and waypoints and #waypoints>0 then
+                    p.navPoints=waypoints
+                    p.navIndex=1
+                    p.lastProgress=p.approachTime
+                    p.lastDistance=math.huge
+                else
+                    stopPlayback("Não encontrei caminho até o início")
+                end
+            end)
+        end
+        local function approach(dt)
+            p.approachTime+=dt
+            if p.approachTime>90 then stopPlayback("Tempo limite para voltar ao início"); return end
+            local remaining=p.startPos-root.Position
+            if planar(remaining).Magnitude<=0.65 and math.abs(remaining.Y)<=2 and hum.FloorMaterial~=Enum.Material.Air then
+                beginReplay()
                 return
             end
-            local nextTime=math.min(p.duration,p.time+math.max(0,dt)*1000)
-            local first=p.index
-            local jump=false
-            while p.index<#samples and samples[p.index+1][1]<=nextTime do
-                local prev=samples[p.index]
-                p.index+=1
-                local f=samples[p.index]
-                if (f[6]=="Jumping" and prev[6]~="Jumping") or (f[11]==true and prev[11]~=true) then jump=true end
+            if p.navPending then hum:Move(Vector3.zero,false); return end
+            if not p.navPoints then
+                if planar(remaining).Magnitude<3.5 and math.abs(remaining.Y)<2 and hum.FloorMaterial~=Enum.Material.Air then
+                    local move=planar(remaining)
+                    hum:Move(move.Magnitude>0 and move.Unit*math.min(1,move.Magnitude*2) or Vector3.zero,false)
+                    return
+                end
+                requestPath()
+                return
             end
+            local wp=p.navPoints[p.navIndex]
+            if not wp then
+                if planar(remaining).Magnitude<3.5 and math.abs(remaining.Y)<2 then
+                    p.navPoints=nil
+                elseif p.navAttempts<3 then requestPath()
+                else stopPlayback("Não consegui alcançar o início") end
+                return
+            end
+            local diff=wp.Position-root.Position
+            local move=planar(diff)
+            local dist=move.Magnitude
+            if wp.Action==Enum.PathWaypointAction.Jump and p.jumpedWaypoint~=p.navIndex and hum.FloorMaterial~=Enum.Material.Air then
+                hum.Jump=true
+                p.jumpedWaypoint=p.navIndex
+            end
+            if dist<=1.25 and math.abs(diff.Y)<=5 then
+                p.navIndex+=1
+                p.lastDistance=math.huge
+                p.lastProgress=p.approachTime
+                return
+            end
+            if dist<p.lastDistance-0.15 then
+                p.lastDistance=dist
+                p.lastProgress=p.approachTime
+            elseif p.approachTime-p.lastProgress>4 then
+                if p.navAttempts<3 then requestPath() else stopPlayback("Caminho até o início bloqueado") end
+                return
+            end
+            hum:Move(dist>0.01 and move.Unit*math.min(1,dist) or Vector3.zero,false)
+        end
+        local function applyView(f,n,alpha)
+            local pose=cframeOf(f[2]):Lerp(cframeOf(n[2]),alpha)
+            local camA,camB=cframeOf(f[12]),cframeOf(n[12])
+            if camA then
+                local recorded=camA:Lerp(camB or camA,alpha)
+                local relative=recorded.Position-pose.Position
+                camera.CFrame=CFrame.new(root.Position+relative)*recorded.Rotation
+                local focusA,focusB=cframeOf(f[18]),cframeOf(n[18])
+                if focusA then
+                    local focus=focusA:Lerp(focusB or focusA,alpha)
+                    camera.Focus=CFrame.new(root.Position+(focus.Position-pose.Position))*focus.Rotation
+                else camera.Focus=CFrame.new(root.Position) end
+            end
+            local look=planar(pose.LookVector)
+            if look.Magnitude>0.01 then
+                root.CFrame=CFrame.lookAt(root.Position,root.Position+look.Unit)
+            end
+            hum.AutoRotate=false
+            local offsetA,offsetB=vectorOf(f[16]),vectorOf(n[16])
+            if offsetA then hum.CameraOffset=offsetA:Lerp(offsetB or offsetA,alpha) end
+            if number(f[17]) and f[17]>=1 and f[17]<=120 then camera.FieldOfView=f[17] end
+            local behavior=f[15]
+            if behavior=="LockCenter" then UIS.MouseBehavior=Enum.MouseBehavior.LockCenter
+            elseif behavior=="LockCurrentPosition" then UIS.MouseBehavior=Enum.MouseBehavior.LockCurrentPosition
+            elseif behavior=="Default" then UIS.MouseBehavior=Enum.MouseBehavior.Default end
+        end
+        local function replay(dt)
+            local nextTime=math.min(p.duration,p.time+math.max(0,dt)*1000)
+            while p.index<#samples and samples[p.index+1][1]<=nextTime do p.index+=1 end
             local f=samples[p.index]
             local n=samples[math.min(p.index+1,#samples)]
             local alpha=n[1]>f[1] and math.clamp((nextTime-f[1])/(n[1]-f[1]),0,1) or 0
             local target=positionOf(f):Lerp(positionOf(n),alpha)
-            local d=root.Position-target
-            if d.Magnitude>7 then stopPlayback("Desvio alto • refaça esta parte"); return end
-            local move=motionOf(f):Lerp(motionOf(n),alpha)
+            local delta=target-root.Position
+            if delta.Magnitude>7 then stopPlayback("Desvio alto • refaça esta parte"); return end
+            local base=planar(motionOf(f):Lerp(motionOf(n),alpha))
+            local correction=planar(delta)*math.min(0.4,3/math.max(hum.WalkSpeed,1))
+            if correction.Magnitude>0.35 then correction=correction.Unit*0.35 end
+            local move=base+correction
             if move.Magnitude>1 then move=move.Unit end
+            applyView(f,n,alpha)
             hum:Move(move,false)
+            local jump=false
+            while p.jumpIndex<=#p.jumps and p.jumps[p.jumpIndex]<=nextTime do
+                jump=true
+                p.jumpIndex+=1
+            end
             if jump or (p.time==0 and (f[6]=="Jumping" or f[11]==true)) then hum.Jump=true end
             p.time=nextTime
-            if p.time>=p.duration then
-                stopPlayback("Reprodução concluída")
-                return
-            end
+            if p.time>=p.duration then stopPlayback("Reprodução concluída"); return end
             if p.time>=p.nextUI then p.nextUI=p.time+100; updateTAS() end
         end
+        local function step(dt)
+            if playing~=p then return end
+            if not alive or player.Character~=char or not root.Parent or hum.Health<=0 or workspace.CurrentCamera~=camera then stopPlayback("Personagem ou câmera indisponível"); return end
+            if p.paused then hum:Move(Vector3.zero,false); UIS.MouseBehavior=Enum.MouseBehavior.Default; return end
+            if overlayOpen() or not focused then
+                p.paused=true
+                hum:Move(Vector3.zero,false)
+                UIS.MouseBehavior=Enum.MouseBehavior.Default
+                tasStatus.Text="Pausado: menu ou janela"
+                updateTAS()
+                return
+            end
+            if p.phase=="approach" then approach(dt) else replay(dt) end
+        end
         local ok,err=pcall(function()
-            RunService:BindToRenderStep(renderName,Enum.RenderPriority.Input.Value+2,function(dt)
+            RunService:BindToRenderStep(renderName,Enum.RenderPriority.Camera.Value+1,function(dt)
                 local success,failure=pcall(step,dt)
                 if not success then
                     warn("[EB TAS] "..tostring(failure))
@@ -955,7 +1108,7 @@ do
             end)
         end)
         if not ok then warn("[EB TAS] "..tostring(err)); stopPlayback("Falha ao iniciar"); return end
-        tasStatus.Text="Reproduzindo movimentos • 1x"
+        tasStatus.Text="Calculando retorno ao início..."
         updateTAS()
     end
     local function togglePause()
@@ -963,6 +1116,7 @@ do
         playing.paused=not playing.paused
         if playing.paused then
             playing.hum:Move(Vector3.zero,false)
+            UIS.MouseBehavior=Enum.MouseBehavior.Default
             tasStatus.Text="Pausado"
         else
             tasStatus.Text="Reprodução retomada"
