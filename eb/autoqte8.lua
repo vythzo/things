@@ -3,7 +3,6 @@ local UIS = game:GetService("UserInputService")
 local GuiService = game:GetService("GuiService")
 local RunService = game:GetService("RunService")
 local HttpService = game:GetService("HttpService")
-local PathfindingService = game:GetService("PathfindingService")
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
@@ -46,7 +45,7 @@ corner(panel,12)
 stroke(panel,C.line)
 local header=create("Frame",panel,{Position=UDim2.fromOffset(15,5),Size=UDim2.fromOffset(232,35),BackgroundTransparency=1,Active=true})
 label(header,"EB",0,0,42,35,21,C.text,Enum.Font.GothamBold)
-label(header," /  v7.0",37,0,110,35,11,C.muted,Enum.Font.GothamMedium)
+label(header," /  v8.0",37,0,110,35,11,C.muted,Enum.Font.GothamMedium)
 local close=create("TextButton",panel,{Text="×",Position=UDim2.fromOffset(262,9),Size=UDim2.fromOffset(26,26),BackgroundTransparency=1,TextColor3=C.muted,Font=Enum.Font.Gotham,TextSize=21,AutoButtonColor=false})
 create("Frame",panel,{Position=UDim2.fromOffset(15,43),Size=UDim2.fromOffset(270,1),BackgroundColor3=C.line,BorderSizePixel=0})
 local tabs={}
@@ -112,12 +111,13 @@ tasStatus.TextTruncate=Enum.TextTruncate.AtEnd
 
 create("Frame",training,{Position=UDim2.fromOffset(15,274),Size=UDim2.fromOffset(270,1),BackgroundColor3=C.line,BorderSizePixel=0})
 label(training,"Smart Parkour",15,279,200,26,14,C.text,Enum.Font.GothamMedium)
-local smartMark=tasButton("Marcar final",15,312,132,30)
-local smartCalc=tasButton("Calcular rota",153,312,132,30)
+local smartPoint=tasButton("+ Ponto",15,312,86,30)
+local smartMark=tasButton("Final",107,312,86,30)
+local smartCalc=tasButton("Calcular",199,312,86,30)
 local smartClear=tasButton("Limpar",15,348,67,28)
-local smartStatus=label(training,"F6: marcar final",91,348,194,28,10,C.muted)
+local smartStatus=label(training,"Marque o destino",91,348,194,28,10,C.muted)
 smartStatus.TextTruncate=Enum.TextTruncate.AtEnd
-local smartHint=label(training,"Prévia de rota • sem movimento automático",15,380,270,15,10,C.muted)
+local smartHint=label(training,"F5: ponto • F6: final • prévia",15,380,270,15,10,C.muted)
 smartHint.TextTruncate=Enum.TextTruncate.AtEnd
 
 local enabled=false
@@ -270,7 +270,8 @@ end
 local clearSmart
 do
     local dest,goalFolder,drawFolder=nil,nil,nil
-    local selecting=false
+    local checkpoints={}
+    local selecting=nil
     local serial=0
     local busy=false
     local mouse=player:GetMouse()
@@ -283,11 +284,12 @@ do
     clearSmart=function()
         serial+=1
         busy=false
-        selecting=false
+        selecting=nil
         dest=nil
+        table.clear(checkpoints)
         removeDraw()
         if goalFolder then goalFolder:Destroy(); goalFolder=nil end
-        if alive then smartMark.Text="Marcar final"; statusSmart("F6: marcar final") end
+        if alive then smartMark.Text="Final"; smartPoint.Text="+ Ponto"; statusSmart("Marque o destino") end
     end
     local function point(parent,pos,color,size)
         return create("Part",parent,{Name="EB_PathPoint",Shape=Enum.PartType.Ball,Size=Vector3.new(size,size,size),Position=pos,Anchored=true,CanCollide=false,CanTouch=false,CanQuery=false,CastShadow=false,Material=Enum.Material.Neon,Color=color})
@@ -317,18 +319,36 @@ do
         op.MaxParts=400
         return rp,op
     end
-    local function mark()
+    local function redrawGoals()
+        if goalFolder then goalFolder:Destroy() end
+        goalFolder=create("Folder",workspace,{Name="EB_SmartGoal"})
+        for i,cp in ipairs(checkpoints) do
+            local p=point(goalFolder,cp.pos+Vector3.new(0,0.55,0),Color3.fromRGB(233,185,91),0.55)
+            local tag=create("BillboardGui",p,{Size=UDim2.fromOffset(34,20),StudsOffset=Vector3.new(0,0.65,0),AlwaysOnTop=true})
+            create("TextLabel",tag,{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Text=tostring(i),TextColor3=C.accent,TextStrokeTransparency=0.3,Font=Enum.Font.GothamBold,TextSize=14})
+        end
+        if dest then point(goalFolder,dest.pos+Vector3.new(0,0.5,0),Color3.fromRGB(100,220,150),0.7) end
+    end
+    local function mark(mode)
         if not mouse.Target then statusSmart("Aponte para uma plataforma"); return end
         local rp=filters(player.Character)
-        local hit=workspace:Raycast(mouse.Hit.Position+Vector3.new(0,3,0),Vector3.new(0,-6,0),rp)
-        if not hit or hit.Normal.Y<0.65 then statusSmart("Selecione uma superfície horizontal"); return end
-        clearSmart()
-        dest=hit.Position
-        goalFolder=create("Folder",workspace,{Name="EB_SmartGoal"})
-        point(goalFolder,dest+Vector3.new(0,0.5,0),Color3.fromRGB(100,220,150),0.7)
-        statusSmart("Final marcado")
+        local hit=workspace:Raycast(mouse.Hit.Position+Vector3.new(0,2,0),Vector3.new(0,-4,0),rp)
+        if not hit or hit.Normal.Y<0.65 then statusSmart("Selecione o topo da plataforma"); return end
+        if mode=="point" and #checkpoints>=16 then statusSmart("Limite de 16 pontos"); return end
+        serial+=1
+        busy=false
+        removeDraw()
+        local info={pos=hit.Position,support=hit.Instance}
+        if mode=="point" then
+            table.insert(checkpoints,info)
+            statusSmart("Ponto "..#checkpoints.." marcado")
+        else
+            dest=info
+            statusSmart("Final marcado • "..#checkpoints.." pontos")
+        end
+        redrawGoals()
     end
-    local function graph(start,goal,hum,root,rp,op,valid)
+    local function graph(start,goal,hum,root,rp,op,valid,startSupport,goalSupport,groundY,forceObstacle)
         local delta=goal-start
         local distance=delta.Magnitude
         if distance>250 then return nil,"Trecho acima de 250 studs" end
@@ -341,15 +361,23 @@ do
         local maxDown=math.min(12,maxUp*1.4)
         local maxRange=speed*(vy+math.sqrt(vy*vy+2*gravity*maxDown))/gravity
         local nodes={start,goal}
+        local supports={startSupport,goalSupport}
         local center=(start+goal)*0.5
         local size=Vector3.new(math.abs(delta.X)+36,math.abs(delta.Y)+26,math.abs(delta.Z)+36)
         local parts=workspace:GetPartBoundsInBox(CFrame.new(center),size,op)
         local options={}
+        local function groundLike(part,posY)
+            if not part or part:IsA("Terrain") then return true end
+            if not part:IsA("BasePart") then return true end
+            return posY<=groundY+0.85 and (part.Size.X>=24 and part.Size.Z>=24)
+        end
+        local startGround=groundLike(startSupport,start.Y)
+        local endGround=groundLike(goalSupport,goal.Y)
         for _,part in ipairs(parts) do
-            if part:IsA("BasePart") and part.Anchored and part.CanCollide and part.CFrame.UpVector.Y>0.98 and part.Size.X>=radius*1.6 and part.Size.Z>=radius*1.6 then
+            if part:IsA("BasePart") and part.Anchored and part.CanCollide and part.CFrame.UpVector.Y>0.98 and part.Size.X>=radius*1.4 and part.Size.Z>=radius*1.4 then
                 local localMid=part.CFrame:PointToObjectSpace(center)
-                local sx=math.max(0,part.Size.X*0.5-radius*0.7)
-                local sz=math.max(0,part.Size.Z*0.5-radius*0.7)
+                local sx=math.max(0,part.Size.X*0.5-radius*0.75)
+                local sz=math.max(0,part.Size.Z*0.5-radius*0.75)
                 local samples={Vector3.new(math.clamp(localMid.X,-sx,sx),part.Size.Y*0.5,math.clamp(localMid.Z,-sz,sz)),Vector3.new(0,part.Size.Y*0.5,0)}
                 if sx>radius*1.5 then
                     table.insert(samples,Vector3.new(sx,part.Size.Y*0.5,0))
@@ -359,24 +387,42 @@ do
                     table.insert(samples,Vector3.new(0,part.Size.Y*0.5,sz))
                     table.insert(samples,Vector3.new(0,part.Size.Y*0.5,-sz))
                 end
+                if sx>radius and sz>radius then
+                    for _,dx in ipairs({-sx,sx}) do
+                        for _,dz in ipairs({-sz,sz}) do
+                            table.insert(samples,Vector3.new(dx,part.Size.Y*0.5,dz))
+                        end
+                    end
+                end
                 for _,p in ipairs(samples) do
                     local w=part.CFrame:PointToWorldSpace(p)
                     local hit=workspace:Raycast(w+Vector3.new(0,1.2,0),Vector3.new(0,-2.4,0),rp)
                     if hit and hit.Instance==part and hit.Normal.Y>0.65 then
                         local pos=hit.Position
-                        if pos.Y>=math.min(start.Y,goal.Y)-12 and pos.Y<=math.max(start.Y,goal.Y)+12 then
-                            table.insert(options,{pos=pos,score=(pos-start).Magnitude+(pos-goal).Magnitude})
+                        if not groundLike(part,pos.Y) and pos.Y>=math.min(start.Y,goal.Y)-12 and pos.Y<=math.max(start.Y,goal.Y)+math.max(24,delta.Magnitude*0.45) then
+                            table.insert(options,{pos=pos,part=part,score=(pos-start).Magnitude+(pos-goal).Magnitude})
                         end
                     end
                 end
             end
         end
         table.sort(options,function(a,b) return a.score<b.score end)
+        local function addNode(o)
+            for _,n in ipairs(nodes) do if (n-o.pos).Magnitude<0.85 then return end end
+            table.insert(nodes,o.pos)
+            table.insert(supports,o.part)
+        end
+        local seenParts={}
         for _,o in ipairs(options) do
-            local duplicate=false
-            for _,n in ipairs(nodes) do if (n-o.pos).Magnitude<1.2 then duplicate=true; break end end
-            if not duplicate then table.insert(nodes,o.pos) end
-            if #nodes>=100 then break end
+            if not seenParts[o.part] then
+                seenParts[o.part]=true
+                addNode(o)
+            end
+            if #nodes>=75 then break end
+        end
+        for _,o in ipairs(options) do
+            addNode(o)
+            if #nodes>=170 then break end
         end
         local height=math.clamp(hum.HipHeight+root.Size.Y,3,6)
         local function clearSegment(a,b)
@@ -387,17 +433,19 @@ do
             end
             return true
         end
-        local function edge(a,b)
+        local function edge(from,to)
+            local a,b=nodes[from],nodes[to]
+            if forceObstacle and from==1 and to==2 and startGround and endGround then return nil end
             local diff=b-a
             local horizontal=Vector3.new(diff.X,0,diff.Z).Magnitude
             if horizontal<0.1 or horizontal>math.max(14,maxRange) or diff.Y>math.max(maxUp,1) or diff.Y< -maxDown then return nil end
             if math.abs(diff.Y)<=0.8 and horizontal<=14 and clearSegment(a,b) then
                 local safe=true
-                local steps=math.max(2,math.ceil(horizontal/2))
+                local steps=math.max(2,math.ceil(horizontal/1.2))
                 for k=1,steps-1 do
                     local p=a:Lerp(b,k/steps)
                     local h=workspace:Raycast(p+Vector3.new(0,0.9,0),Vector3.new(0,-1.8,0),rp)
-                    if not h or h.Normal.Y<0.65 then safe=false; break end
+                    if not h or h.Normal.Y<0.65 or (groundLike(h.Instance,h.Position.Y) and not (from==1 and startGround or to==2 and endGround)) then safe=false; break end
                 end
                 if safe then return {cost=horizontal/speed,points={a,b},jump=false} end
             end
@@ -451,9 +499,9 @@ do
             end
             table.sort(nearest,function(a,b) return a.d<b.d end)
             for n,candidate in ipairs(nearest) do
-                if n>16 and candidate.id~=2 then continue end
+                if n>24 and candidate.id~=2 then continue end
                 local k=candidate.id
-                local e=edge(nodes[idx],nodes[k])
+                local e=edge(idx,k)
                 if e then
                     local cost=best[idx]+e.cost
                     if not best[k] or cost<best[k] then
@@ -464,7 +512,7 @@ do
                 end
                 if n%4==0 then task.wait(); if not valid() then return nil,"Cancelado" end end
             end
-            if expansions>=100 then break end
+            if expansions>=170 then break end
             task.wait()
         end
         return nil,"Sem rota entre plataformas ("..#nodes.." pontos)"
@@ -479,36 +527,34 @@ do
         local rp,op=filters(character)
         local floor=workspace:Raycast(root.Position,Vector3.new(0,-10,0),rp)
         if not floor then statusSmart("Comece no chão"); return end
-        local start,goal=floor.Position,dest
+        local initial={pos=floor.Position,support=floor.Instance}
+        local targets=table.clone(checkpoints)
+        table.insert(targets,dest)
         removeDraw()
         serial+=1
         local id=serial
         busy=true
         local function valid() return alive and serial==id and player.Character==character end
-        statusSmart("Calculando rota nativa...")
+        statusSmart("Analisando plataformas...")
         task.spawn(function()
             local ok,err=pcall(function()
-                local edges,kind={},nil
-                local path=PathfindingService:CreatePath({AgentRadius=2,AgentHeight=5,AgentCanJump=true,AgentCanClimb=true,WaypointSpacing=4})
-                local found=pcall(function() path:ComputeAsync(root.Position,goal+Vector3.new(0,2,0)) end)
-                if not valid() then return end
-                if found and path.Status==Enum.PathStatus.Success then
-                    local wp=path:GetWaypoints()
-                    if #wp>=2 and (wp[#wp].Position-goal).Magnitude<=6 then
-                        for i=2,#wp do
-                            table.insert(edges,{points={wp[i-1].Position,wp[i].Position},jump=wp[i].Action==Enum.PathWaypointAction.Jump})
-                        end
-                        kind="Nativa"
-                    end
-                end
-                if not kind then
-                    statusSmart("Analisando plataformas...")
-                    local result,reason=graph(start,goal,hum,root,rp,op,valid)
+                local edges={}
+                local previous=initial
+                local groundY=math.min(initial.pos.Y,targets[#targets].pos.Y)
+                for i,target in ipairs(targets) do
                     if not valid() then return end
-                    if not result then statusSmart(reason or "Sem rota"); return end
-                    edges=result
-                    kind="Experimental"
+                    statusSmart("Calculando trecho "..i.."/"..#targets)
+                    local result,reason=graph(previous.pos,target.pos,hum,root,rp,op,valid,previous.support,target.support,groundY,#targets==1)
+                    if not valid() then return end
+                    if not result then
+                        statusSmart("Trecho "..i..": sem rota")
+                        warn("[EB Smart Parkour] Trecho "..i..": "..tostring(reason))
+                        return
+                    end
+                    for _,edgeItem in ipairs(result) do table.insert(edges,edgeItem) end
+                    previous=target
                 end
+                local kind="Plataformas"
                 if not valid() then return end
                 drawFolder=create("Folder",workspace,{Name="EB_SmartPath"})
                 local jumps,segments=0,0
@@ -529,23 +575,27 @@ do
             if serial==id then busy=false; if not ok then statusSmart("Falha no cálculo"); warn("[EB Smart Parkour] "..tostring(err)) end end
         end)
     end
-    connect(smartMark.Activated,function()
-        selecting=not selecting
-        smartMark.Text=selecting and "Cancelar seleção" or "Marcar final"
-        statusSmart(selecting and "Clique no fim do parkour" or "Seleção cancelada")
-    end)
+    local function selectMode(mode)
+        selecting=selecting==mode and nil or mode
+        smartMark.Text=selecting=="goal" and "Cancelar" or "Final"
+        smartPoint.Text=selecting=="point" and "Cancelar" or "+ Ponto"
+        statusSmart(selecting=="point" and "Clique em um ponto intermediário" or selecting=="goal" and "Clique na plataforma final" or "Seleção cancelada")
+    end
+    connect(smartPoint.Activated,function() selectMode("point") end)
+    connect(smartMark.Activated,function() selectMode("goal") end)
     connect(smartCalc.Activated,calculate)
     connect(smartClear.Activated,clearSmart)
     connect(UIS.InputBegan,function(input,processed)
         if processed or UIS:GetFocusedTextBox() then return end
-        if input.KeyCode==Enum.KeyCode.F6 then
-            selecting=false
-            smartMark.Text="Marcar final"
-            mark()
-        elseif selecting and input.UserInputType==Enum.UserInputType.MouseButton1 then
-            selecting=false
-            smartMark.Text="Marcar final"
-            mark()
+        local mode=nil
+        if input.KeyCode==Enum.KeyCode.F5 then mode="point"
+        elseif input.KeyCode==Enum.KeyCode.F6 then mode="goal"
+        elseif selecting and input.UserInputType==Enum.UserInputType.MouseButton1 then mode=selecting end
+        if mode then
+            selecting=nil
+            smartMark.Text="Final"
+            smartPoint.Text="+ Ponto"
+            mark(mode)
         end
     end)
 end
