@@ -46,7 +46,7 @@ corner(panel,12)
 stroke(panel,C.line)
 local header=create("Frame",panel,{Position=UDim2.fromOffset(15,5),Size=UDim2.fromOffset(232,35),BackgroundTransparency=1,Active=true})
 label(header,"EB",0,0,42,35,21,C.text,Enum.Font.GothamBold)
-label(header," /  v11.0",37,0,110,35,11,C.muted,Enum.Font.GothamMedium)
+label(header," /  v12.0",37,0,110,35,11,C.muted,Enum.Font.GothamMedium)
 local close=create("TextButton",panel,{Text="×",Position=UDim2.fromOffset(262,9),Size=UDim2.fromOffset(26,26),BackgroundTransparency=1,TextColor3=C.muted,Font=Enum.Font.Gotham,TextSize=21,AutoButtonColor=false})
 create("Frame",panel,{Position=UDim2.fromOffset(15,43),Size=UDim2.fromOffset(270,1),BackgroundColor3=C.line,BorderSizePixel=0})
 local tabs={}
@@ -917,7 +917,8 @@ do
                 p.hum:Move(Vector3.zero,false)
                 p.hum.Jump=false
             end
-            pcall(restoreView,p)
+            if p.controls and p.restoreControls then pcall(function() p.controls:Enable() end) end
+        pcall(restoreView,p)
         end
         if alive then
             tasStatus.Text=reason or "Reprodução encerrada"
@@ -934,6 +935,7 @@ do
         if not hum or not root or not camera or hum.Health<=0 then tasStatus.Text="Personagem indisponível"; return end
         local samples=latest.samples
         local startPos=positionOf(samples[1])
+        if samples[1][7]=="Air" then tasStatus.Text="Gravação começa no ar; grave a partir do chão"; return end
         local jumps={}
         for _,e in ipairs(type(latest.events)=="table" and latest.events or {}) do
             if type(e)=="table" and number(e.t) and e.type=="state" and e.to=="Jumping" then table.insert(jumps,e.t) end
@@ -948,6 +950,16 @@ do
         table.sort(jumps)
         local p={stableTime=0,character=char,hum=hum,root=root,camera=camera,samples=samples,time=0,duration=samples[#samples][1],index=1,jumps=jumps,jumpIndex=1,paused=false,connections={},nextUI=0,phase="approach",startPos=startPos,approachTime=0,navPending=false,navPoints=nil,navIndex=1,navAttempts=0,lastProgress=0,lastDistance=math.huge,oldAutoRotate=hum.AutoRotate,oldOffset=hum.CameraOffset,oldCameraType=camera.CameraType,oldSubject=camera.CameraSubject,oldFOV=camera.FieldOfView,oldMouse=UIS.MouseBehavior}
         playing=p
+        local okControls,controls=pcall(function()
+            local module=player:WaitForChild("PlayerScripts",2):FindFirstChild("PlayerModule")
+            return module and require(module):GetControls()
+        end)
+        if playing~=p then return end
+        if okControls and controls then
+            p.controls=controls
+            p.restoreControls=controls.controlsEnabled~=false
+            pcall(function() controls:Disable() end)
+        end
         local function watch(signal,fn) table.insert(p.connections,signal:Connect(fn)) end
         watch(hum.Died,function() if playing==p then stopPlayback("Personagem caiu ou morreu") end end)
         watch(player.CharacterRemoving,function(c) if playing==p and c==char then stopPlayback("Personagem removido") end end)
@@ -966,7 +978,9 @@ do
         local function requestPath()
             if p.navPending or playing~=p then return end
             p.navPending=true
+            p.navStarted=p.approachTime
             p.navAttempts+=1
+            local attempt=p.navAttempts
             p.navPoints=nil
             p.lastProgress=p.approachTime
             p.lastDistance=math.huge
@@ -978,11 +992,12 @@ do
                     if path.Status~=Enum.PathStatus.Success then return nil end
                     return path:GetWaypoints()
                 end)
-                if playing~=p then return end
+                if playing~=p or p.navAttempts~=attempt or not p.navPending then return end
                 p.navPending=false
                 if ok and waypoints and #waypoints>0 then
                     p.navPoints=waypoints
                     p.navIndex=1
+                    p.jumpedWaypoint=nil
                     p.lastProgress=p.approachTime
                     p.lastDistance=math.huge
                 else
@@ -991,42 +1006,57 @@ do
             end)
         end
         local function approach(dt)
-            p.approachTime+=dt
-            if p.approachTime>90 then stopPlayback("Tempo limite para voltar ao início"); return end
+            p.approachTime+=math.max(0,dt)
+            if p.approachTime>45 then stopPlayback("Retorno ao início excedeu 45 s"); return end
             local remaining=p.startPos-root.Position
-            if planar(remaining).Magnitude<=0.30 and math.abs(remaining.Y)<=0.9 and hum.FloorMaterial~=Enum.Material.Air then
+            local horizontal=planar(remaining)
+            local distance=horizontal.Magnitude
+            local grounded=hum.FloorMaterial~=Enum.Material.Air
+            if not p.lastStatus or p.approachTime-p.lastStatus>=0.2 then
+                p.lastStatus=p.approachTime
+                tasStatus.Text=string.format("Início: %.1f studs | altura %.1f",distance,remaining.Y)
+            end
+            if distance<=0.85 and math.abs(remaining.Y)<=2 and grounded then
                 hum:Move(Vector3.zero,false)
-                if planar(root.AssemblyLinearVelocity).Magnitude<=0.8 and math.abs(root.AssemblyLinearVelocity.Y)<=1 then
+                if planar(root.AssemblyLinearVelocity).Magnitude<=1.5 then
                     p.stableTime+=dt
                 else
                     p.stableTime=0
                 end
-                if p.stableTime>=0.20 then beginReplay() end
+                if p.stableTime>=0.12 then beginReplay() end
                 return
             end
             p.stableTime=0
-            if p.navPending then hum:Move(Vector3.zero,false); return end
-            if not p.navPoints then
-                if planar(remaining).Magnitude<3.5 and math.abs(remaining.Y)<2 and hum.FloorMaterial~=Enum.Material.Air then
-                    local move=planar(remaining)
-                    hum:Move(move.Magnitude>0 and move.Unit*math.min(0.65,move.Magnitude*0.5) or Vector3.zero,false)
-                    return
+            if p.navPending then
+                hum:Move(Vector3.zero,false)
+                if p.approachTime-(p.navStarted or 0)>8 then
+                    p.navPending=false
+                    if p.navAttempts<3 then requestPath() else stopPlayback("Planejador não respondeu") end
                 end
+                return
+            end
+            if distance<3.5 and math.abs(remaining.Y)<2 and grounded then
+                p.navPoints=nil
+                if distance>0.01 then hum:Move(horizontal.Unit*math.clamp(distance*0.55,0.35,1),false) end
+                if not p.closeStarted then p.closeStarted=p.approachTime end
+                if p.approachTime-p.closeStarted>5 then stopPlayback("Bloqueado perto do início"); return end
+                return
+            end
+            p.closeStarted=nil
+            if not p.navPoints then
+                if p.navAttempts>=3 then stopPlayback("Não encontrei caminho até o início"); return end
                 requestPath()
                 return
             end
             local wp=p.navPoints[p.navIndex]
             if not wp then
-                if planar(remaining).Magnitude<3.5 and math.abs(remaining.Y)<2 then
-                    p.navPoints=nil
-                elseif p.navAttempts<3 then requestPath()
-                else stopPlayback("Não consegui alcançar o início") end
+                p.navPoints=nil
                 return
             end
             local diff=wp.Position-root.Position
             local move=planar(diff)
             local dist=move.Magnitude
-            if wp.Action==Enum.PathWaypointAction.Jump and p.jumpedWaypoint~=p.navIndex and hum.FloorMaterial~=Enum.Material.Air then
+            if wp.Action==Enum.PathWaypointAction.Jump and p.jumpedWaypoint~=p.navIndex and grounded then
                 hum.Jump=true
                 p.jumpedWaypoint=p.navIndex
             end
@@ -1043,7 +1073,7 @@ do
                 if p.navAttempts<3 then requestPath() else stopPlayback("Caminho até o início bloqueado") end
                 return
             end
-            hum:Move(dist>0.01 and move.Unit*math.min(1,dist) or Vector3.zero,false)
+            hum:Move(dist>0.01 and move.Unit*math.clamp(dist,0.35,1) or Vector3.zero,false)
         end
         local function applyView(f,n,alpha,orientationOnly)
             local pose=cframeOf(f[2]):Lerp(cframeOf(n[2]),alpha)
