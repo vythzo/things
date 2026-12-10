@@ -1,5 +1,7 @@
 -- LocalScript: StarterPlayer > StarterPlayerScripts
 local Players = game:GetService("Players")
+local input = game:GetService("UserInputService")
+local runService = game:GetService("RunService")
 local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 
 local groups = {
@@ -109,3 +111,44 @@ toggle.Activated:Connect(function()
     report.Visible = not report.Visible
     toggle.Text = report.Visible and "Fechar relatório" or "Analisar menu"
 end)
+
+-- F8 libera o cursor para interagir com o menu.
+local cursorLivre = false
+local modoAnterior, iconeAnterior
+local vinculo = "AnalisadorCursor_" .. game:GetService("HttpService"):GenerateGUID(false)
+
+local function liberarCursor()
+    input.MouseBehavior = Enum.MouseBehavior.Default
+    input.MouseIconEnabled = true
+end
+
+local function restaurarCursor()
+    if not cursorLivre then return end
+    cursorLivre = false
+    runService:UnbindFromRenderStep(vinculo)
+    toggle.Modal = false
+    input.MouseBehavior = modoAnterior
+    input.MouseIconEnabled = iconeAnterior
+end
+
+local atalho = input.InputBegan:Connect(function(tecla, processada)
+    if processada or tecla.KeyCode ~= Enum.KeyCode.F8 then return end
+    if cursorLivre then
+        restaurarCursor()
+    elseif not input:GetFocusedTextBox() then
+        modoAnterior = input.MouseBehavior
+        iconeAnterior = input.MouseIconEnabled
+        cursorLivre = true
+        toggle.Modal = true
+        liberarCursor()
+        runService:BindToRenderStep(vinculo, Enum.RenderPriority.Last.Value, liberarCursor)
+    end
+end)
+
+local function limparAtalho()
+    atalho:Disconnect()
+    restaurarCursor()
+end
+
+gui.Destroying:Connect(limparAtalho)
+script.Destroying:Connect(limparAtalho)
