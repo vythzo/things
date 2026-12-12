@@ -88,10 +88,133 @@ end
 local muted = Color3.fromRGB(157, 157, 165)
 ui.sidebar=ui.surface(panel,0,56,154,384,Color3.fromRGB(17,17,19),nil,false)
 ui.divider=ui.surface(panel,153,56,1,384,Color3.fromRGB(43,43,47))
-ui.brand=ui.surface(panel,12,10,34,34,Color3.fromRGB(45,45,52),9,true)
-local brandGlyph=label("J",0,0,34,34,21,Color3.fromRGB(244,244,248),ui.brand)
-brandGlyph.TextXAlignment=Enum.TextXAlignment.Center
-brandGlyph.Font=Enum.Font.GothamBold
+ui.art={}
+ui.art.palette="f3e9f6d3c3dfc9a1daa799afab84c8b770dc8d70ad6a6b7ebe4bf18352afb737f68d33da6f49986d34a9474b4a45325f9529e67424c96428b16320b65424a34b26834e1ca1481c8b3e227b3e1c7c3c197d34196a3223462f1955242328221a394b139e3714772f16632f116b2a155a2814522615442710542114411f11401d103f1c12321b10331a0f341d0d42190d361a0840151028101110120c27130b2d100b260e0b1e120a2b0f0a200d0a1e0b0a130e09200b09170f062809081107060b"
+ui.art.logo=[[
+++++888888854133333300311444445558888888
++++8888885541333000vv0003331444555888888
++++88888541z0030vvqwqvvv0000144555458888
+88888828521000w00wwuwuwww009914471155888
+58888828854uVMVMVYMaMMMMVMiYd93144z15555
+444588853vwYBGMBEJAGAEECJGECY90017sx2455
+44411z0vunnVBGGBEGBBCEEDJXBEwvv033474554
+45543omvuuuMEVEJGGJMGGGGEMGMwvq033z11z11
+44421vvuunnNMNMTNMGJJGNNGMMMjknwv03vuv15
+444440vvVGVCNEEFBECJCDECDJEDGGGMMwvuu088
+31881109MCGBGEBCCECJCCDGCJBNECBDEwq02288
+114+63pVJGGDGGGGGGDJGGGJGGGFGGGDGv286882
+14116/uEDMJNJMNNMMGJMJJMGJNGGMJMEp814224
+11zx488cUVXTSRIFFCCGPACGJEUXhZVVUnvvvv0v
+00rf3vv1wjgQIIFFBGHOcHHBABBCITanuvvvvvvv
+uuuwunuunhTKIIFCEecOOe/HAAAAFQWjuvvqq0vt
+nknkjXgXhaTQKIFCMeHcexyOAAABCQghnqtvvtvv
+bjjkjXWgaXgTQIICOeOxyy+OAAAABIghnxxvpqqv
+ihnkijhhjagRQKIFeex/++/yBAAABLghnyxmbnuq
+aannjXWgXaWQKICCyey////OAAAACLgirxijjkbn
+bXakaWRRTWgRKIFC6ey//yyDAAAAFRgmxaWaaZak
+iWWWWRRQQRdXKIFCOOceeyyyOAAFLghfohWWWXib
+kbXTWLQLQZiWRIIBHeOeeeeeOBFRXXbmRQRWXZha
+llkXWZRKIFLUXSMVPeOeOOOOOFIYVTUQQLRTTTXb
+kkmbXbfQIIKRVPfNMeeeey//xLRUSLKRYTUURTib
+lkkfiXlNLNIKcfVSNeyyey//xRRLLIKPVSXXXbik
+mlidfYUYfUKPMRYVPeeyey//xRQKLLLUVcdVbklm
+llpbXdbUNKRNIKLUceyyey+/fQQIRTSXYllcommo
+llbhXTLKIKKKQKIIVeeyey//dKKKXTTXkmcudooo
+pqlbaSRTRQRKKQQNUceOOOeeSKKRWWbdoooomoqt
+sovpliiniahQKQRLReeDDDDDGULRTXiklooqtvtt
+omqsqclbXhaRKQLQNyeDDHDDERSRSXblmoomqfrp
+qssstcmiUUbbbVUSVyeeyyPJNSUVYbdfrrrrsfrt
+qslmmnbYYddddiiYP/ey//6YYbddlmmofrrrsvss
+ZZUXUSTTTTTTTRRRV/ye///bSXXYXWWXXXZZZZbk
+baaXXWUTTTTTTTUXdy/e///lXXXWXWUWWWUUWXbk
+mllbbhXXaXXXXXabdopf2+8xlkiiiZZbbibibikm
+vvqmlliZbbiiblibbliorsssqplkkbbbbZbkupqv
+0300tvukllllkkkbikkkltppssoomkiibbimv003
+11z1zzvvvvvqqpmolklkmvqqqtttvtqvvqq00300
+]]
+ui.art.icons={
+    Home="00000000000000000000000000000000000000000000000006e500000000000000006efe639c600000000006efffecefb0000000005effffffffc000000005efffffffffc00000006effffffffffd0000006efffffffffffe300006efffffffffffffe3000efffffffffffffffe00046dfffffffffffd6400000cfffc645bfffc0000000cfff90006fffc0000000cfff90005fffc0000000cfff90005fffc0000000cfff90005fffc0000000cfff90005fffc00000008fff90005fff800000000000000000000000",
+    Parkour="0000000000000000000000000000000000000000000000000000000000000000174000000000000000008fea30000000000000009fffd7000000000000009fffffc60000000000009ffffffea400000000009ffffffffe82000000009ffffffffffc400000009fffffffffffd00000009ffffffffffc500000009ffffffffe73000000009ffffffe9300000000009fffffc60000000000009fffd7100000000000008fe9200000000000000007300000000000000000000000000000000000000000000000000000",
+    Exercicios="000000000000000000000000000000000000000000000000000020000000000000000009c100000000000000005ec10000000000000002efa0000000000000000aff60000000000000005eff3000000000000002efff720000000000000bfffffed800000000008fffffffe50000000003effffffe600000000005defffff600000000000025dfff9000000000000000dffb2000000000000000efd40000000000000000fe600000000000000000e700000000000000000020000000000000000000000000000000"
+}
+ui.art.alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+ui.art.live={}
+ui.art.nav={}
+function ui.art.pixels(data,side,logo)
+    data=data:gsub("%s","")
+    assert(#data==side*side,"Imagem invalida")
+    local colors={}
+    if logo then
+        for i=1,#ui.art.palette,6 do
+            local r=tonumber(ui.art.palette:sub(i,i+1),16)
+            local g=tonumber(ui.art.palette:sub(i+2,i+3),16)
+            local b=tonumber(ui.art.palette:sub(i+4,i+5),16)
+            colors[ui.art.alphabet:sub((i-1)/6+1,(i-1)/6+1)]={r,g,b,255}
+        end
+    else
+        for i=0,15 do colors[string.format("%x",i)]={255,255,255,i*17} end
+    end
+    return data,colors
+end
+function ui.art.draw(parent,data,side,isLogo,z)
+    local pixels,colors=ui.art.pixels(data,side,isLogo)
+    local editable,image
+    local ok=pcall(function()
+        local size=Vector2.new(side,side)
+        editable=game:GetService("AssetService"):CreateEditableImage({Size=size})
+        assert(editable)
+        local bytes=buffer.create(side*side*4)
+        for i=1,#pixels do
+            local rgba=colors[pixels:sub(i,i)]
+            for k=1,4 do buffer.writeu8(bytes,(i-1)*4+k-1,rgba[k]) end
+        end
+        editable:WritePixelsBuffer(Vector2.zero,size,bytes)
+        image=Instance.new("ImageLabel")
+        image.BackgroundTransparency=1
+        image.Size=UDim2.fromScale(1,1)
+        image.ZIndex=z
+        image.ImageContent=Content.fromObject(editable)
+        image.Parent=parent
+    end)
+    if ok then
+        table.insert(ui.art.live,editable)
+        return
+    end
+    if image then image:Destroy() end
+    if editable then pcall(function() editable:Destroy() end) end
+    for y=0,side-1 do
+        local x=0
+        while x<side do
+            local key=pixels:sub(y*side+x+1,y*side+x+1)
+            local finish=x+1
+            while finish<side and pixels:sub(y*side+finish+1,y*side+finish+1)==key do finish=finish+1 end
+            local rgba=colors[key]
+            if rgba[4]>0 then
+                local f=Instance.new("Frame")
+                f.BorderSizePixel=0
+                f.BackgroundColor3=Color3.fromRGB(rgba[1],rgba[2],rgba[3])
+                f.BackgroundTransparency=1-rgba[4]/255
+                f.Position=UDim2.fromScale(x/side,y/side)
+                f.Size=UDim2.fromScale((finish-x)/side,1/side)
+                f.ZIndex=z
+                f.Parent=parent
+            end
+            x=finish
+        end
+    end
+end
+gui.Destroying:Connect(function()
+    for _,asset in ipairs(ui.art.live) do pcall(function() asset:Destroy() end) end
+    table.clear(ui.art.live)
+end)
+ui.brand=Instance.new("CanvasGroup",panel)
+ui.brand.Position=UDim2.fromOffset(10,7)
+ui.brand.Size=UDim2.fromOffset(40,40)
+ui.brand.BackgroundColor3=Color3.fromRGB(24,14,34)
+ui.brand.BorderSizePixel=0
+ui.brand.ClipsDescendants=true
+Instance.new("UICorner",ui.brand).CornerRadius=UDim.new(0,8)
+ui.art.draw(ui.brand,ui.art.logo,40,true,2)
 ui.title=label("Jamerson's Menu",54,8,230,24,17)
 ui.subtitle=label("PARKOUR  /  EXERCÍCIOS",54,31,240,13,9,muted)
 ui.headerLine=ui.surface(panel,12,55,624,1,Color3.fromRGB(43,43,47))
@@ -112,7 +235,7 @@ end)
 ui.pageTitle=label("Parkour",174,64,370,29,19)
 ui.pageTitle.Font=Enum.Font.GothamBold
 ui.pageHint=label("Gravação e reprodução de percursos",174,93,452,17,11,muted)
-ui.footer=label("●  Jamerson's Menu  |  Interface V3",174,414,450,16,10,muted)
+ui.footer=label("●  Jamerson's Menu  |  Interface V3.1",174,414,450,16,10,muted)
 local function makePage(name)
     local f=Instance.new("CanvasGroup",panel)
     f.Name=name
@@ -1038,6 +1161,9 @@ local function refreshTabs()
     for _,entry in ipairs(tabInfo) do
         local selected=activeTab==entry[2]
         ui.tween(entry[1],0.18,{BackgroundColor3=selected and Color3.fromRGB(36,36,40) or Color3.fromRGB(17,17,19),TextColor3=selected and Color3.fromRGB(250,250,252) or muted},entry[2])
+        if ui.art.nav[entry[2]] then
+            ui.tween(ui.art.nav[entry[2]],0.18,{GroupColor3=selected and Color3.fromRGB(248,248,252) or Color3.fromRGB(155,155,166)},"icon_"..entry[2])
+        end
     end
     local y=activeTab=="Home" and 39 or activeTab=="Parkour" and 76 or 113
     ui.tween(ui.indicator,0.2,{Position=UDim2.fromOffset(5,y+7)},"indicator")
@@ -1059,30 +1185,14 @@ local function nav(text,y,key)
     local b=button(text,10,y,134,31,function() activeTab=key; refreshTabs() end,false,ui.sidebar)
     b.TextXAlignment=Enum.TextXAlignment.Left
     local pad=Instance.new("UIPadding",b); pad.PaddingLeft=UDim.new(0,31)
-    local icon=Instance.new("Frame",ui.sidebar)
-    icon.Position=UDim2.fromOffset(19,y+7)
+    local icon=Instance.new("CanvasGroup",b)
+    icon.Position=UDim2.fromOffset(9,6)
     icon.ZIndex=3
-    icon.Size=UDim2.fromOffset(17,17)
+    icon.Size=UDim2.fromOffset(19,19)
     icon.BackgroundTransparency=1
-    local function line(x1,y1,x2,y2)
-        local dx,dy=x2-x1,y2-y1
-        local f=Instance.new("Frame",icon)
-        f.AnchorPoint=Vector2.new(0.5,0.5)
-        f.Position=UDim2.fromOffset((x1+x2)/2,(y1+y2)/2)
-        f.Size=UDim2.fromOffset(math.sqrt(dx*dx+dy*dy)+1,1.5)
-        f.Rotation=math.deg(math.atan2(dy,dx))
-        f.BackgroundColor3=Color3.fromRGB(210,210,216)
-        f.ZIndex=3
-        f.BorderSizePixel=0
-        Instance.new("UICorner",f).CornerRadius=UDim.new(1,0)
-    end
-    if key=="Home" then
-        line(2,8,8.5,2); line(8.5,2,15,8); line(4,7,4,15); line(13,7,13,15); line(4,15,7,15); line(10,15,13,15); line(7,15,7,10); line(7,10,10,10); line(10,10,10,15)
-    elseif key=="Parkour" then
-        line(5,2,5,15); line(5,2,15,8.5); line(15,8.5,5,15)
-    else
-        line(10,1,3,10); line(3,10,8,10); line(8,10,7,16); line(7,16,14,7); line(14,7,9,7); line(9,7,10,1)
-    end
+    icon.GroupColor3=muted
+    ui.art.draw(icon,ui.art.icons[key],20,false,4)
+    ui.art.nav[key]=icon
     b.AutoButtonColor=false
     return b
 end
