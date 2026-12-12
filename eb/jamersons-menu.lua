@@ -140,6 +140,7 @@ ui.art.icons={
 ui.art.alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 ui.art.live={}
 ui.art.nav={}
+ui.art.navText={}
 function ui.art.pixels(data,side,logo)
     data=data:gsub("%s","")
     assert(#data==side*side,"Imagem invalida")
@@ -152,7 +153,7 @@ function ui.art.pixels(data,side,logo)
             colors[ui.art.alphabet:sub((i-1)/6+1,(i-1)/6+1)]={r,g,b,255}
         end
     else
-        for i=0,15 do colors[string.format("%x",i)]={255,255,255,i*17} end
+        for i=0,15 do colors[string.format("%x",i)]={150,150,158,i*17} end
     end
     return data,colors
 end
@@ -235,7 +236,7 @@ end)
 ui.pageTitle=label("Parkour",174,64,370,29,19)
 ui.pageTitle.Font=Enum.Font.GothamBold
 ui.pageHint=label("Gravação e reprodução de percursos",174,93,452,17,11,muted)
-ui.footer=label("●  Jamerson's Menu  |  Interface V3.1",174,414,450,16,10,muted)
+ui.footer=label("●  Jamerson's Menu  |  Interface V3.2",174,414,450,16,10,muted)
 local function makePage(name)
     local f=Instance.new("CanvasGroup",panel)
     f.Name=name
@@ -1160,10 +1161,8 @@ local function refreshTabs()
     local tabInfo={{ui.homeTab,"Home"},{parkourTab,"Parkour"},{exerciseTab,"Exercicios"}}
     for _,entry in ipairs(tabInfo) do
         local selected=activeTab==entry[2]
-        ui.tween(entry[1],0.18,{BackgroundColor3=selected and Color3.fromRGB(36,36,40) or Color3.fromRGB(17,17,19),TextColor3=selected and Color3.fromRGB(250,250,252) or muted},entry[2])
-        if ui.art.nav[entry[2]] then
-            ui.tween(ui.art.nav[entry[2]],0.18,{GroupColor3=selected and Color3.fromRGB(248,248,252) or Color3.fromRGB(155,155,166)},"icon_"..entry[2])
-        end
+        ui.tween(entry[1],0.18,{BackgroundColor3=selected and Color3.fromRGB(36,36,40) or Color3.fromRGB(17,17,19)},entry[2])
+        ui.tween(ui.art.navText[entry[2]],0.18,{TextColor3=selected and Color3.fromRGB(250,250,252) or muted},"navText_"..entry[2])
     end
     local y=activeTab=="Home" and 39 or activeTab=="Parkour" and 76 or 113
     ui.tween(ui.indicator,0.2,{Position=UDim2.fromOffset(5,y+7)},"indicator")
@@ -1182,17 +1181,18 @@ collapseButton=button("–",574,15,26,25,function()
 end)
 ui.close=button("×",604,15,26,25,cleanup)
 local function nav(text,y,key)
-    local b=button(text,10,y,134,31,function() activeTab=key; refreshTabs() end,false,ui.sidebar)
-    b.TextXAlignment=Enum.TextXAlignment.Left
-    local pad=Instance.new("UIPadding",b); pad.PaddingLeft=UDim.new(0,31)
-    local icon=Instance.new("CanvasGroup",b)
-    icon.Position=UDim2.fromOffset(9,6)
+    local b=button("",10,y,134,31,function() activeTab=key; refreshTabs() end,false,ui.sidebar)
+    local icon=Instance.new("Frame",b)
+    icon.Position=UDim2.fromOffset(9,7)
     icon.ZIndex=3
-    icon.Size=UDim2.fromOffset(19,19)
+    icon.Size=UDim2.fromOffset(17,17)
     icon.BackgroundTransparency=1
-    icon.GroupColor3=muted
     ui.art.draw(icon,ui.art.icons[key],20,false,4)
     ui.art.nav[key]=icon
+    local title=label(text,36,0,94,31,12,muted,b)
+    title.ZIndex=3
+    title.Active=false
+    ui.art.navText[key]=title
     b.AutoButtonColor=false
     return b
 end
@@ -1374,7 +1374,7 @@ do
         sliderFill.Size=UDim2.new(delayMs/2000,0,1,0)
         sliderKnob.Position=UDim2.new(delayMs/2000,0,0.5,0)
         countLabel.Text=tostring(count).." enviados"
-        exerciseTab.Text=enabled and "Exercícios •" or "Exercícios"
+        ui.art.navText.Exercicios.Text=enabled and "Exercícios •" or "Exercícios"
         toggle.Active=allowed
     end
     local function setDelay(value)
