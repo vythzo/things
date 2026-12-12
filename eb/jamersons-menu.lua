@@ -28,17 +28,49 @@ gui.ResetOnSpawn = false
 gui.DisplayOrder = 100
 gui.Parent = playerGui
 local panel = Instance.new("Frame")
-panel.Size = UDim2.fromOffset(292, 220)
-panel.Position = UDim2.new(0, 18, 0.5, -110)
+local ui = {tweenService=game:GetService("TweenService"), full=Vector2.new(648,440), page=nil, tweens={}}
+function ui.tween(obj, duration, props, channel)
+    if channel and ui.tweens[channel] then ui.tweens[channel]:Cancel() end
+    local t = ui.tweenService:Create(obj,TweenInfo.new(duration,Enum.EasingStyle.Quint,Enum.EasingDirection.Out),props)
+    if channel then ui.tweens[channel]=t end
+    t:Play()
+    return t
+end
+panel.Size = UDim2.fromOffset(648,440)
+panel.AnchorPoint=Vector2.new(0.5,0.5)
+panel.Position = UDim2.fromScale(0.5,0.5)
 panel.BackgroundColor3 = Color3.fromRGB(14, 14, 16)
-panel.BackgroundTransparency = 0.09
+panel.BackgroundTransparency = 0.04
 panel.BorderSizePixel = 0
 panel.ClipsDescendants = true
 panel.Parent = gui
 Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 12)
 local outline = Instance.new("UIStroke", panel)
 outline.Color = Color3.fromRGB(66, 66, 72)
-outline.Transparency = 0.35
+outline.Transparency = 0.38
+ui.scale=Instance.new("UIScale",panel)
+function ui.fit()
+    local camera=workspace.CurrentCamera
+    if camera then
+        local v=camera.ViewportSize
+        ui.scale.Scale=math.min(1,math.max(0.35,math.min((v.X-24)/648,(v.Y-32)/440)))
+    end
+end
+ui.fit()
+if workspace.CurrentCamera then
+    local fitConnection=workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(ui.fit)
+    gui.Destroying:Connect(function() fitConnection:Disconnect() end)
+end
+function ui.surface(parent,x,y,w,h,color,radius,border)
+    local f=Instance.new("Frame",parent)
+    f.Position=UDim2.fromOffset(x,y)
+    f.Size=UDim2.fromOffset(w,h)
+    f.BackgroundColor3=color or Color3.fromRGB(24,24,26)
+    f.BorderSizePixel=0
+    if radius then Instance.new("UICorner",f).CornerRadius=UDim.new(0,radius) end
+    if border then local st=Instance.new("UIStroke",f); st.Color=Color3.fromRGB(47,47,51); st.Transparency=0.25 end
+    return f
+end
 local function label(text, x, y, w, h, size, color, parent)
     local l = Instance.new("TextLabel")
     l.BackgroundTransparency = 1
@@ -54,29 +86,66 @@ local function label(text, x, y, w, h, size, color, parent)
     return l
 end
 local muted = Color3.fromRGB(157, 157, 165)
-label("Jamerson's Menu", 14, 8, 218, 24, 17)
-local parkourPage = Instance.new("Frame", panel)
-parkourPage.Name = "Parkour"
-parkourPage.BackgroundTransparency = 1
-parkourPage.Position = UDim2.fromOffset(0, 34)
-parkourPage.Size = UDim2.fromOffset(292, 358)
-local exercisePage = Instance.new("Frame", panel)
-exercisePage.Name = "Exercicios"
-exercisePage.BackgroundTransparency = 1
-exercisePage.Position = UDim2.fromOffset(0, 72)
-exercisePage.Size = UDim2.fromOffset(292, 148)
-exercisePage.Visible = false
-local status = label("Pronto para gravar", 14, 39, 264, 20, 12, muted, parkourPage)
-local stats = label("00:00.000 | 0 frames", 14, 61, 264, 24, 13, nil, parkourPage)
-local progressTrack = Instance.new("Frame", parkourPage)
-progressTrack.Position = UDim2.fromOffset(14, 91)
-progressTrack.Size = UDim2.fromOffset(264, 3)
-progressTrack.BackgroundColor3 = Color3.fromRGB(48, 48, 52)
-progressTrack.BorderSizePixel = 0
-local progress = Instance.new("Frame", progressTrack)
-progress.Size = UDim2.fromScale(0, 1)
-progress.BackgroundColor3 = Color3.fromRGB(234, 234, 237)
-progress.BorderSizePixel = 0
+ui.sidebar=ui.surface(panel,0,56,154,384,Color3.fromRGB(17,17,19),nil,false)
+ui.divider=ui.surface(panel,153,56,1,384,Color3.fromRGB(43,43,47))
+ui.brand=ui.surface(panel,12,10,34,34,Color3.fromRGB(45,45,52),9,true)
+local brandGlyph=label("J",0,0,34,34,21,Color3.fromRGB(244,244,248),ui.brand)
+brandGlyph.TextXAlignment=Enum.TextXAlignment.Center
+brandGlyph.Font=Enum.Font.GothamBold
+ui.title=label("Jamerson's Menu",54,8,230,24,17)
+ui.subtitle=label("PARKOUR  /  EXERCÍCIOS",54,31,240,13,9,muted)
+ui.headerLine=ui.surface(panel,12,55,624,1,Color3.fromRGB(43,43,47))
+ui.navTitle=label("NAVEGAÇÃO",13,8,126,19,10,muted,ui.sidebar)
+ui.profile=ui.surface(ui.sidebar,9,325,136,48,Color3.fromRGB(24,24,27),9,true)
+ui.avatar=Instance.new("ImageLabel",ui.profile)
+ui.avatar.Position=UDim2.fromOffset(6,8)
+ui.avatar.Size=UDim2.fromOffset(32,32)
+ui.avatar.BackgroundColor3=Color3.fromRGB(42,42,46)
+ui.avatar.BorderSizePixel=0
+Instance.new("UICorner",ui.avatar).CornerRadius=UDim.new(0,8)
+label(player.DisplayName,45,5,85,20,11,nil,ui.profile)
+label("@"..player.Name,45,25,85,16,9,muted,ui.profile)
+task.spawn(function()
+    local ok,thumbnail=pcall(function() return Players:GetUserThumbnailAsync(player.UserId,Enum.ThumbnailType.HeadShot,Enum.ThumbnailSize.Size100x100) end)
+    if ok and ui.avatar.Parent then ui.avatar.Image=thumbnail end
+end)
+ui.pageTitle=label("Parkour",174,64,370,29,19)
+ui.pageTitle.Font=Enum.Font.GothamBold
+ui.pageHint=label("Gravação e reprodução de percursos",174,93,452,17,11,muted)
+ui.footer=label("●  Jamerson's Menu  |  Interface V3",174,414,450,16,10,muted)
+local function makePage(name)
+    local f=Instance.new("CanvasGroup",panel)
+    f.Name=name
+    f.BackgroundTransparency=1
+    f.Position=UDim2.fromOffset(170,120)
+    f.Size=UDim2.fromOffset(464,286)
+    f.Visible=false
+    return f
+end
+ui.homePage=makePage("Home")
+ui.surface(ui.homePage,0,0,464,116,nil,10,true)
+label("BEM-VINDO",14,9,420,18,10,muted,ui.homePage)
+local greeting=label(player.DisplayName,14,32,420,31,23,nil,ui.homePage)
+greeting.Font=Enum.Font.GothamBold
+label("Seu painel de parkour e exercícios",14,73,420,22,12,muted,ui.homePage)
+ui.surface(ui.homePage,0,126,464,150,nil,10,true)
+label("Visão geral",14,135,420,23,14,nil,ui.homePage)
+ui.homeStats=label("Nenhuma gravação carregada",14,165,430,23,12,muted,ui.homePage)
+label("Parkour: gravar, salvar e reproduzir",14,198,430,21,12,nil,ui.homePage)
+label("Exercícios: tempo de resposta e controle QTE",14,226,430,21,12,nil,ui.homePage)
+local parkourPage=makePage("Parkour")
+local exercisePage=makePage("Exercicios")
+ui.surface(parkourPage,0,0,464,118,nil,10,true)
+label("GRAVAÇÃO ATUAL",14,7,430,16,10,muted,parkourPage)
+local status=label("Pronto para gravar",14,24,430,19,12,muted,parkourPage)
+local stats=label("00:00.000 | 0 frames",14,44,430,26,19,nil,parkourPage)
+local progressTrack=ui.surface(parkourPage,14,76,436,3,Color3.fromRGB(48,48,52),2)
+local progress=Instance.new("Frame",progressTrack)
+progress.Size=UDim2.fromScale(0,1)
+progress.BackgroundColor3=Color3.fromRGB(234,234,237)
+progress.BorderSizePixel=0
+Instance.new("UICorner",progress).CornerRadius=UDim.new(0,2)
+ui.surface(parkourPage,0,126,464,160,nil,10,true)
 local primary, secondary, exportButton
 local libraryButton, nameBox
 local libraryOpen = false
@@ -138,6 +207,7 @@ local function update()
     if closed then return end
     local t = elapsed()
     stats.Text = string.format("%02d:%02d.%03d | %d frames", math.floor(t/60), math.floor(t%60), math.floor(t*1000)%1000, #frames)
+    ui.homeStats.Text=string.format("%d frames  |  %.3f s  |  %s",#frames,t,mode=="idle" and "Pronto" or "Em andamento")
     local capturing = mode == "record" or mode == "paused" or mode == "step"
     if primary then primary.Text = capturing and "Finalizar" or "Gravar" end
     if secondary then
@@ -936,43 +1006,95 @@ local function button(text, x, y, w, h, fn, emphasis, parent)
     b.Text = text
     b.Modal = false
     b.AutoButtonColor = true
+    b.BorderSizePixel=0
     b.Parent = parent or panel
     Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
     connect(b.Activated, fn)
     return b
 end
-local activeTab = "Parkour"
+local activeTab = "Home"
 local parkourTab, exerciseTab, collapseButton
 local function refreshTabs()
-    parkourPage.Visible = not collapsed and activeTab == "Parkour"
-    exercisePage.Visible = not collapsed and activeTab == "Exercicios"
-    parkourTab.Visible = not collapsed
-    exerciseTab.Visible = not collapsed
-    parkourTab.BackgroundColor3 = activeTab == "Parkour" and Color3.fromRGB(235,235,239) or Color3.fromRGB(36,36,40)
-    parkourTab.TextColor3 = activeTab == "Parkour" and Color3.fromRGB(19,19,21) or Color3.fromRGB(237,237,240)
-    exerciseTab.BackgroundColor3 = activeTab == "Exercicios" and Color3.fromRGB(235,235,239) or Color3.fromRGB(36,36,40)
-    exerciseTab.TextColor3 = activeTab == "Exercicios" and Color3.fromRGB(19,19,21) or Color3.fromRGB(237,237,240)
-    panel.Size = UDim2.fromOffset(292, collapsed and 38 or (activeTab == "Parkour" and (libraryOpen and 392 or 252) or 220))
-    collapseButton.Text = collapsed and "+" or "–"
+    local pages={Home=ui.homePage,Parkour=parkourPage,Exercicios=exercisePage}
+    local desired=not collapsed and pages[activeTab] or nil
+    for _,page in pairs(pages) do
+        if page~=desired then page.Visible=false end
+    end
+    if desired and ui.page~=desired then
+        desired.Position=UDim2.fromOffset(178,120)
+        desired.GroupTransparency=1
+        desired.Visible=true
+        ui.tween(desired,0.22,{Position=UDim2.fromOffset(170,120),GroupTransparency=0},"page")
+    elseif desired then desired.Visible=true end
+    ui.page=desired
+    ui.sidebar.Visible=not collapsed
+    ui.divider.Visible=not collapsed
+    ui.headerLine.Visible=not collapsed
+    ui.subtitle.Visible=not collapsed
+    ui.pageTitle.Visible=not collapsed
+    ui.pageHint.Visible=not collapsed
+    ui.footer.Visible=not collapsed
+    local tabInfo={{ui.homeTab,"Home"},{parkourTab,"Parkour"},{exerciseTab,"Exercicios"}}
+    for _,entry in ipairs(tabInfo) do
+        local selected=activeTab==entry[2]
+        ui.tween(entry[1],0.18,{BackgroundColor3=selected and Color3.fromRGB(36,36,40) or Color3.fromRGB(17,17,19),TextColor3=selected and Color3.fromRGB(250,250,252) or muted},entry[2])
+    end
+    local y=activeTab=="Home" and 39 or activeTab=="Parkour" and 76 or 113
+    ui.tween(ui.indicator,0.2,{Position=UDim2.fromOffset(5,y+7)},"indicator")
+    ui.pageTitle.Text=activeTab=="Home" and "Início" or activeTab=="Parkour" and "Parkour" or "Exercícios"
+    ui.pageHint.Text=activeTab=="Home" and "Visão geral do seu menu" or activeTab=="Parkour" and "Gravação e reprodução de percursos" or "Controle de exercícios e tempo de resposta"
+    collapseButton.Text=collapsed and "+" or "–"
+    collapseButton.Position=UDim2.fromOffset(collapsed and 258 or 574,15)
+    ui.close.Position=UDim2.fromOffset(collapsed and 286 or 604,15)
+    local pos=collapsed and UDim2.new(0.5,0,0,40) or ui.expandedPos or UDim2.fromScale(0.5,0.5)
+    ui.tween(panel,0.26,{Size=UDim2.fromOffset(collapsed and 320 or 648,collapsed and 54 or 440),Position=pos},"panel")
 end
-collapseButton = button("–",224,9,25,22,function()
-    collapsed = not collapsed
+collapseButton=button("–",574,15,26,25,function()
+    if not collapsed then ui.expandedPos=panel.Position end
+    collapsed=not collapsed
     refreshTabs()
 end)
-button("×",253,9,25,22,cleanup)
-parkourTab = button("Parkour",14,39,128,27,function()
-    activeTab = "Parkour"
-    refreshTabs()
-end,true)
-exerciseTab = button("Exercícios",150,39,128,27,function()
-    activeTab = "Exercicios"
-    refreshTabs()
-end)
-primary = button("Gravar",14,105,128,32,function()
+ui.close=button("×",604,15,26,25,cleanup)
+local function nav(text,y,key)
+    local b=button(text,10,y,134,31,function() activeTab=key; refreshTabs() end,false,ui.sidebar)
+    b.TextXAlignment=Enum.TextXAlignment.Left
+    local pad=Instance.new("UIPadding",b); pad.PaddingLeft=UDim.new(0,31)
+    local icon=Instance.new("Frame",ui.sidebar)
+    icon.Position=UDim2.fromOffset(19,y+7)
+    icon.ZIndex=3
+    icon.Size=UDim2.fromOffset(17,17)
+    icon.BackgroundTransparency=1
+    local function line(x1,y1,x2,y2)
+        local dx,dy=x2-x1,y2-y1
+        local f=Instance.new("Frame",icon)
+        f.AnchorPoint=Vector2.new(0.5,0.5)
+        f.Position=UDim2.fromOffset((x1+x2)/2,(y1+y2)/2)
+        f.Size=UDim2.fromOffset(math.sqrt(dx*dx+dy*dy)+1,1.5)
+        f.Rotation=math.deg(math.atan2(dy,dx))
+        f.BackgroundColor3=Color3.fromRGB(210,210,216)
+        f.ZIndex=3
+        f.BorderSizePixel=0
+        Instance.new("UICorner",f).CornerRadius=UDim.new(1,0)
+    end
+    if key=="Home" then
+        line(2,8,8.5,2); line(8.5,2,15,8); line(4,7,4,15); line(13,7,13,15); line(4,15,7,15); line(10,15,13,15); line(7,15,7,10); line(7,10,10,10); line(10,10,10,15)
+    elseif key=="Parkour" then
+        line(5,2,5,15); line(5,2,15,8.5); line(15,8.5,5,15)
+    else
+        line(10,1,3,10); line(3,10,8,10); line(8,10,7,16); line(7,16,14,7); line(14,7,9,7); line(9,7,10,1)
+    end
+    b.AutoButtonColor=false
+    return b
+end
+ui.homeTab=nav("Início",39,"Home")
+parkourTab=nav("Parkour",76,"Parkour")
+exerciseTab=nav("Exercícios",113,"Exercicios")
+ui.indicator=ui.surface(ui.sidebar,5,46,3,17,Color3.fromRGB(237,237,241),2)
+primary = button("Gravar",14,84,214,26,function()
     if mode == "record" or mode == "paused" or mode == "step" then stop()
     elseif mode == "idle" and not exporting then disableQTE() startRecord() end
 end,true,parkourPage)
-secondary = button("Reproduzir",150,105,128,32,function()
+secondary = button("Reproduzir",236,84,214,26,function()
     if mode == "replay" or mode == "align" then stop()
     elseif mode == "idle" and not exporting then
         local ready = nearStart()
@@ -980,8 +1102,8 @@ secondary = button("Reproduzir",150,105,128,32,function()
     end
 end,false,parkourPage)
 nameBox = Instance.new("TextBox")
-nameBox.Size = UDim2.fromOffset(176,28)
-nameBox.Position = UDim2.fromOffset(14,145)
+nameBox.Size = UDim2.fromOffset(338,28)
+nameBox.Position = UDim2.fromOffset(14,136)
 nameBox.BackgroundColor3 = Color3.fromRGB(36,36,40)
 nameBox.TextColor3 = Color3.fromRGB(237,237,240)
 nameBox.PlaceholderColor3 = muted
@@ -992,10 +1114,10 @@ nameBox.Font = Enum.Font.GothamMedium
 nameBox.TextSize = 12
 nameBox.Parent = parkourPage
 Instance.new("UICorner",nameBox).CornerRadius=UDim.new(0,7)
-exportButton = button("Salvar",198,145,80,28,saveRecording,false,parkourPage)
+exportButton = button("Salvar",360,136,90,28,saveRecording,false,parkourPage)
 local libraryPanel = Instance.new("ScrollingFrame",parkourPage)
-libraryPanel.Position = UDim2.fromOffset(14,217)
-libraryPanel.Size = UDim2.fromOffset(264,130)
+libraryPanel.Position = UDim2.fromOffset(14,196)
+libraryPanel.Size = UDim2.fromOffset(436,80)
 libraryPanel.BackgroundTransparency = 1
 libraryPanel.BorderSizePixel = 0
 libraryPanel.ScrollBarThickness = 3
@@ -1045,7 +1167,7 @@ refreshLibrary = function()
     table.sort(entries,function(a,b) if a.createdAt==b.createdAt then return a.id>b.id end return a.createdAt>b.createdAt end)
     libraryButton.Text=(libraryOpen and "− " or "+ ").."Gravacoes salvas ("..#entries..")"
     if not ok or #entries==0 then
-        local empty=label(not ok and "Armazenamento indisponivel" or "Nenhuma gravacao neste mapa",0,0,258,28,11,muted,libraryPanel)
+        local empty=label(not ok and "Armazenamento indisponivel" or "Nenhuma gravacao neste mapa",0,0,430,28,11,muted,libraryPanel)
         if not ok then warn("[EB] "..tostring(err)) end
         return
     end
@@ -1056,10 +1178,10 @@ refreshLibrary = function()
         row.BorderSizePixel=0
         row.LayoutOrder=i
         Instance.new("UICorner",row).CornerRadius=UDim.new(0,7)
-        label((activeSaveId==item.id and "• " or "")..item.name,7,2,137,18,11,nil,row)
-        label(string.format("%.3f s  |  %d frames",item.duration,item.count),7,20,137,15,10,muted,row)
-        rowButton(row,"Abrir",145,7,51,26,function() pendingDelete=nil loadRecording(item.id) end)
-        rowButton(row,pendingDelete==item.id and "Sim?" or "Excluir",199,7,56,26,function()
+        label((activeSaveId==item.id and "• " or "")..item.name,7,2,255,18,11,nil,row)
+        label(string.format("%.3f s  |  %d frames",item.duration,item.count),7,20,255,15,10,muted,row)
+        rowButton(row,"Abrir",274,7,69,26,function() pendingDelete=nil loadRecording(item.id) end)
+        rowButton(row,pendingDelete==item.id and "Sim?" or "Excluir",350,7,72,26,function()
             if mode~="idle" or exporting then return end
             if pendingDelete~=item.id then
                 pendingDelete=item.id
@@ -1077,7 +1199,7 @@ refreshLibrary = function()
         end)
     end
 end
-libraryButton=button("+ Gravacoes salvas",14,183,264,28,function()
+libraryButton=button("+ Gravacoes salvas",14,168,436,24,function()
     libraryOpen=not libraryOpen
     pendingDelete=nil
     libraryPanel.Visible=libraryOpen
@@ -1104,32 +1226,40 @@ do
     local function corner(obj,n)
         create("UICorner",obj,{CornerRadius=UDim.new(0,n)})
     end
-    label("Auto QTE",14,7,172,25,15,nil,exercisePage)
-    local toggle = create("TextButton",exercisePage,{Text="",Position=UDim2.fromOffset(236,9),Size=UDim2.fromOffset(42,23),BackgroundColor3=C.surface,BorderSizePixel=0,AutoButtonColor=false,Modal=false})
+    ui.surface(exercisePage,0,0,464,154,nil,10,true)
+    ui.surface(exercisePage,0,164,464,112,nil,10,true)
+    label("Auto QTE",14,7,320,25,15,nil,exercisePage)
+    label("Ajuste o intervalo de resposta",14,174,432,24,13,nil,exercisePage)
+    label("O controle pode ser ligado ou desligado acima.",14,207,432,20,11,muted,exercisePage)
+    label("As funções de Parkour e QTE permanecem separadas.",14,232,432,20,11,muted,exercisePage)
+    local toggle = create("TextButton",exercisePage,{Text="",Position=UDim2.fromOffset(408,9),Size=UDim2.fromOffset(42,23),BackgroundColor3=C.surface,BorderSizePixel=0,AutoButtonColor=false,Modal=false})
     corner(toggle,12)
     local knob=create("Frame",toggle,{Position=UDim2.fromOffset(3,3),Size=UDim2.fromOffset(17,17),BackgroundColor3=C.text,BorderSizePixel=0})
     corner(knob,9)
     label("Tempo de resposta",14,43,176,18,12,muted,exercisePage)
-    local delayLabel=label("500 ms",190,43,88,18,12,nil,exercisePage)
+    local delayLabel=label("500 ms",362,43,88,18,12,nil,exercisePage)
     delayLabel.TextXAlignment=Enum.TextXAlignment.Right
-    local sliderArea=create("Frame",exercisePage,{Position=UDim2.fromOffset(14,65),Size=UDim2.fromOffset(264,26),BackgroundTransparency=1,Active=true})
+    local sliderArea=create("Frame",exercisePage,{Position=UDim2.fromOffset(14,65),Size=UDim2.fromOffset(436,26),BackgroundTransparency=1,Active=true})
     local sliderTrack=create("Frame",sliderArea,{Position=UDim2.new(0,6,0.5,-2),Size=UDim2.new(1,-12,0,4),BackgroundColor3=C.surface,BorderSizePixel=0})
     corner(sliderTrack,2)
     local sliderFill=create("Frame",sliderTrack,{Size=UDim2.new(0.25,0,1,0),BackgroundColor3=C.text,BorderSizePixel=0})
     corner(sliderFill,2)
     local sliderKnob=create("Frame",sliderTrack,{AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.new(0.25,0,0.5,0),Size=UDim2.fromOffset(12,12),BackgroundColor3=C.text,BorderSizePixel=0,ZIndex=3})
     corner(sliderKnob,6)
-    create("Frame",exercisePage,{Position=UDim2.fromOffset(14,99),Size=UDim2.fromOffset(264,1),BackgroundColor3=C.line,BorderSizePixel=0})
-    local qstatus=label(allowed and "Desativado" or "Disponivel apenas no mapa EB",14,108,184,22,11,muted,exercisePage)
-    local countLabel=label("0 enviados",198,108,80,22,11,muted,exercisePage)
+    create("Frame",exercisePage,{Position=UDim2.fromOffset(14,99),Size=UDim2.fromOffset(436,1),BackgroundColor3=C.line,BorderSizePixel=0})
+    local qstatus=label(allowed and "Desativado" or "Disponivel apenas no mapa EB",14,108,350,22,11,muted,exercisePage)
+    local countLabel=label("0 enviados",370,108,80,22,11,muted,exercisePage)
     countLabel.TextXAlignment=Enum.TextXAlignment.Right
     local function setStatusQTE(text)
         if alive and qstatus.Text~=text then qstatus.Text=text end
     end
     local function refresh()
-        toggle.BackgroundColor3=enabled and C.text or C.surface
-        knob.Position=UDim2.fromOffset(enabled and 22 or 3,3)
-        knob.BackgroundColor3=enabled and C.bg or C.text
+        local target=enabled and UDim2.fromOffset(22,3) or UDim2.fromOffset(3,3)
+        if ui.qteState~=enabled then
+            ui.tween(toggle,0.18,{BackgroundColor3=enabled and C.text or C.surface},"qteToggle")
+            ui.tween(knob,0.18,{Position=target,BackgroundColor3=enabled and C.bg or C.text},"qteKnob")
+        end
+        ui.qteState=enabled
         delayLabel.Text=tostring(delayMs).." ms"
         sliderFill.Size=UDim2.new(delayMs/2000,0,1,0)
         sliderKnob.Position=UDim2.new(delayMs/2000,0,0.5,0)
@@ -1342,7 +1472,7 @@ do
         shutdownQTE()
     end)
     local dragStart,dragOrigin
-    local header=create("Frame",panel,{Position=UDim2.fromOffset(8,3),Size=UDim2.fromOffset(207,32),BackgroundTransparency=1,Active=true})
+    local header=create("Frame",panel,{Position=UDim2.fromOffset(8,3),Size=UDim2.fromOffset(244,44),BackgroundTransparency=1,Active=true})
     connect(header.InputBegan,function(input)
         if input.UserInputType==Enum.UserInputType.MouseButton1 then dragStart=input.Position dragOrigin=panel.Position end
     end)
