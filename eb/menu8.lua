@@ -1,0 +1,2053 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local HttpService = game:GetService("HttpService")
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local oldNames = {
+    TASPhysicalV5LocalUI = true, TASPhysicalV6UI = true, TASPhysicalV7UI = true,
+    TASPhysicalV8UI = true, TASPhysicalV9UI = true, TASPhysicalV91UI = true,
+    TASRecorderGUI = true, TASFrameV10UI = true, TASFrameV101UI = true, TASFrameV102UI = true, TASFrameV103UI = true, TASFrameV104UI = true, TASFrameV105UI = true, TASFrameV106UI = true, TASFrameV107UI = true, TASFrameV108UI = true, TASFrameV109UI = true, TASFrameV1010UI = true, TASFrameV1011UI = true, TASFrameV1012UI = true, TASFrameV1013UI = true, EB_AutoQTE = true, EBUnifiedUI = true, TASReplayStudio = true,
+    TASReplayPublished = true, TASReplay = true
+}
+for _, old in ipairs(playerGui:GetChildren()) do
+    if old:IsA("ScreenGui") and oldNames[old.Name] then
+        local cleanup = old:FindFirstChild("TASCleanup")
+        if cleanup and cleanup:IsA("BindableFunction") then
+            pcall(function() cleanup:Invoke() end)
+        end
+        old:Destroy()
+    end
+end
+local stale = workspace:FindFirstChild("TASV8_StartPoint")
+if stale and stale:IsA("Folder") then stale:Destroy() end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "EBUnifiedUI"
+gui.ResetOnSpawn = false
+gui.DisplayOrder = 100
+gui.Parent = playerGui
+local panel = Instance.new("Frame")
+local ui = {tweenService=game:GetService("TweenService"), full=Vector2.new(648,440), page=nil, tweens={}}
+ui.sessionStarted=os.clock()
+function ui.tween(obj, duration, props, channel)
+    if channel and ui.tweens[channel] then ui.tweens[channel]:Cancel() end
+    local t = ui.tweenService:Create(obj,TweenInfo.new(duration,Enum.EasingStyle.Quint,Enum.EasingDirection.Out),props)
+    if channel then ui.tweens[channel]=t end
+    t:Play()
+    return t
+end
+panel.Size = UDim2.fromOffset(648,440)
+panel.AnchorPoint=Vector2.new(0.5,0.5)
+panel.Position = UDim2.fromScale(0.5,0.5)
+panel.BackgroundColor3 = Color3.fromRGB(255,255,255)
+panel.BackgroundTransparency = 0.17
+panel.BorderSizePixel = 0
+panel.ClipsDescendants = true
+panel.Parent = gui
+Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 12)
+local panelGradient=Instance.new("UIGradient",panel)
+panelGradient.Rotation=125
+panelGradient.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromRGB(8,8,8)),ColorSequenceKeypoint.new(0.55,Color3.fromRGB(19,19,19)),ColorSequenceKeypoint.new(1,Color3.fromRGB(39,39,39))})
+local outline = Instance.new("UIStroke", panel)
+outline.Color = Color3.fromRGB(255,255,255)
+outline.Thickness = 1.5
+outline.Transparency = 0.12
+do
+    local edgeGradient=Instance.new("UIGradient")
+    edgeGradient.Color=ColorSequence.new({
+        ColorSequenceKeypoint.new(0,Color3.fromRGB(64,64,64)),
+        ColorSequenceKeypoint.new(0.65,Color3.fromRGB(64,64,64)),
+        ColorSequenceKeypoint.new(0.82,Color3.fromRGB(130,130,130)),
+        ColorSequenceKeypoint.new(0.95,Color3.fromRGB(255,255,255)),
+        ColorSequenceKeypoint.new(1,Color3.fromRGB(255,255,255))
+    })
+    edgeGradient.Rotation=0
+    edgeGradient.Parent=outline
+    local edgeTween=ui.tweenService:Create(edgeGradient,TweenInfo.new(9,Enum.EasingStyle.Linear,Enum.EasingDirection.InOut,-1,false),{Rotation=360})
+    gui.Destroying:Connect(function() edgeTween:Cancel() end)
+    edgeTween:Play()
+end
+ui.scale=Instance.new("UIScale",panel)
+function ui.fit()
+    local camera=workspace.CurrentCamera
+    if camera then
+        local v=camera.ViewportSize
+        ui.scale.Scale=math.min(1,math.max(0.35,math.min((v.X-24)/648,(v.Y-32)/440)))
+    end
+end
+ui.fit()
+if workspace.CurrentCamera then
+    local fitConnection=workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(ui.fit)
+    gui.Destroying:Connect(function() fitConnection:Disconnect() end)
+end
+function ui.surface(parent,x,y,w,h,color,radius,border)
+    local f=Instance.new("Frame",parent)
+    f.Position=UDim2.fromOffset(x,y)
+    f.Size=UDim2.fromOffset(w,h)
+    f.BackgroundColor3=color or Color3.fromRGB(26,26,26)
+    if border then f.BackgroundTransparency=0.24 end
+    f.BorderSizePixel=0
+    if radius then Instance.new("UICorner",f).CornerRadius=UDim.new(0,radius) end
+    if border then local st=Instance.new("UIStroke",f); st.Color=Color3.fromRGB(47,47,51); st.Transparency=0.25 end
+    return f
+end
+local function label(text, x, y, w, h, size, color, parent)
+    local l = Instance.new("TextLabel")
+    l.BackgroundTransparency = 1
+    l.Position = UDim2.fromOffset(x, y)
+    l.Size = UDim2.fromOffset(w, h)
+    l.Font = Enum.Font.GothamMedium
+    l.TextSize = size
+    l.TextColor3 = color or Color3.fromRGB(238, 238, 240)
+    l.TextXAlignment = Enum.TextXAlignment.Left
+    l.Text = text
+    l.TextTruncate = Enum.TextTruncate.AtEnd
+    l.Parent = parent or panel
+    return l
+end
+local muted = Color3.fromRGB(157, 157, 165)
+ui.sidebar=ui.surface(panel,0,56,154,384,Color3.fromRGB(12,12,12),nil,false)
+ui.sidebar.BackgroundTransparency=0.48
+ui.divider=ui.surface(panel,153,56,1,384,Color3.fromRGB(43,43,47))
+ui.art={}
+ui.art.palette="f3e9f6d3c3dfc9a1daa799afab84c8b770dc8d70ad6a6b7ebe4bf18352afb737f68d33da6f49986d34a9474b4a45325f9529e67424c96428b16320b65424a34b26834e1ca1481c8b3e227b3e1c7c3c197d34196a3223462f1955242328221a394b139e3714772f16632f116b2a155a2814522615442710542114411f11401d103f1c12321b10331a0f341d0d42190d361a0840151028101110120c27130b2d100b260e0b1e120a2b0f0a200d0a1e0b0a130e09200b09170f062809081107060b"
+ui.art.logo=[[
+++++888888854133333300311444445558888888
++++8888885541333000vv0003331444555888888
++++88888541z0030vvqwqvvv0000144555458888
+88888828521000w00wwuwuwww009914471155888
+58888828854uVMVMVYMaMMMMVMiYd93144z15555
+444588853vwYBGMBEJAGAEECJGECY90017sx2455
+44411z0vunnVBGGBEGBBCEEDJXBEwvv033474554
+45543omvuuuMEVEJGGJMGGGGEMGMwvq033z11z11
+44421vvuunnNMNMTNMGJJGNNGMMMjknwv03vuv15
+444440vvVGVCNEEFBECJCDECDJEDGGGMMwvuu088
+31881109MCGBGEBCCECJCCDGCJBNECBDEwq02288
+114+63pVJGGDGGGGGGDJGGGJGGGFGGGDGv286882
+14116/uEDMJNJMNNMMGJMJJMGJNGGMJMEp814224
+11zx488cUVXTSRIFFCCGPACGJEUXhZVVUnvvvv0v
+00rf3vv1wjgQIIFFBGHOcHHBABBCITanuvvvvvvv
+uuuwunuunhTKIIFCEecOOe/HAAAAFQWjuvvqq0vt
+nknkjXgXhaTQKIFCMeHcexyOAAABCQghnqtvvtvv
+bjjkjXWgaXgTQIICOeOxyy+OAAAABIghnxxvpqqv
+ihnkijhhjagRQKIFeex/++/yBAAABLghnyxmbnuq
+aannjXWgXaWQKICCyey////OAAAACLgirxijjkbn
+bXakaWRRTWgRKIFC6ey//yyDAAAAFRgmxaWaaZak
+iWWWWRRQQRdXKIFCOOceeyyyOAAFLghfohWWWXib
+kbXTWLQLQZiWRIIBHeOeeeeeOBFRXXbmRQRWXZha
+llkXWZRKIFLUXSMVPeOeOOOOOFIYVTUQQLRTTTXb
+kkmbXbfQIIKRVPfNMeeeey//xLRUSLKRYTUURTib
+lkkfiXlNLNIKcfVSNeyyey//xRRLLIKPVSXXXbik
+mlidfYUYfUKPMRYVPeeyey//xRQKLLLUVcdVbklm
+llpbXdbUNKRNIKLUceyyey+/fQQIRTSXYllcommo
+llbhXTLKIKKKQKIIVeeyey//dKKKXTTXkmcudooo
+pqlbaSRTRQRKKQQNUceOOOeeSKKRWWbdoooomoqt
+sovpliiniahQKQRLReeDDDDDGULRTXiklooqtvtt
+omqsqclbXhaRKQLQNyeDDHDDERSRSXblmoomqfrp
+qssstcmiUUbbbVUSVyeeyyPJNSUVYbdfrrrrsfrt
+qslmmnbYYddddiiYP/ey//6YYbddlmmofrrrsvss
+ZZUXUSTTTTTTTRRRV/ye///bSXXYXWWXXXZZZZbk
+baaXXWUTTTTTTTUXdy/e///lXXXWXWUWWWUUWXbk
+mllbbhXXaXXXXXabdopf2+8xlkiiiZZbbibibikm
+vvqmlliZbbiiblibbliorsssqplkkbbbbZbkupqv
+0300tvukllllkkkbikkkltppssoomkiibbimv003
+11z1zzvvvvvqqpmolklkmvqqqtttvtqvvqq00300
+]]
+ui.art.icons={
+    Home="00000000000000000000000000000000000000000000000006e500000000000000006efe639c600000000006efffecefb0000000005effffffffc000000005efffffffffc00000006effffffffffd0000006efffffffffffe300006efffffffffffffe3000efffffffffffffffe00046dfffffffffffd6400000cfffc645bfffc0000000cfff90006fffc0000000cfff90005fffc0000000cfff90005fffc0000000cfff90005fffc0000000cfff90005fffc00000008fff90005fff800000000000000000000000",
+    Parkour="0000000000000000000000000000000000000000000000000000000000000000174000000000000000008fea30000000000000009fffd7000000000000009fffffc60000000000009ffffffea400000000009ffffffffe82000000009ffffffffffc400000009fffffffffffd00000009ffffffffffc500000009ffffffffe73000000009ffffffe9300000000009fffffc60000000000009fffd7100000000000008fe9200000000000000007300000000000000000000000000000000000000000000000000000",
+    Exercicios="000000000000000000000000000000000000000000000000000020000000000000000009c100000000000000005ec10000000000000002efa0000000000000000aff60000000000000005eff3000000000000002efff720000000000000bfffffed800000000008fffffffe50000000003effffffe600000000005defffff600000000000025dfff9000000000000000dffb2000000000000000efd40000000000000000fe600000000000000000e700000000000000000020000000000000000000000000000000"
+}
+ui.art.alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+ui.art.live={}
+ui.art.nav={}
+ui.art.navText={}
+function ui.art.pixels(data,side,logo)
+    data=data:gsub("%s","")
+    assert(#data==side*side,"Imagem invalida")
+    local colors={}
+    if logo then
+        for i=1,#ui.art.palette,6 do
+            local r=tonumber(ui.art.palette:sub(i,i+1),16)
+            local g=tonumber(ui.art.palette:sub(i+2,i+3),16)
+            local b=tonumber(ui.art.palette:sub(i+4,i+5),16)
+            colors[ui.art.alphabet:sub((i-1)/6+1,(i-1)/6+1)]={r,g,b,255}
+        end
+    else
+        for i=0,15 do colors[string.format("%x",i)]={150,150,158,i*17} end
+    end
+    return data,colors
+end
+function ui.art.draw(parent,data,side,isLogo,z)
+    local pixels,colors=ui.art.pixels(data,side,isLogo)
+    local editable,image
+    local ok=pcall(function()
+        local size=Vector2.new(side,side)
+        editable=game:GetService("AssetService"):CreateEditableImage({Size=size})
+        assert(editable)
+        local bytes=buffer.create(side*side*4)
+        for i=1,#pixels do
+            local rgba=colors[pixels:sub(i,i)]
+            for k=1,4 do buffer.writeu8(bytes,(i-1)*4+k-1,rgba[k]) end
+        end
+        editable:WritePixelsBuffer(Vector2.zero,size,bytes)
+        image=Instance.new("ImageLabel")
+        image.BackgroundTransparency=1
+        image.Size=UDim2.fromScale(1,1)
+        image.ZIndex=z
+        image.ImageContent=Content.fromObject(editable)
+        image.Parent=parent
+    end)
+    if ok then
+        table.insert(ui.art.live,editable)
+        return
+    end
+    if image then image:Destroy() end
+    if editable then pcall(function() editable:Destroy() end) end
+    for y=0,side-1 do
+        local x=0
+        while x<side do
+            local key=pixels:sub(y*side+x+1,y*side+x+1)
+            local finish=x+1
+            while finish<side and pixels:sub(y*side+finish+1,y*side+finish+1)==key do finish=finish+1 end
+            local rgba=colors[key]
+            if rgba[4]>0 then
+                local f=Instance.new("Frame")
+                f.BorderSizePixel=0
+                f.BackgroundColor3=Color3.fromRGB(rgba[1],rgba[2],rgba[3])
+                f.BackgroundTransparency=1-rgba[4]/255
+                f.Position=UDim2.fromScale(x/side,y/side)
+                f.Size=UDim2.fromScale((finish-x)/side,1/side)
+                f.ZIndex=z
+                f.Parent=parent
+            end
+            x=finish
+        end
+    end
+end
+gui.Destroying:Connect(function()
+    for _,asset in ipairs(ui.art.live) do pcall(function() asset:Destroy() end) end
+    table.clear(ui.art.live)
+end)
+ui.brand=Instance.new("CanvasGroup",panel)
+ui.brand.Position=UDim2.fromOffset(10,7)
+ui.brand.Size=UDim2.fromOffset(40,40)
+ui.brand.BackgroundColor3=Color3.fromRGB(24,14,34)
+ui.brand.BorderSizePixel=0
+ui.brand.ClipsDescendants=true
+Instance.new("UICorner",ui.brand).CornerRadius=UDim.new(0,8)
+ui.art.draw(ui.brand,ui.art.logo,40,true,2)
+ui.title=label("Jamerson's Menu",54,8,230,24,17)
+ui.subtitle=label("PARKOUR  /  EXERCÍCIOS",54,31,240,13,9,muted)
+ui.headerLine=ui.surface(panel,12,55,624,1,Color3.fromRGB(43,43,47))
+ui.navTitle=label("NAVEGAÇÃO",13,8,126,19,10,muted,ui.sidebar)
+ui.profile=ui.surface(ui.sidebar,9,325,136,48,Color3.fromRGB(28,28,28),9,true)
+ui.avatar=Instance.new("ImageLabel",ui.profile)
+ui.avatar.Position=UDim2.fromOffset(6,8)
+ui.avatar.Size=UDim2.fromOffset(32,32)
+ui.avatar.BackgroundColor3=Color3.fromRGB(42,42,46)
+ui.avatar.BorderSizePixel=0
+Instance.new("UICorner",ui.avatar).CornerRadius=UDim.new(0,8)
+label(player.DisplayName,45,5,85,20,11,nil,ui.profile)
+label("@"..player.Name,45,25,85,16,9,muted,ui.profile)
+task.spawn(function()
+    local ok,thumbnail=pcall(function() return Players:GetUserThumbnailAsync(player.UserId,Enum.ThumbnailType.HeadShot,Enum.ThumbnailSize.Size100x100) end)
+    if ok and ui.avatar.Parent then ui.avatar.Image=thumbnail end
+end)
+ui.pageTitle=label("Parkour",174,64,370,29,19)
+ui.pageTitle.Font=Enum.Font.GothamBold
+ui.pageHint=label("Gravação e reprodução de percursos",174,93,452,17,11,muted)
+ui.footer=label("●  Jamerson's Menu  |  Interface V3.9",174,414,450,16,10,muted)
+local function makePage(name)
+    local f=Instance.new("CanvasGroup",panel)
+    f.Name=name
+    f.BackgroundTransparency=1
+    f.Position=UDim2.fromOffset(170,120)
+    f.Size=UDim2.fromOffset(464,286)
+    f.Visible=false
+    return f
+end
+ui.homePage=makePage("Home")
+ui.surface(ui.homePage,0,0,464,116,nil,10,true)
+label("BEM-VINDO",14,9,420,18,10,muted,ui.homePage)
+local greeting=label(player.DisplayName,14,32,420,31,23,nil,ui.homePage)
+greeting.Font=Enum.Font.GothamBold
+label("Seu painel de parkour e exercícios",14,73,420,22,12,muted,ui.homePage)
+ui.surface(ui.homePage,0,126,464,150,nil,10,true)
+label("Visão geral",14,135,420,23,14,nil,ui.homePage)
+ui.homeStats=label("Nenhuma gravação carregada",14,165,430,23,12,muted,ui.homePage)
+label("Parkour: gravar, salvar e reproduzir",14,198,430,21,12,nil,ui.homePage)
+label("Exercícios: tempo de resposta e controle QTE",14,226,430,21,12,nil,ui.homePage)
+local parkourPage=makePage("Parkour")
+local exercisePage=makePage("Exercicios")
+ui.surface(parkourPage,0,0,464,118,nil,10,true)
+label("GRAVAÇÃO ATUAL",14,7,430,16,10,muted,parkourPage)
+local status=label("Pronto para gravar",14,24,430,19,12,muted,parkourPage)
+local stats=label("00:00.000 | 0 frames",14,44,430,26,19,nil,parkourPage)
+local progressTrack=ui.surface(parkourPage,14,76,436,3,Color3.fromRGB(48,48,52),2)
+local progress=Instance.new("Frame",progressTrack)
+progress.Size=UDim2.fromScale(0,1)
+progress.BackgroundColor3=Color3.fromRGB(234,234,237)
+progress.BorderSizePixel=0
+Instance.new("UICorner",progress).CornerRadius=UDim.new(0,2)
+ui.surface(parkourPage,0,126,464,160,nil,10,true)
+local primary, secondary, exportButton
+local libraryButton, nameBox
+local libraryOpen = false
+local refreshLibrary = function() end
+local activeSaveId
+local markerPartPose = {}
+local collapsed = false
+local disableQTE = function() end
+local shutdownQTE = function() end
+local connections = {}
+local frames, savestates, trials = {}, {}, {}
+local mode = "idle"
+local root, hum, freezeRoot, freezeOriginal, freezeVelocity, freezeAngular
+local clock, recordStart, replayStart, replayIndex = 0, 0, 0, 1
+local currentTrial, pendingStep, closed, exporting = nil, false, false, false
+local savedElapsed = 0
+local returnData, marker, markerTemplate
+local renderName = "TASReturn_" .. HttpService:GenerateGUID(false)
+local maxFrames = 36000
+local PLAY_RADIUS = 5
+local PLAY_HEIGHT = 0.6
+local function nearStart()
+    local f = frames[1]
+    if not f then return false, "Grave um percurso" end
+    local char = player.Character
+    local r = char and char:FindFirstChild("HumanoidRootPart")
+    local h = char and char:FindFirstChildOfClass("Humanoid")
+    if not r or not h or h.Health <= 0 then return false, "Sem personagem" end
+    local target = Vector3.new(table.unpack(f.position))
+    local distance = (r.Position-target).Magnitude
+    if distance > PLAY_RADIUS then return false, string.format("Inicio: %.1f studs", distance) end
+    if math.abs(r.Position.Y-target.Y) > PLAY_HEIGHT then return false, "Altura diferente" end
+    if h.FloorMaterial == Enum.Material.Air or h:GetState() == Enum.HumanoidStateType.Jumping or h:GetState() == Enum.HumanoidStateType.Freefall then return false, "Aguarde o chao" end
+    if r.Anchored then return false, "Personagem pausado" end
+    return true, "Reproduzir"
+end
+local function connect(signal, fn)
+    local c = signal:Connect(fn)
+    table.insert(connections, c)
+    return c
+end
+local function vec(v) return {v.X, v.Y, v.Z} end
+local function cf(c) return {c:GetComponents()} end
+local function v3(v) return Vector3.new(v[1], v[2], v[3]) end
+local function cframe(v) return CFrame.new(table.unpack(v)) end
+local function now() return os.clock() end
+local function setStatus(s)
+    if not closed then status.Text = s end
+end
+local function elapsed()
+    if mode == "record" or mode == "step" then
+        return math.max(0, savedElapsed + now() - recordStart)
+    elseif mode == "replay" then
+        return math.min(clock, math.max(0, now() - replayStart))
+    end
+    return clock
+end
+local function update()
+    if closed then return end
+    local t = elapsed()
+    stats.Text = string.format("%02d:%02d.%03d | %d frames", math.floor(t/60), math.floor(t%60), math.floor(t*1000)%1000, #frames)
+    ui.homeStats.Text=string.format("%d frames  |  %.3f s  |  %s",#frames,t,mode=="idle" and "Pronto" or "Em andamento")
+    local capturing = mode == "record" or mode == "paused" or mode == "step"
+    if primary then primary.Text = capturing and "Finalizar" or "Gravar" end
+    if secondary then
+        local busy = mode == "replay" or mode == "align"
+        local ready, message = nearStart()
+        local enabled = not exporting and (busy or (mode == "idle" and #frames >= 2 and ready))
+        secondary.Text = busy and "Parar" or (mode ~= "idle" and "Finalize primeiro" or (#frames < 2 and "Reproduzir" or message))
+        secondary.Active = enabled
+        secondary.AutoButtonColor = enabled
+        secondary.TextColor3 = enabled and Color3.fromRGB(237,237,240) or Color3.fromRGB(125,125,132)
+    end
+    if exportButton then
+        local canSave = not exporting and mode == "idle" and #frames >= 2
+        exportButton.Text = exporting and "Salvando..." or "Salvar"
+        exportButton.Active = canSave
+        exportButton.AutoButtonColor = canSave
+        exportButton.TextColor3 = canSave and Color3.fromRGB(237,237,240) or muted
+    end
+    progress.Size = UDim2.fromScale(mode == "replay" and clock > 0 and math.clamp(t/clock, 0, 1) or (#frames > 0 and mode == "idle" and 1 or 0), 1)
+
+end
+local function character()
+    local char = player.Character
+    if not char then return false end
+    root = char:FindFirstChild("HumanoidRootPart")
+    hum = char:FindFirstChildOfClass("Humanoid")
+    return root ~= nil and hum ~= nil and hum.Health > 0
+end
+local function validCharacter()
+    return root and root.Parent and hum and hum.Parent and hum.Health > 0 and player.Character == root.Parent
+end
+local animSession
+local function jointKey(joint, char)
+    local names = {}
+    local item = joint
+    while item and item ~= char do
+        table.insert(names, 1, tostring(#item.Name)..":"..item.Name)
+        item = item.Parent
+    end
+    if item ~= char then return nil end
+    return table.concat(names,"/")
+end
+local function collectJoints(char)
+    local joints = {}
+    for _, item in ipairs(char:GetDescendants()) do
+        if item:IsA("Motor6D") or item:IsA("Bone") then
+            local key = jointKey(item,char)
+            if key then joints[key] = item end
+        end
+    end
+    return joints
+end
+local function capturePose()
+    local pose = {}
+    for key, joint in pairs(collectJoints(root.Parent)) do
+        pose[key] = cf(joint.Transform)
+    end
+    return pose
+end
+local function snapshot(t)
+    local camera = workspace.CurrentCamera
+    local pose = cf(root.CFrame)
+    local velocity = vec(root.AssemblyLinearVelocity)
+    local animations = {}
+    local animator = hum:FindFirstChildOfClass("Animator")
+    if animator then
+        for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+            local animation = track.Animation
+            if animation then
+                animations[#animations+1] = {Name=track.Name, Id=animation.AnimationId, Time=track.TimePosition, Weight=track.WeightCurrent, Speed=track.Speed, Priority=track.Priority.Name, Looped=track.Looped}
+            end
+        end
+    end
+    return {
+        t=t, time=t, position=vec(root.Position), rotation=pose, CCFrame=pose,
+        velocity=velocity, VVelocity=velocity, angularVelocity=vec(root.AssemblyAngularVelocity),
+        CCameraCFrame=camera and cf(camera.CFrame) or {}, animations=animations, jointPose=capturePose(),
+        speed=hum.WalkSpeed, state=hum:GetState().Name, floor=hum.FloorMaterial.Name,
+        grounded=hum.FloorMaterial~=Enum.Material.Air, air=hum.FloorMaterial==Enum.Material.Air,
+        jumpPower=hum.JumpPower, jumpHeight=hum.JumpHeight, useJumpPower=hum.UseJumpPower,
+        gravity=workspace.Gravity
+    }
+end
+local function appendFrame(t)
+    if #frames >= maxFrames then return false end
+    if #frames > 0 and t <= frames[#frames].t then return true end
+    frames[#frames+1] = snapshot(t)
+    clock = t
+    return true
+end
+local function freeze()
+    if freezeRoot == root then return end
+    freezeRoot = root
+    freezeOriginal = root.Anchored
+    freezeVelocity = root.AssemblyLinearVelocity
+    freezeAngular = root.AssemblyAngularVelocity
+    root.Anchored = true
+end
+local function unfreeze(velocity, angular)
+    if freezeRoot and freezeRoot.Parent then
+        freezeRoot.Anchored = freezeOriginal
+        if not freezeOriginal then
+            freezeRoot.AssemblyLinearVelocity = velocity or freezeVelocity or Vector3.zero
+            freezeRoot.AssemblyAngularVelocity = angular or freezeAngular or Vector3.zero
+        end
+    end
+    freezeRoot, freezeOriginal, freezeVelocity, freezeAngular = nil, nil, nil, nil
+end
+local function applyFrame(f)
+    root.CFrame = cframe(f.CCFrame)
+    freezeVelocity = v3(f.VVelocity)
+    freezeAngular = v3(f.angularVelocity)
+end
+local function animationKeys(f)
+    local counts = {}
+    local entries = {}
+    for _, a in ipairs(f.animations or {}) do
+        if type(a.Id) == "string" and a.Id ~= "" then
+            local base = a.Id .. "|" .. tostring(a.Name)
+            counts[base] = (counts[base] or 0) + 1
+            entries[base .. "|" .. counts[base]] = a
+        end
+    end
+    return entries
+end
+local function beginAnimations()
+    local firstPose = frames[1] and frames[1].jointPose
+    if firstPose and next(firstPose) then
+        local joints = collectJoints(root.Parent)
+        local saved = {}
+        local matched = 0
+        for key, joint in pairs(joints) do
+            if firstPose[key] then matched = matched + 1 end
+            saved[key] = joint.Transform
+        end
+        if matched > 0 then
+            animSession = {kind="joint_pose", character=root.Parent, joints=joints, saved=saved, target=nil, applied=0, missing=0}
+            return
+        end
+    end
+    local animator = hum:FindFirstChildOfClass("Animator")
+    if not animator then return end
+    local session = {animator=animator, tracks={}, assets={}, active={}, unavailable={}, previous={}, controller=nil}
+    for _, f in ipairs(frames) do
+        for key, a in pairs(animationKeys(f)) do
+            if not session.tracks[key] and not session.unavailable[key] then
+                local asset = Instance.new("Animation")
+                asset.AnimationId = a.Id
+                local ok, track = pcall(function() return animator:LoadAnimation(asset) end)
+                if ok and track then
+                    session.assets[key] = asset
+                    session.tracks[key] = track
+                else
+                    asset:Destroy()
+                    session.unavailable[key] = true
+                end
+            end
+        end
+    end
+    if next(session.tracks) == nil then return end
+    local controller = root.Parent:FindFirstChild("Animate")
+    if controller and controller:IsA("LocalScript") then
+        session.controller = controller
+        session.controllerWasDisabled = controller.Disabled
+        controller.Disabled = true
+    end
+    for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+        session.previous[#session.previous+1] = {track=track,time=track.TimePosition,weight=track.WeightCurrent,speed=track.Speed}
+        pcall(function() track:Stop(0) end)
+    end
+    animSession = session
+end
+local function applyAnimations(f)
+    local session = animSession
+    if not session then return 0, 0 end
+    if session.kind == "joint_pose" then
+        session.target = f.jointPose or {}
+        return 0, 0
+    end
+    local desired = animationKeys(f)
+    local applied, missing = 0, 0
+    for key, track in pairs(session.active) do
+        if not desired[key] then
+            pcall(function() track:Stop(0) end)
+            session.active[key] = nil
+        end
+    end
+    for key, a in pairs(desired) do
+        local track = session.tracks[key]
+        if not track or track.Length <= 0 then
+            missing = missing + 1
+        else
+            local ok = pcall(function()
+                if a.Priority and Enum.AnimationPriority[a.Priority] then
+                    track.Priority = Enum.AnimationPriority[a.Priority]
+                end
+                track.Looped = a.Looped == true
+                local weight = math.clamp(tonumber(a.Weight) or 1, 0, 1)
+                if not track.IsPlaying then track:Play(0, weight, 0) end
+                track:AdjustSpeed(0)
+                track:AdjustWeight(weight, 0)
+                track.TimePosition = math.clamp(tonumber(a.Time) or 0, 0, math.max(0, track.Length - 0.0001))
+                session.active[key] = track
+            end)
+            if ok then applied = applied + 1 else missing = missing + 1 end
+        end
+    end
+    return applied, missing
+end
+local function applyJointPose()
+    local session = animSession
+    if mode ~= "replay" or not session or session.kind ~= "joint_pose" or not session.target then return end
+    if not validCharacter() or root.Parent ~= session.character then return end
+    local applied, missing = 0, 0
+    for key, transform in pairs(session.target) do
+        local joint = session.joints[key]
+        if joint and joint:IsDescendantOf(session.character) then
+            local ok = pcall(function() joint.Transform = cframe(transform) end)
+            if ok then applied = applied + 1 else missing = missing + 1 end
+        else
+            missing = missing + 1
+        end
+    end
+    session.applied, session.missing = applied, missing
+    if currentTrial then
+        currentTrial.poseUpdates = (currentTrial.poseUpdates or 0) + 1
+        currentTrial.poseJointsApplied = applied
+        currentTrial.poseMissingTotal = (currentTrial.poseMissingTotal or 0) + missing
+    end
+end
+local function endAnimations()
+    local session = animSession
+    animSession = nil
+    if not session then return end
+    if session.kind == "joint_pose" then
+        for key, transform in pairs(session.saved) do
+            local joint = session.joints[key]
+            if joint and joint.Parent then pcall(function() joint.Transform = transform end) end
+        end
+        return
+    end
+    for _, track in pairs(session.tracks) do
+        pcall(function() track:Stop(0) track:Destroy() end)
+    end
+    for _, asset in pairs(session.assets) do asset:Destroy() end
+    if session.controller and session.controller.Parent then
+        session.controller.Disabled = session.controllerWasDisabled
+    end
+    if not session.controller or session.controllerWasDisabled then
+        if validCharacter() then
+            for _, item in ipairs(session.previous) do
+                pcall(function()
+                    item.track:Play(0, item.weight, item.speed)
+                    item.track.TimePosition = item.time
+                end)
+            end
+        end
+    end
+end
+local showMarker
+local function finishReplay(reason, completed)
+    endAnimations()
+    if currentTrial then
+        currentTrial.reason = reason
+        currentTrial.duration = now() - replayStart
+        currentTrial.completed = completed
+        currentTrial.meanError = #currentTrial.samples > 0 and currentTrial.sum/#currentTrial.samples or 0
+        currentTrial.sum = nil
+        trials[#trials+1] = currentTrial
+        currentTrial = nil
+    end
+    mode = "idle"
+    if #frames > 0 then showMarker() end
+    setStatus(reason)
+    update()
+end
+local function clearMarker()
+    if marker then marker:Destroy() marker = nil end
+end
+local function clearMarkerTemplate()
+    if markerTemplate then markerTemplate:Destroy() markerTemplate = nil end
+end
+local function captureMarkerTemplate()
+    clearMarkerTemplate()
+    local char = root and root.Parent
+    if not char then return end
+    local modified = {}
+    local clone
+    local ok, err = pcall(function()
+        local function enableCopy(obj)
+            if not obj.Archivable then
+                modified[#modified+1] = obj
+                obj.Archivable = true
+            end
+        end
+        enableCopy(char)
+        for _, obj in ipairs(char:GetDescendants()) do enableCopy(obj) end
+        clone = char:Clone()
+    end)
+    for _, obj in ipairs(modified) do pcall(function() obj.Archivable = false end) end
+    if not ok or not clone then warn("TAS marker: " .. tostring(err)) return end
+    local prepared, problem = pcall(function()
+        clone.Name = "StartAvatar"
+        clone.Archivable = true
+        for _, obj in ipairs(clone:GetDescendants()) do
+            if obj:IsA("LuaSourceContainer") or obj:IsA("Animator") or obj:IsA("AnimationController") or obj:IsA("Sound") or obj:IsA("BillboardGui") or obj:IsA("SurfaceGui") or obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") or obj:IsA("Highlight") or obj:IsA("ForceField") or obj:IsA("BodyMover") or obj:IsA("Constraint") or obj:IsA("Light") then
+                obj:Destroy()
+            elseif obj:IsA("BasePart") then
+                obj.Anchored = true
+                obj.CanCollide = false
+                obj.CanTouch = false
+                obj.CanQuery = false
+                obj.CastShadow = false
+                obj.LocalTransparencyModifier = 0
+                obj.Transparency = 1 - (1 - obj.Transparency)*0.48
+            elseif obj:IsA("Decal") or obj:IsA("Texture") then
+                obj.Transparency = 1 - (1 - obj.Transparency)*0.48
+            elseif obj:IsA("Humanoid") then
+                obj.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+                obj.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+                obj.AutoRotate = false
+                pcall(function() obj.EvaluateStateMachine = false end)
+            elseif obj:IsA("Motor6D") or obj:IsA("Bone") then
+                local key = jointKey(obj, clone)
+                local transform = key and (frames[1].jointPose or {})[key]
+                if transform then obj.Transform = cframe(transform) end
+            end
+        end
+        local tint = Instance.new("Highlight")
+        tint.Name = "GreenTint"
+        tint.Adornee = clone
+        tint.FillColor = Color3.fromRGB(65, 220, 125)
+        tint.OutlineColor = Color3.fromRGB(65, 220, 125)
+        tint.FillTransparency = 0.30
+        tint.OutlineTransparency = 0.70
+        tint.DepthMode = Enum.HighlightDepthMode.Occluded
+        tint.Parent = clone
+    end)
+    if prepared then markerTemplate = clone
+    else clone:Destroy() warn("TAS marker: " .. tostring(problem)) end
+end
+showMarker = function()
+    clearMarker()
+    if not frames[1] then return end
+    local pose = cframe(frames[1].CCFrame)
+    marker = Instance.new("Folder")
+    marker.Name = "TASV8_StartPoint"
+    marker.Parent = workspace
+    if markerTemplate then
+        local ghost = markerTemplate:Clone()
+        if ghost then
+            local ghostRoot = ghost:FindFirstChild("HumanoidRootPart")
+            if ghostRoot then
+                local origin = ghostRoot.CFrame
+                for _, part in ipairs(ghost:GetDescendants()) do
+                    if part:IsA("BasePart") then
+                        local key = jointKey(part, ghost)
+                        local saved = key and markerPartPose[key]
+                        part.CFrame = pose * (saved and cframe(saved) or origin:ToObjectSpace(part.CFrame))
+                    end
+                end
+                ghost.Parent = marker
+                return
+            end
+            ghost:Destroy()
+        end
+    end
+    local obj = Instance.new("Part")
+    obj.Name = "Fallback"
+    obj.Size = Vector3.new(2,2,1)
+    obj.CFrame = pose
+    obj.Anchored = true
+    obj.CanCollide = false
+    obj.CanTouch = false
+    obj.CanQuery = false
+    obj.CastShadow = false
+    obj.Material = Enum.Material.Neon
+    obj.Color = Color3.fromRGB(65,220,125)
+    obj.Transparency = 0.55
+    obj.Parent = marker
+end
+local function finishReturn(reason, success, validation)
+    local r = returnData
+    returnData = nil
+    if r and r.returnHumanoid and r.returnHumanoid.Parent then
+        r.returnHumanoid.AutoRotate = r.originalAutoRotate
+    end
+    if validCharacter() then
+        hum.Jump = false
+        hum:Move(Vector3.zero, false)
+    end
+    mode = "idle"
+    if r then
+        r.trial.returnDuration = now() - r.started
+        r.trial.startValidation = validation
+        r.trial.returnStages = r.stages
+        r.trial.approachPulses = r.pulses or 0
+        r.trial.lastAlignment = r.lastMetrics
+        if not success or not r.play then
+            r.trial.completed = success
+            r.trial.reason = reason
+            r.trial.sum = nil
+            r.trial.meanError = 0
+            trials[#trials+1] = r.trial
+        end
+    end
+    setStatus(reason)
+    update()
+    return r
+end
+local function stop()
+    if mode == "align" then
+        finishReturn("Retorno interrompido", false)
+        return
+    end
+    if mode == "replay" then
+        finishReplay("Reproducao interrompida", false)
+        return
+    end
+    if (mode == "record" or mode == "step") and validCharacter() then appendFrame(elapsed()) end
+    pendingStep = false
+    unfreeze()
+    mode = "idle"
+    if #frames > 0 then showMarker() end
+    setStatus(#frames > 0 and "Gravacao salva na memoria" or "Pronto para gravar")
+    update()
+end
+local function startRecord()
+    if exporting or mode ~= "idle" then return end
+    if not character() then setStatus("Personagem indisponivel") return end
+    if root.Anchored then setStatus("Personagem ja esta ancorado") return end
+    clearMarker()
+    frames, savestates, trials = {}, {}, {}
+    activeSaveId = nil
+    if nameBox then nameBox.Text = "" end
+    clock, savedElapsed = 0, 0
+    frames[1] = snapshot(0)
+    recordStart = now()
+    markerPartPose = {}
+    for _, part in ipairs(root.Parent:GetDescendants()) do
+        if part:IsA("BasePart") then
+            local key = jointKey(part, root.Parent)
+            if key then markerPartPose[key] = cf(root.CFrame:ToObjectSpace(part.CFrame)) end
+        end
+    end
+    captureMarkerTemplate()
+    mode = "record"
+    setStatus("Gravando")
+    update()
+end
+local function pauseRecord()
+    if mode ~= "record" or not validCharacter() then return end
+    appendFrame(elapsed())
+    clock = frames[#frames].t
+    freeze()
+    mode = "paused"
+    setStatus("Pausado | Ferramentas")
+    update()
+end
+local function resumeRecord(singleStep)
+    if mode ~= "paused" or not validCharacter() then return end
+    savedElapsed = clock
+    recordStart = now()
+    unfreeze()
+    pendingStep = singleStep == true
+    mode = pendingStep and "step" or "record"
+    setStatus(pendingStep and "Avancando um frame" or "Gravando")
+end
+local function togglePause()
+    if mode == "record" then pauseRecord()
+    elseif mode == "paused" then resumeRecord(false) end
+end
+local function saveState()
+    if mode ~= "record" and mode ~= "paused" then return end
+    if mode == "record" then appendFrame(elapsed()) end
+    if #frames == 0 then return end
+    if savestates[#savestates] ~= #frames then savestates[#savestates+1] = #frames end
+    setStatus("Savestate salvo no frame " .. #frames)
+    update()
+end
+local function removeState()
+    if mode ~= "record" and mode ~= "paused" then return end
+    if #savestates > 0 then table.remove(savestates) end
+    setStatus("Ultimo marcador removido")
+    update()
+end
+local function restoreIndex(index)
+    if mode == "record" then pauseRecord() end
+    if mode ~= "paused" or not validCharacter() or not frames[index] then return end
+    while #frames > index do table.remove(frames) end
+    while #savestates > 0 and savestates[#savestates] > index do table.remove(savestates) end
+    applyFrame(frames[index])
+    clock = frames[index].t
+    savedElapsed = clock
+    setStatus("Restaurado: frame " .. index)
+    update()
+end
+local function rewind()
+    if (mode == "record" or mode == "paused") and #frames > 1 then
+        if mode == "record" then pauseRecord() end
+        restoreIndex(math.max(1, #frames-1))
+    end
+end
+local function flat(v) return Vector3.new(v.X,0,v.Z) end
+local function grounded() return hum.FloorMaterial ~= Enum.Material.Air end
+local function metrics(f)
+    local pose = cframe(f.CCFrame)
+    local _, angle = pose:ToObjectSpace(root.CFrame):ToAxisAngle()
+    return {positionError=(root.Position-pose.Position).Magnitude, rotationError=math.deg(math.abs(angle)), velocityError=(root.AssemblyLinearVelocity-v3(f.velocity)).Magnitude, angularError=(root.AssemblyAngularVelocity-v3(f.angularVelocity)).Magnitude, grounded=grounded(), state=hum:GetState().Name, walkSpeed=hum.WalkSpeed, actual=vec(root.Position), rotation=cf(root.CFrame)}
+end
+local RETURN_POSITION = 0.12
+local MAX_FINAL_ADJUST = 0.25
+local RETURN_STABLE = 0.035
+local function beginReplay(trial, startedAt)
+    clearMarker()
+    clock = frames[#frames].t
+    replayIndex = 2
+    currentTrial = trial
+    trial.animationMode = animSession and (animSession.kind or "tracks") or "none"
+    replayStart = startedAt
+    mode = "replay"
+    setStatus("Reproduzindo | Camera livre")
+    update()
+end
+local function commitReturn(r, t)
+    local f = frames[1]
+    hum.Jump = false
+    hum:Move(Vector3.zero,false)
+    if r.play then beginAnimations() end
+    if not validCharacter() or root.Anchored then
+        endAnimations()
+        finishReturn("Personagem alterado",false)
+        return
+    end
+    local before = metrics(f)
+    if not before.grounded or before.positionError > MAX_FINAL_ADJUST then
+        endAnimations()
+        finishReturn("Inicio fora do alcance final",false,before)
+        return
+    end
+    r.trial.beforeSnap = before
+    root.CFrame = cframe(f.CCFrame)
+    root.AssemblyLinearVelocity = v3(f.velocity)
+    root.AssemblyAngularVelocity = v3(f.angularVelocity)
+    local startedAt = now()
+    local after = metrics(f)
+    r.trial.finalAdjustment = {distance=before.positionError,rotation=before.rotationError,afterPositionError=after.positionError,afterRotationError=after.rotationError,t=startedAt-r.started}
+    r.stages[#r.stages+1] = {stage="snap",t=startedAt-r.started,position=vec(root.Position)}
+    if after.positionError > 0.005 or after.rotationError > 0.1 then
+        endAnimations()
+        finishReturn("Ajuste inicial nao confirmado",false,after)
+        return
+    end
+    if r.play then applyAnimations(f) end
+    local result = finishReturn("StartPoint ajustado",true,after)
+    if result and result.play then
+        local replayAt = now()
+        result.trial.transitionDelay = replayAt-startedAt
+        beginReplay(result.trial,replayAt)
+    end
+end
+local function clearNearRoute(r)
+    local delta=flat(r.goal-root.Position)
+    if delta.Magnitude>PLAY_RADIUS or math.abs(root.Position.Y-r.goal.Y)>PLAY_HEIGHT then return false end
+    if delta.Magnitude>0.005 then
+        local size=Vector3.new(math.max(2,root.Size.X),math.max(2,root.Size.Y),math.max(2,root.Size.Z))
+        if workspace:Blockcast(CFrame.new(root.Position),size,delta,r.rayParams) then return false end
+    end
+    local segments = math.max(1,math.ceil(delta.Magnitude/0.5))
+    for i=1,segments do
+        local probe=root.Position+delta*(i/segments)
+        local hit=workspace:Raycast(probe,Vector3.new(0,-(r.footOffset+0.7),0),r.rayParams)
+        if not hit or math.abs((probe.Y-hit.Position.Y)-r.footOffset)>0.7 then return false end
+    end
+    return true
+end
+local function align(t)
+    local r = returnData
+    if not r or not validCharacter() or root.Anchored then finishReturn("Personagem alterado",false) return end
+    if hum.AutoRotate then hum.AutoRotate = false end
+    local dt = math.clamp(r.lastTick and t-r.lastTick or 1/60,1/240,0.10)
+    r.lastTick=t
+    local f=frames[1]
+    local m=metrics(f)
+    m.t,m.returnStage=t-r.started,r.stage
+    r.lastMetrics=m
+    if t>=r.nextSample then
+        r.trial.alignment[#r.trial.alignment+1]=m
+        r.nextSample=t+0.08
+        setStatus(string.format("%s | %.2f studs",r.stage=="settle" and "Estabilizando" or (r.stage=="pulse" and "Ajustando" or "Aproximando"),m.positionError))
+    end
+    if t-r.started>5 then finishReturn("Aproxime-se manualmente",false,m) return end
+    if not m.grounded or m.state=="Jumping" or m.state=="Freefall" then finishReturn("Aguarde o chao",false,m) return end
+    if m.positionError>PLAY_RADIUS or math.abs(root.Position.Y-r.goal.Y)>PLAY_HEIGHT then finishReturn("Fora do alcance inicial",false,m) return end
+    local delta=flat(r.goal-root.Position)
+    local d,ws=delta.Magnitude,hum.WalkSpeed
+    local speedNow=root.AssemblyLinearVelocity.Magnitude
+    local function settle()
+        hum:Move(Vector3.zero,false)
+        r.stage,r.settleAt="settle",t
+        r.stableSince=(speedNow<=0.35 and m.positionError<=MAX_FINAL_ADJUST) and t or nil
+        r.stages[#r.stages+1]={stage="settle",t=t-r.started,position=vec(root.Position)}
+    end
+    if r.stage=="pulse" then
+        settle()
+        return
+    end
+    if r.stage=="walk" then
+        local brakingDistance=math.max(0.50,ws*dt*2+MAX_FINAL_ADJUST)
+        if m.positionError<=MAX_FINAL_ADJUST or d<=brakingDistance then
+            settle()
+            return
+        end
+        if not clearNearRoute(r) then finishReturn("Caminho bloqueado | Aproxime-se",false,m) return end
+        if m.positionError<r.progressDistance-0.005 then r.progressDistance,r.progressAt=m.positionError,t end
+        if t-r.progressAt>1.5 or ws<=0 then finishReturn("Aproxime-se manualmente",false,m) return end
+        hum:Move(delta.Unit,false)
+        return
+    end
+    hum.Jump=false
+    hum:Move(Vector3.zero,false)
+    if speedNow>0.35 then
+        r.stableSince=nil
+        if t-r.settleAt>=0.8 then finishReturn("Inicio nao estabilizou | Aproxime-se",false,m) end
+        return
+    end
+    if m.positionError<=MAX_FINAL_ADJUST then
+        if not r.stableSince then r.stableSince=t end
+        if t-r.stableSince>=RETURN_STABLE then
+            if not clearNearRoute(r) then finishReturn("Caminho bloqueado | Aproxime-se",false,m) return end
+            commitReturn(r,t)
+        end
+        return
+    end
+    r.stableSince=nil
+    if ws<=0 or d<=0.005 or not clearNearRoute(r) then
+        finishReturn("Aproxime-se manualmente",false,m)
+        return
+    end
+    if r.lastPulseError then
+        if m.positionError>=r.lastPulseError-0.005 then r.noProgress=(r.noProgress or 0)+1 else r.noProgress=0 end
+    end
+    if (r.pulses or 0)>=8 or (r.noProgress or 0)>=2 then
+        finishReturn("Limite de ajuste | Aproxime-se",false,m)
+        return
+    end
+    r.pulses=(r.pulses or 0)+1
+    r.lastPulseError=m.positionError
+    r.stage="pulse"
+    r.stages[#r.stages+1]={stage="pulse",t=t-r.started,position=vec(root.Position),walkSpeed=ws,distance=m.positionError,pulse=r.pulses}
+    hum:Move(delta.Unit,false)
+end
+local function prepareReturn(playAfter)
+    if mode ~= "idle" or exporting then return end
+    if #frames == 0 or (playAfter and #frames < 2) then setStatus("Grave um percurso primeiro") return end
+    if not character() or root.Anchored then setStatus("Personagem indisponivel") return end
+    local ready,message=nearStart()
+    if not ready then setStatus(message) showMarker() update() return end
+    local f=frames[1]
+    if not f.grounded or v3(f.velocity).Magnitude>0.35 then setStatus("Comece a gravacao parado no chao") return end
+    local pose=cframe(f.CCFrame)
+    local t=now()
+    returnData={play=playAfter,goal=pose.Position,stage="walk",stages={},started=t,nextSample=t,progressAt=t,progressDistance=math.huge,footOffset=math.max(1,hum.HipHeight+root.Size.Y/2),trial={id=HttpService:GenerateGUID(false),test=playAfter and "frame_replay" or "startpoint",samples={},alignment={},startTarget=f.position,returnTolerances={activationRadius=PLAY_RADIUS,activationHeight=PLAY_HEIGHT,position=RETURN_POSITION,maxFinalAdjustment=MAX_FINAL_ADJUST,stable=RETURN_STABLE},maxError=0,sum=0}}
+    local rayParams=RaycastParams.new()
+    rayParams.FilterType=Enum.RaycastFilterType.Exclude
+    rayParams.FilterDescendantsInstances={root.Parent}
+    rayParams.RespectCanCollide=true
+    returnData.rayParams=rayParams
+    local hit=workspace:Raycast(root.Position,Vector3.new(0,-10,0),rayParams)
+    if hit then returnData.footOffset=root.Position.Y-hit.Position.Y end
+    returnData.returnHumanoid = hum
+    returnData.originalAutoRotate = hum.AutoRotate
+    returnData.trial.approachFacing = cf(root.CFrame)
+    returnData.trial.originalAutoRotate = hum.AutoRotate
+    showMarker()
+    mode="align"
+    hum.AutoRotate = false
+    setStatus("Alinhando inicio")
+    update()
+end
+local function returnStart() prepareReturn(false) end
+local function play()
+    if exporting or #frames<2 or mode~="idle" then return end
+    prepareReturn(true)
+end
+local STORE = "EB_Gravacoes"
+local function storageAvailable()
+    return type(isfolder)=="function" and type(makefolder)=="function" and type(listfiles)=="function" and type(writefile)=="function" and type(readfile)=="function" and type(delfile)=="function"
+end
+local function ensureStore()
+    if not storageAvailable() then error("Armazenamento local indisponivel neste ambiente") end
+    if not isfolder(STORE) then makefolder(STORE) end
+end
+local function validId(id)
+    return type(id)=="string" and #id==36 and id:match("^%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x$")~=nil
+end
+local function savePath(id)
+    assert(validId(id), "ID invalido")
+    return STORE .. "/" .. id .. ".json"
+end
+local function finite(x)
+    return type(x)=="number" and x==x and math.abs(x)<math.huge
+end
+local function numericArray(x,n)
+    if type(x)~="table" or #x~=n then return false end
+    for i=1,n do if not finite(x[i]) then return false end end
+    return true
+end
+local function validateRun(data,id)
+    if type(data)~="table" or data.schema~="EBRecording1" or data.id~=id or not validId(id) or type(data.name)~="string" or not finite(data.duration) or not finite(data.createdAt) or not finite(data.placeId) or type(data.frames)~="table" or #data.frames<2 or #data.frames>maxFrames or data.count~=#data.frames then return false end
+    local prev=-1
+    for _,f in ipairs(data.frames) do
+        if type(f)~="table" or not finite(f.t) or f.t<0 or f.t<=prev or not numericArray(f.position,3) or not numericArray(f.CCFrame,12) or not numericArray(f.velocity,3) or not numericArray(f.VVelocity,3) or not numericArray(f.angularVelocity,3) or type(f.grounded)~="boolean" then return false end
+        if f.jointPose~=nil then
+            if type(f.jointPose)~="table" then return false end
+            for _,v in pairs(f.jointPose) do if not numericArray(v,12) then return false end end
+        end
+        if f.animations~=nil and type(f.animations)~="table" then return false end
+        prev=f.t
+    end
+    return data.frames[1].t==0 and math.abs(data.duration-prev)<0.001
+end
+local function readRun(id)
+    local data=HttpService:JSONDecode(readfile(savePath(id)))
+    assert(validateRun(data,id), "Gravacao invalida")
+    return data
+end
+local function saveRecording()
+    if exporting or mode~="idle" or #frames<2 then return end
+    exporting=true
+    update()
+    local id=HttpService:GenerateGUID(false)
+    local ok,err=pcall(function()
+        ensureStore()
+        local name=nameBox and nameBox.Text:match("^%s*(.-)%s*$") or ""
+        if name=="" then name="Run "..os.date("%d/%m %H:%M:%S") end
+        local data={schema="EBRecording1",version=8,revision="EB2",id=id,name=name,createdAt=os.time(),placeId=game.PlaceId,duration=frames[#frames].t,count=#frames,startPoint=frames[1],frames=frames,savestates=savestates,markerPartPose=markerPartPose}
+        local raw=HttpService:JSONEncode(data)
+        writefile(savePath(id),raw)
+        assert(readfile(savePath(id))==raw,"Falha na verificacao do arquivo")
+        activeSaveId=id
+        if nameBox then nameBox.Text=name end
+    end)
+    exporting=false
+    if ok then setStatus("Gravacao salva no PC") else setStatus("Falha ao salvar | Confira console") warn("[EB] "..tostring(err)) end
+    refreshLibrary()
+    update()
+end
+local function loadRecording(id)
+    if exporting or mode~="idle" then return end
+    local ok,data=pcall(readRun,id)
+    if not ok then setStatus("Nao foi possivel carregar") warn(data) return end
+    if data.placeId~=game.PlaceId then setStatus("Gravacao de outro mapa") return end
+    if not character() then setStatus("Personagem indisponivel") return end
+    clearMarker()
+    frames=data.frames
+    savestates=type(data.savestates)=="table" and data.savestates or {}
+    trials={}
+    markerPartPose={}
+    if type(data.markerPartPose)=="table" then
+        for k,v in pairs(data.markerPartPose) do if type(k)=="string" and numericArray(v,12) then markerPartPose[k]=v end end
+    end
+    clock=frames[#frames].t
+    savedElapsed=clock
+    activeSaveId=id
+    if nameBox then nameBox.Text=data.name end
+    captureMarkerTemplate()
+    showMarker()
+    setStatus("Carregado | "..data.name)
+    update()
+    refreshLibrary()
+end
+local function cleanup()
+    if closed then return end
+    shutdownQTE()
+    stop()
+    closed = true
+    RunService:UnbindFromRenderStep(renderName)
+    clearMarker()
+    clearMarkerTemplate()
+    for _, c in ipairs(connections) do c:Disconnect() end
+    gui:Destroy()
+end
+local hook = Instance.new("BindableFunction")
+hook.Name = "TASCleanup"
+hook.OnInvoke = cleanup
+hook.Parent = gui
+local function button(text, x, y, w, h, fn, emphasis, parent)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.fromOffset(w, h)
+    b.Position = UDim2.fromOffset(x, y)
+    b.BackgroundColor3 = emphasis and Color3.fromRGB(235,235,235) or Color3.fromRGB(48,48,48)
+    b.BackgroundTransparency=emphasis and 0.04 or 0.24
+    b.TextColor3 = emphasis and Color3.fromRGB(19, 19, 21) or Color3.fromRGB(237, 237, 240)
+    b.TextSize = 12
+    b.Font = Enum.Font.GothamMedium
+    b.Text = text
+    b.Modal = false
+    b.AutoButtonColor = true
+    b.BorderSizePixel=0
+    b.Parent = parent or panel
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
+    connect(b.Activated, fn)
+    return b
+end
+local activeTab = "Home"
+local parkourTab, exerciseTab, collapseButton
+local function refreshTabs()
+    local pages={Home=ui.homePage,Parkour=parkourPage,Exercicios=exercisePage}
+    local desired=not collapsed and pages[activeTab] or nil
+    for _,page in pairs(pages) do
+        if page~=desired then page.Visible=false end
+    end
+    if desired and ui.page~=desired then
+        desired.Position=UDim2.fromOffset(178,120)
+        desired.GroupTransparency=1
+        desired.Visible=true
+        ui.tween(desired,0.22,{Position=UDim2.fromOffset(170,120),GroupTransparency=0},"page")
+    elseif desired then desired.Visible=true end
+    ui.page=desired
+    ui.sidebar.Visible=not collapsed
+    ui.divider.Visible=not collapsed
+    ui.headerLine.Visible=not collapsed
+    ui.subtitle.Visible=not collapsed
+    ui.pageTitle.Visible=not collapsed
+    ui.pageHint.Visible=not collapsed
+    ui.footer.Visible=not collapsed
+    local tabInfo={{ui.homeTab,"Home"},{parkourTab,"Parkour"},{exerciseTab,"Exercicios"}}
+    for _,entry in ipairs(tabInfo) do
+        local selected=activeTab==entry[2]
+        ui.tween(entry[1],0.18,{BackgroundColor3=selected and Color3.fromRGB(55,55,55) or Color3.fromRGB(18,18,18),BackgroundTransparency=selected and 0.28 or 1},entry[2])
+        ui.tween(ui.art.navText[entry[2]],0.18,{TextColor3=selected and Color3.fromRGB(250,250,252) or muted},"navText_"..entry[2])
+    end
+    local y=activeTab=="Home" and 39 or activeTab=="Parkour" and 76 or 113
+    ui.tween(ui.indicator,0.2,{Position=UDim2.fromOffset(5,y+7)},"indicator")
+    ui.pageTitle.Text=activeTab=="Home" and "Início" or activeTab=="Parkour" and "Parkour" or "Exercícios"
+    ui.pageHint.Text=activeTab=="Home" and "Visão geral do seu menu" or activeTab=="Parkour" and "Gravação e reprodução de percursos" or "Controle de exercícios e tempo de resposta"
+    collapseButton.Text=collapsed and "+" or "–"
+    collapseButton.Position=UDim2.fromOffset(collapsed and 258 or 574,15)
+    ui.close.Position=UDim2.fromOffset(collapsed and 286 or 604,15)
+    local pos=collapsed and UDim2.new(0.5,0,0,40) or ui.expandedPos or UDim2.fromScale(0.5,0.5)
+    ui.tween(panel,0.26,{Size=UDim2.fromOffset(collapsed and 320 or 648,collapsed and 54 or 440),Position=pos},"panel")
+    panel.Visible=not collapsed
+    if ui.miniSet then ui.miniSet(collapsed) end
+end
+collapseButton=button("–",574,15,26,25,function()
+    if not collapsed then ui.expandedPos=panel.Position end
+    collapsed=not collapsed
+    refreshTabs()
+end)
+ui.close=button("×",604,15,26,25,cleanup)
+do
+    local mini=Instance.new("Frame")
+    mini.Name="JamersonMini"
+    mini.AnchorPoint=Vector2.new(0.5,0)
+    mini.Position=UDim2.new(0.5,0,0,18)
+    mini.Size=UDim2.fromOffset(264,42)
+    mini.BackgroundColor3=Color3.fromRGB(255,255,255)
+    mini.BackgroundTransparency=0.12
+    mini.BorderSizePixel=0
+    mini.ClipsDescendants=true
+    mini.Visible=false
+    mini.Parent=gui
+    local corner=Instance.new("UICorner",mini)
+    corner.CornerRadius=UDim.new(0,20)
+    local gradient=panelGradient:Clone()
+    gradient.Parent=mini
+    local stroke=outline:Clone()
+    stroke.Parent=mini
+    local edge=stroke:FindFirstChildOfClass("UIGradient")
+    local borderTween
+    if edge then
+        borderTween=ui.tweenService:Create(edge,TweenInfo.new(9,Enum.EasingStyle.Linear,Enum.EasingDirection.InOut,-1,false),{Rotation=edge.Rotation+360})
+        borderTween:Play()
+    end
+    local scale=Instance.new("UIScale",mini)
+    scale.Scale=ui.scale.Scale
+    connect(ui.scale:GetPropertyChangedSignal("Scale"),function() scale.Scale=ui.scale.Scale end)
+    local function group(w,h)
+        local g=Instance.new("Frame",mini)
+        g.AnchorPoint=Vector2.new(0.5,0)
+        g.Position=UDim2.new(0.5,0,0,0)
+        g.Size=UDim2.fromOffset(w,h)
+        g.BackgroundTransparency=1
+        g.BorderSizePixel=0
+        return g
+    end
+    local capsule=group(264,42)
+    local logo=ui.brand:Clone()
+    logo.Position=UDim2.fromOffset(8,6)
+    logo.Size=UDim2.fromOffset(30,30)
+    local logoCorner=logo:FindFirstChildOfClass("UICorner")
+    if logoCorner then logoCorner.CornerRadius=UDim.new(0,4) end
+    logo.Parent=capsule
+    label("Jamerson's Menu",46,4,178,18,12,nil,capsule)
+    local capsuleGame=label("Carregando jogo...",46,21,178,15,10,muted,capsule)
+    local signalBars={}
+    for i=1,4 do
+        signalBars[i]=ui.surface(capsule,229+(i-1)*5,30-i*4,3,i*4,Color3.fromRGB(65,65,65),1)
+    end
+    local card=group(356,226)
+    card.Visible=false
+    local avatar=Instance.new("ImageLabel",card)
+    avatar.Position=UDim2.fromOffset(16,14)
+    avatar.Size=UDim2.fromOffset(46,46)
+    avatar.BackgroundColor3=Color3.fromRGB(33,33,33)
+    avatar.BorderSizePixel=0
+    avatar.Image=ui.avatar.Image
+    Instance.new("UICorner",avatar).CornerRadius=UDim.new(0,11)
+    local avatarStroke=Instance.new("UIStroke",avatar)
+    avatarStroke.Color=Color3.fromRGB(255,255,255)
+    avatarStroke.Thickness=1.3
+    avatarStroke.Transparency=0.12
+    connect(ui.avatar:GetPropertyChangedSignal("Image"),function() avatar.Image=ui.avatar.Image end)
+    local online=ui.surface(card,51,49,12,12,Color3.fromRGB(105,196,126),6)
+    local onlineOutline=Instance.new("UIStroke",online)
+    onlineOutline.Color=Color3.fromRGB(25,25,25)
+    onlineOutline.Thickness=1.5
+    online.ZIndex=8
+    label(player.DisplayName,72,14,164,23,14,nil,card)
+    label("@"..player.Name,72,37,164,16,10,muted,card)
+    local session=label("0m 00s",236,14,104,23,14,nil,card)
+    session.TextXAlignment=Enum.TextXAlignment.Right
+    local sessionHint=label("TEMPO DE SESSÃO",226,37,114,16,9,muted,card)
+    sessionHint.TextXAlignment=Enum.TextXAlignment.Right
+    ui.surface(card,16,71,324,1,Color3.fromRGB(58,58,58))
+    local fpsLabel=label("— fps",16,80,90,29,20,nil,card)
+    local fpsHint=label("FRAME RATE",102,85,68,19,9,muted,card)
+    fpsHint.TextXAlignment=Enum.TextXAlignment.Right
+    local pingLabel=label("— ms",186,80,100,29,20,nil,card)
+    local pingHint=label("PING",295,85,45,19,9,muted,card)
+    pingHint.TextXAlignment=Enum.TextXAlignment.Right
+    local function bar(x)
+        local track=ui.surface(card,x,116,154,5,Color3.fromRGB(56,56,56),3)
+        local fill=Instance.new("Frame",track)
+        fill.Size=UDim2.fromScale(0,1)
+        fill.BackgroundColor3=Color3.fromRGB(112,198,132)
+        fill.BorderSizePixel=0
+        Instance.new("UICorner",fill).CornerRadius=UDim.new(0,3)
+        return fill
+    end
+    local fpsBar,pingBar=bar(16),bar(186)
+    local playersCard=ui.surface(card,16,136,136,28,Color3.fromRGB(38,38,38),8)
+    playersCard.BackgroundTransparency=0.18
+    local playersLabel=label("Jogadores  —",10,0,118,28,11,nil,playersCard)
+    local gameCard=ui.surface(card,160,136,180,28,Color3.fromRGB(38,38,38),8)
+    gameCard.BackgroundTransparency=0.18
+    local gameLabel=label("Jogo: ...",10,0,162,28,11,nil,gameCard)
+    local activeLabel=label("●  Nenhuma atividade",16,172,324,20,11,muted,card)
+    local openHint=label("Clique para abrir o menu",16,198,324,17,10,Color3.fromRGB(125,125,125),card)
+    local hit=Instance.new("TextButton",mini)
+    hit.Name="OpenMenu"
+    hit.Size=UDim2.fromScale(1,1)
+    hit.BackgroundTransparency=1
+    hit.Text=""
+    hit.AutoButtonColor=false
+    hit.Modal=false
+    hit.ZIndex=50
+    local hovering=false
+    local fps=0
+    local frameCount,frameTime=0,0
+    local nextUpdate=0
+    local nextSession=0
+    local anim={value=0,from=0,target=0,started=0,duration=0.60}
+    local cardOpacity=0
+    local introFactor=0
+    local numbers={}
+    local signalLevel=-1
+    local statsService=game:GetService("Stats")
+    local gameName=game.Name
+    if gameName=="" or gameName=="Game" or gameName=="Place" then gameName="Mapa "..tostring(game.PlaceId) end
+    local function setGameName(name)
+        gameName=name
+        capsuleGame.Text=name
+        gameLabel.Text="Jogo: "..name
+    end
+    setGameName(gameName)
+    task.spawn(function()
+        local ok,info=pcall(function()
+            return game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId,Enum.InfoType.Asset)
+        end)
+        if not closed and mini.Parent and ok and type(info)=="table" and type(info.Name)=="string" and info.Name~="" then
+            setGameName(info.Name)
+        end
+    end)
+    local function fadeEntries(parent,minY,maxY)
+        local entries={}
+        local function visit(obj)
+            if obj:IsA("CanvasGroup") then
+                table.insert(entries,{object=obj,property="GroupTransparency",base=obj.GroupTransparency})
+                return
+            end
+            if obj:IsA("GuiObject") and obj.BackgroundTransparency<1 then
+                table.insert(entries,{object=obj,property="BackgroundTransparency",base=obj.BackgroundTransparency})
+            end
+            if obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox") then
+                table.insert(entries,{object=obj,property="TextTransparency",base=obj.TextTransparency})
+                if obj.TextStrokeTransparency<1 then
+                    table.insert(entries,{object=obj,property="TextStrokeTransparency",base=obj.TextStrokeTransparency})
+                end
+            elseif obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
+                table.insert(entries,{object=obj,property="ImageTransparency",base=obj.ImageTransparency})
+            elseif obj:IsA("UIStroke") then
+                table.insert(entries,{object=obj,property="Transparency",base=obj.Transparency})
+            end
+            for _,child in ipairs(obj:GetChildren()) do visit(child) end
+        end
+        for _,child in ipairs(parent:GetChildren()) do
+            if not minY or (child:IsA("GuiObject") and child.Position.Y.Offset>=minY and child.Position.Y.Offset<maxY) then visit(child) end
+        end
+        return entries
+    end
+    local capsuleFade=fadeEntries(capsule)
+    local headerFade=fadeEntries(card,0,80)
+    local metricsFade=fadeEntries(card,80,136)
+    local chipsFade=fadeEntries(card,136,172)
+    local footerFade=fadeEntries(card,172,math.huge)
+    local rings={}
+    for i=1,2 do
+        local ring=Instance.new("Frame",card)
+        ring.AnchorPoint=Vector2.new(0.5,0.5)
+        ring.Position=UDim2.fromOffset(57,55)
+        ring.Size=UDim2.fromOffset(12,12)
+        ring.BackgroundColor3=Color3.fromRGB(105,196,126)
+        ring.BackgroundTransparency=1
+        ring.BorderSizePixel=0
+        ring.ZIndex=6
+        Instance.new("UICorner",ring).CornerRadius=UDim.new(1,0)
+        local line=Instance.new("UIStroke",ring)
+        line.Color=Color3.fromRGB(105,196,126)
+        line.Thickness=0.9
+        line.Transparency=1
+        rings[i]={frame=ring,line=line}
+    end
+    local function drawPulse(t)
+        for i,item in ipairs(rings) do
+            local phase=(t/1.65+(i-1)*0.5)%1
+            local d=12+14*phase
+            local opacity=(1-phase)^1.6*cardOpacity
+            item.frame.Size=UDim2.fromOffset(d,d)
+            item.frame.BackgroundTransparency=1-0.16*opacity
+            item.line.Transparency=1-0.36*opacity
+        end
+    end
+    local sheen=Instance.new("Frame",card)
+    sheen.Name="SoftReflection"
+    sheen.Size=UDim2.fromScale(1,1)
+    sheen.BackgroundColor3=Color3.new(1,1,1)
+    sheen.BackgroundTransparency=1
+    sheen.BorderSizePixel=0
+    sheen.Active=false
+    sheen.ZIndex=3
+    Instance.new("UICorner",sheen).CornerRadius=UDim.new(0,17)
+    local sheenGradient=Instance.new("UIGradient",sheen)
+    sheenGradient.Rotation=24
+    sheenGradient.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(0.37,1),NumberSequenceKeypoint.new(0.50,0.20),NumberSequenceKeypoint.new(0.63,1),NumberSequenceKeypoint.new(1,1)})
+    local function drawSheen(t)
+        local cycle=t%5.4
+        local progress=math.clamp(cycle/2.3,0,1)
+        sheenGradient.Offset=Vector2.new(-1.25+2.5*progress,0)
+        sheen.BackgroundTransparency=1-0.075*cardOpacity
+    end
+    local function fade(entries,opacity)
+        for _,entry in ipairs(entries) do
+            entry.object[entry.property]=1-(1-entry.base)*opacity
+        end
+    end
+    local function setText(obj,value)
+        if obj.Text~=value then obj.Text=value end
+    end
+    local function ease(t)
+        t=math.clamp(t,0,1)
+        return t*t*(3-2*t)
+    end
+    local function numberValue(key)
+        local n=numbers[key]
+        if not n or n.target==nil then return nil end
+        local t=math.clamp((os.clock()-n.started)/0.26,0,1)
+        return n.from+(n.target-n.from)*ease(t)
+    end
+    local function targetNumber(key,value,instant)
+        local old=numbers[key]
+        if value==nil then numbers[key]=nil; return end
+        if old and old.target==value and not instant then return end
+        local current=instant and value or numberValue(key) or value
+        numbers[key]={from=current,target=value,started=os.clock()}
+    end
+    local function drawNumbers()
+        local f,p,players=numberValue("fps"),numberValue("ping"),numberValue("players")
+        setText(fpsLabel,f and string.format("%d fps",math.floor(f*introFactor+0.5)) or "— fps")
+        setText(pingLabel,p and string.format("%d ms",math.floor(p*introFactor+0.5)) or "— ms")
+        setText(playersLabel,players and string.format("Jogadores  %d/%d",math.floor(players+0.5),Players.MaxPlayers) or "Jogadores  —")
+        if f then fpsBar.Size=UDim2.fromScale(math.clamp(f/60,0,1)*introFactor,1) else fpsBar.Size=UDim2.fromScale(0,1) end
+        if p then pingBar.Size=UDim2.fromScale(math.clamp(1-p/350,0.04,1)*introFactor,1) else pingBar.Size=UDim2.fromScale(0,1) end
+    end
+    local function signal(ping,instant)
+        local level=not ping and 0 or ping<=60 and 4 or ping<=110 and 3 or ping<=180 and 2 or 1
+        if signalLevel==level and not instant then return end
+        signalLevel=level
+        for i,bar in ipairs(signalBars) do
+            local color=i<=level and Color3.fromRGB(186,186,186) or Color3.fromRGB(65,65,65)
+            if instant then
+                if ui.tweens["miniSignal"..i] then ui.tweens["miniSignal"..i]:Cancel() end
+                bar.BackgroundColor3=color
+            else
+                ui.tween(bar,0.22,{BackgroundColor3=color},"miniSignal"..i)
+            end
+        end
+    end
+    local function updateSession()
+        local seconds=math.max(0,math.floor(os.clock()-ui.sessionStarted))
+        if seconds>=3600 then setText(session,string.format("%dh %02dm",math.floor(seconds/3600),math.floor(seconds/60)%60))
+        else setText(session,string.format("%dm %02ds",math.floor(seconds/60),seconds%60)) end
+        local qteActive=ui.art.navText.Exercicios and ui.art.navText.Exercicios.Text:find("•",1,true)~=nil
+        setText(activeLabel,mode=="idle" and (qteActive and "●  Auto QTE ativo" or "●  Nenhuma atividade") or "●  Parkour em andamento")
+    end
+    local function updateMini(instant)
+        if not mini.Visible then return end
+        local ping
+        local ok,value=pcall(function()
+            return statsService.Network.ServerStatsItem["Data Ping"]:GetValue()
+        end)
+        if ok and type(value)=="number" and value==value and value>=0 and value<math.huge then ping=value end
+        targetNumber("fps",fps>0 and fps or nil,instant)
+        targetNumber("ping",ping,instant)
+        targetNumber("players",#Players:GetPlayers(),instant)
+        signal(ping,instant)
+        local fColor=fps>=50 and Color3.fromRGB(112,198,132) or fps>=25 and Color3.fromRGB(216,174,98) or Color3.fromRGB(205,99,99)
+        local pColor=ping and (ping<=80 and Color3.fromRGB(112,198,132) or ping<=150 and Color3.fromRGB(216,174,98) or Color3.fromRGB(205,99,99)) or Color3.fromRGB(94,94,94)
+        if instant then
+            fpsBar.BackgroundColor3=fColor
+            pingBar.BackgroundColor3=pColor
+        else
+            ui.tween(fpsBar,0.25,{BackgroundColor3=fColor},"miniFpsColor")
+            ui.tween(pingBar,0.25,{BackgroundColor3=pColor},"miniPingColor")
+        end
+        drawNumbers()
+    end
+    local function drawMorph(p)
+        local expansion=1-(1-math.clamp(p/0.29,0,1))^3
+        local compactOpacity=1-ease(p/0.13)
+        mini.Size=UDim2.fromOffset(264+92*expansion,42+184*expansion)
+        mini.BackgroundTransparency=0.12-0.085*expansion
+        corner.CornerRadius=UDim.new(0,20-3*expansion)
+        cardOpacity=ease((p-0.25)/0.29)
+        local metricsOpacity=ease((p-0.34)/0.27)
+        local chipsOpacity=ease((p-0.51)/0.27)
+        local footerOpacity=ease((p-0.68)/0.30)
+        introFactor=1-(1-math.clamp((p-0.32)/0.65,0,1))^1.35
+        capsule.Visible=compactOpacity>0.001
+        logo.Visible=compactOpacity>0.10
+        card.Visible=p>0.25
+        fade(capsuleFade,compactOpacity)
+        fade(headerFade,cardOpacity)
+        fade(metricsFade,metricsOpacity)
+        fade(chipsFade,chipsOpacity)
+        fade(footerFade,footerOpacity)
+        drawNumbers()
+        drawPulse(os.clock())
+        drawSheen(os.clock())
+    end
+    local function hover(value,instant)
+        if not instant and hovering==value then return end
+        hovering=value
+        anim.from=anim.value
+        anim.target=value and 1 or 0
+        anim.duration=math.max(0.06,(value and 0.60 or 0.24)*math.abs(anim.target-anim.from))
+        anim.started=os.clock()
+        if instant then
+            anim.value=anim.target
+            anim.from=anim.target
+            drawMorph(anim.value)
+        end
+    end
+    ui.miniSet=function(value)
+        if mini.Visible==value then return end
+        hover(false,true)
+        mini.Visible=value
+        if value then
+            nextUpdate=os.clock()+2
+            nextSession=os.clock()+0.5
+            updateMini(true)
+            updateSession()
+        end
+    end
+    connect(hit.MouseEnter,function() if collapsed and mini.Visible then hover(true,false) end end)
+    connect(hit.MouseLeave,function() if collapsed and mini.Visible then hover(false,false) end end)
+    connect(hit.Activated,function()
+        if collapsed then collapsed=false; refreshTabs() end
+    end)
+    connect(RunService.RenderStepped,function(dt)
+        frameCount=frameCount+1
+        frameTime=frameTime+dt
+        if frameTime>=0.5 then
+            fps=math.floor(frameCount/frameTime+0.5)
+            frameCount,frameTime=0,0
+        end
+        if not collapsed or not mini.Visible then return end
+        local t=os.clock()
+        if t>=nextUpdate then
+            nextUpdate=t+2
+            updateMini(false)
+        end
+        if t>=nextSession then
+            nextSession=t+0.5
+            updateSession()
+        end
+        if anim.value~=anim.target then
+            local k=math.clamp((t-anim.started)/anim.duration,0,1)
+            anim.value=anim.from+(anim.target-anim.from)*k
+            if k>=1 then anim.value=anim.target end
+            drawMorph(anim.value)
+        end
+        if card.Visible then
+            drawNumbers()
+            drawPulse(t)
+            drawSheen(t)
+        end
+    end)
+    gui.Destroying:Connect(function() if borderTween then borderTween:Cancel() end end)
+end
+local function nav(text,y,key)
+    local b=button("",10,y,134,31,function() activeTab=key; refreshTabs() end,false,ui.sidebar)
+    local icon=Instance.new("Frame",b)
+    icon.Position=UDim2.fromOffset(9,7)
+    icon.ZIndex=3
+    icon.Size=UDim2.fromOffset(17,17)
+    icon.BackgroundTransparency=1
+    ui.art.draw(icon,ui.art.icons[key],20,false,4)
+    ui.art.nav[key]=icon
+    local title=label(text,36,0,94,31,12,muted,b)
+    title.ZIndex=3
+    title.Active=false
+    ui.art.navText[key]=title
+    b.AutoButtonColor=false
+    return b
+end
+ui.homeTab=nav("Início",39,"Home")
+parkourTab=nav("Parkour",76,"Parkour")
+exerciseTab=nav("Exercícios",113,"Exercicios")
+ui.indicator=ui.surface(ui.sidebar,5,46,3,17,Color3.fromRGB(237,237,241),2)
+primary = button("Gravar",14,84,214,26,function()
+    if mode == "record" or mode == "paused" or mode == "step" then stop()
+    elseif mode == "idle" and not exporting then disableQTE() startRecord() end
+end,true,parkourPage)
+secondary = button("Reproduzir",236,84,214,26,function()
+    if mode == "replay" or mode == "align" then stop()
+    elseif mode == "idle" and not exporting then
+        local ready = nearStart()
+        if ready and #frames >= 2 then disableQTE() play() end
+    end
+end,false,parkourPage)
+nameBox = Instance.new("TextBox")
+nameBox.Size = UDim2.fromOffset(338,28)
+nameBox.Position = UDim2.fromOffset(14,136)
+nameBox.BackgroundColor3 = Color3.fromRGB(43,43,43)
+nameBox.BackgroundTransparency=0.24
+nameBox.TextColor3 = Color3.fromRGB(237,237,240)
+nameBox.PlaceholderColor3 = muted
+nameBox.PlaceholderText = "Nome da gravacao"
+nameBox.Text = ""
+nameBox.ClearTextOnFocus = false
+nameBox.Font = Enum.Font.GothamMedium
+nameBox.TextSize = 12
+nameBox.Parent = parkourPage
+Instance.new("UICorner",nameBox).CornerRadius=UDim.new(0,7)
+exportButton = button("Salvar",360,136,90,28,saveRecording,false,parkourPage)
+local libraryPanel = Instance.new("ScrollingFrame",parkourPage)
+libraryPanel.Position = UDim2.fromOffset(14,196)
+libraryPanel.Size = UDim2.fromOffset(436,80)
+libraryPanel.BackgroundTransparency = 1
+libraryPanel.BorderSizePixel = 0
+libraryPanel.ScrollBarThickness = 3
+libraryPanel.CanvasSize = UDim2.fromOffset(0,0)
+libraryPanel.AutomaticCanvasSize = Enum.AutomaticSize.Y
+libraryPanel.ScrollingDirection = Enum.ScrollingDirection.Y
+libraryPanel.Visible = false
+local layout = Instance.new("UIListLayout",libraryPanel)
+layout.Padding = UDim.new(0,4)
+layout.SortOrder = Enum.SortOrder.LayoutOrder
+local pendingDelete
+local rowConnections={}
+connect(gui.Destroying,function() for _,c in ipairs(rowConnections) do c:Disconnect() end end)
+local function rowButton(parent,text,x,y,w,h,callback)
+    local b=Instance.new("TextButton")
+    b.Position=UDim2.fromOffset(x,y)
+    b.Size=UDim2.fromOffset(w,h)
+    b.BackgroundColor3=Color3.fromRGB(43,43,43)
+    b.BackgroundTransparency=0.24
+    b.TextColor3=Color3.fromRGB(237,237,240)
+    b.TextSize=11
+    b.Font=Enum.Font.GothamMedium
+    b.Text=text
+    b.Modal=false
+    b.Parent=parent
+    Instance.new("UICorner",b).CornerRadius=UDim.new(0,6)
+    rowConnections[#rowConnections+1]=b.Activated:Connect(callback)
+    return b
+end
+refreshLibrary = function()
+    if closed then return end
+    for _,c in ipairs(rowConnections) do c:Disconnect() end
+    rowConnections={}
+    for _,obj in ipairs(libraryPanel:GetChildren()) do if obj~=layout then obj:Destroy() end end
+    local entries={}
+    local ok,err=pcall(function()
+        ensureStore()
+        for _,path in ipairs(listfiles(STORE)) do
+            local id=tostring(path):match("([^/\\]+)%.json$")
+            if validId(id) then
+                local readOk,data=pcall(readRun,id)
+                if readOk and data.placeId==game.PlaceId then
+                    entries[#entries+1]={id=id,name=data.name,duration=data.duration,createdAt=data.createdAt,count=data.count}
+                end
+            end
+        end
+    end)
+    table.sort(entries,function(a,b) if a.createdAt==b.createdAt then return a.id>b.id end return a.createdAt>b.createdAt end)
+    libraryButton.Text=(libraryOpen and "− " or "+ ").."Gravacoes salvas ("..#entries..")"
+    if not ok or #entries==0 then
+        local empty=label(not ok and "Armazenamento indisponivel" or "Nenhuma gravacao neste mapa",0,0,430,28,11,muted,libraryPanel)
+        if not ok then warn("[EB] "..tostring(err)) end
+        return
+    end
+    for i,item in ipairs(entries) do
+        local row=Instance.new("Frame",libraryPanel)
+        row.Size=UDim2.new(1,-5,0,40)
+        row.BackgroundColor3=Color3.fromRGB(30,30,30)
+        row.BackgroundTransparency=0.25
+        row.BorderSizePixel=0
+        row.LayoutOrder=i
+        Instance.new("UICorner",row).CornerRadius=UDim.new(0,7)
+        label((activeSaveId==item.id and "• " or "")..item.name,7,2,255,18,11,nil,row)
+        label(string.format("%.3f s  |  %d frames",item.duration,item.count),7,20,255,15,10,muted,row)
+        rowButton(row,"Abrir",274,7,69,26,function() pendingDelete=nil loadRecording(item.id) end)
+        rowButton(row,pendingDelete==item.id and "Sim?" or "Excluir",350,7,72,26,function()
+            if mode~="idle" or exporting then return end
+            if pendingDelete~=item.id then
+                pendingDelete=item.id
+                setStatus("Clique novamente para excluir")
+                refreshLibrary()
+                return
+            end
+            pendingDelete=nil
+            local deleted,problem=pcall(function() delfile(savePath(item.id)) end)
+            if deleted then
+                if activeSaveId==item.id then activeSaveId=nil end
+                setStatus("Arquivo excluido | Run na memoria preservada")
+            else setStatus("Erro ao excluir") warn(problem) end
+            refreshLibrary()
+        end)
+    end
+end
+libraryButton=button("+ Gravacoes salvas",14,168,436,24,function()
+    libraryOpen=not libraryOpen
+    pendingDelete=nil
+    libraryPanel.Visible=libraryOpen
+    refreshTabs()
+    refreshLibrary()
+end,false,parkourPage)
+refreshTabs()
+refreshLibrary()
+do
+    local UIS = game:GetService("UserInputService")
+    local GuiService = game:GetService("GuiService")
+    local allowed = game.PlaceId == 73283852203739
+    local enabled, alive, focused = false, true, true
+    local delayMs, count, generation, sequence = 500, 0, 0, 0
+    local backend, held, screen
+    local screenConnections, prompts = {}, {}
+    local C = {bg=Color3.fromRGB(14,14,16),surface=Color3.fromRGB(36,36,40),line=Color3.fromRGB(65,65,70),text=Color3.fromRGB(235,235,239)}
+    local function create(class,parent,props)
+        local obj = Instance.new(class)
+        for key,value in pairs(props) do obj[key]=value end
+        obj.Parent=parent
+        return obj
+    end
+    local function corner(obj,n)
+        create("UICorner",obj,{CornerRadius=UDim.new(0,n)})
+    end
+    ui.surface(exercisePage,0,0,464,154,nil,10,true)
+    ui.surface(exercisePage,0,164,464,112,nil,10,true)
+    label("Auto QTE",14,7,320,25,15,nil,exercisePage)
+    label("Ajuste o intervalo de resposta",14,174,432,24,13,nil,exercisePage)
+    label("O controle pode ser ligado ou desligado acima.",14,207,432,20,11,muted,exercisePage)
+    label("As funções de Parkour e QTE permanecem separadas.",14,232,432,20,11,muted,exercisePage)
+    local toggle = create("TextButton",exercisePage,{Text="",Position=UDim2.fromOffset(408,9),Size=UDim2.fromOffset(42,23),BackgroundColor3=C.surface,BorderSizePixel=0,AutoButtonColor=false,Modal=false})
+    corner(toggle,12)
+    local knob=create("Frame",toggle,{Position=UDim2.fromOffset(3,3),Size=UDim2.fromOffset(17,17),BackgroundColor3=C.text,BorderSizePixel=0})
+    corner(knob,9)
+    label("Tempo de resposta",14,43,176,18,12,muted,exercisePage)
+    local delayLabel=label("500 ms",362,43,88,18,12,nil,exercisePage)
+    delayLabel.TextXAlignment=Enum.TextXAlignment.Right
+    local sliderArea=create("Frame",exercisePage,{Position=UDim2.fromOffset(14,65),Size=UDim2.fromOffset(436,26),BackgroundTransparency=1,Active=true})
+    local sliderTrack=create("Frame",sliderArea,{Position=UDim2.new(0,6,0.5,-2),Size=UDim2.new(1,-12,0,4),BackgroundColor3=C.surface,BorderSizePixel=0})
+    corner(sliderTrack,2)
+    local sliderFill=create("Frame",sliderTrack,{Size=UDim2.new(0.25,0,1,0),BackgroundColor3=C.text,BorderSizePixel=0})
+    corner(sliderFill,2)
+    local sliderKnob=create("Frame",sliderTrack,{AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.new(0.25,0,0.5,0),Size=UDim2.fromOffset(12,12),BackgroundColor3=C.text,BorderSizePixel=0,ZIndex=3})
+    corner(sliderKnob,6)
+    create("Frame",exercisePage,{Position=UDim2.fromOffset(14,99),Size=UDim2.fromOffset(436,1),BackgroundColor3=C.line,BorderSizePixel=0})
+    local qstatus=label(allowed and "Desativado" or "Disponivel apenas no mapa EB",14,108,350,22,11,muted,exercisePage)
+    local countLabel=label("0 enviados",370,108,80,22,11,muted,exercisePage)
+    countLabel.TextXAlignment=Enum.TextXAlignment.Right
+    local function setStatusQTE(text)
+        if alive and qstatus.Text~=text then qstatus.Text=text end
+    end
+    local function refresh()
+        local target=enabled and UDim2.fromOffset(22,3) or UDim2.fromOffset(3,3)
+        if ui.qteState~=enabled then
+            ui.tween(toggle,0.18,{BackgroundColor3=enabled and C.text or C.surface},"qteToggle")
+            ui.tween(knob,0.18,{Position=target,BackgroundColor3=enabled and C.bg or C.text},"qteKnob")
+        end
+        ui.qteState=enabled
+        delayLabel.Text=tostring(delayMs).." ms"
+        sliderFill.Size=UDim2.new(delayMs/2000,0,1,0)
+        sliderKnob.Position=UDim2.new(delayMs/2000,0,0.5,0)
+        countLabel.Text=tostring(count).." enviados"
+        ui.art.navText.Exercicios.Text=enabled and "Exercícios •" or "Exercícios"
+        toggle.Active=allowed
+    end
+    local function setDelay(value)
+        if value and value==value then delayMs=math.clamp(math.floor(value+0.5),0,2000) end
+        refresh()
+    end
+    local methods={}
+    if allowed then
+        local okVirtual,virtual=pcall(function() return UIS:CreateVirtualInput() end)
+        if okVirtual and virtual then
+            table.insert(methods,{name="VirtualInput",send=function(down,key)
+                virtual:SendKey(down,Enum.KeyCode[key],false)
+            end})
+        end
+        local okVim,vim=pcall(function() return game:GetService("VirtualInputManager") end)
+        if okVim and vim then
+            table.insert(methods,{name="VirtualInputManager",send=function(down,key)
+                vim:SendKeyEvent(down,Enum.KeyCode[key],false,game)
+            end})
+        end
+    end
+    local function releaseHeld()
+        local item=held
+        held=nil
+        if item then pcall(item.method.send,false,item.key) end
+    end
+    local function sendKey(key)
+        local candidates={}
+        if backend then table.insert(candidates,backend) end
+        for _,method in ipairs(methods) do
+            if method~=backend then table.insert(candidates,method) end
+        end
+        for _,method in ipairs(candidates) do
+            local ok,err=pcall(method.send,true,key)
+            if ok then
+                backend=method
+                local item={method=method,key=key}
+                held=item
+                task.wait(0.025)
+                if held==item then
+                    held=nil
+                    local released,releaseError=pcall(method.send,false,key)
+                    if not released then return false,tostring(releaseError) end
+                end
+                return true
+            end
+            pcall(method.send,false,key)
+            warn("[EB] "..method.name..": "..tostring(err))
+        end
+        backend=nil
+        return false,"API interna de teclado indisponível"
+    end
+    local function overlayOpen()
+        if UIS:GetFocusedTextBox() then return true end
+        local ok,open=pcall(function() return GuiService.MenuIsOpen end)
+        return ok and open==true
+    end
+    local function activatePrompt(obj)
+        if type(firesignal)~="function" then return false,"Ativacao direta indisponivel" end
+        if not obj or not obj:IsA("GuiButton") then return false,"Botao indisponivel" end
+        local signal=obj.MouseButton1Click
+        if type(getconnections)=="function" then
+            local ok,items=pcall(getconnections,signal)
+            if ok and type(items)=="table" and #items==0 then return false,"Botao sem callback de clique" end
+        end
+        local ok,err=pcall(firesignal,signal)
+        return ok,err
+    end
+    local function visible(obj)
+        if not obj or not obj:IsDescendantOf(playerGui) or not obj:IsA("GuiObject") then return false end
+        if obj.AbsoluteSize.X<=0 or obj.AbsoluteSize.Y<=0 then return false end
+        local p=obj
+        while p and p~=playerGui do
+            if p:IsA("GuiObject") and not p.Visible then return false end
+            if p:IsA("ScreenGui") and not p.Enabled then return false end
+            p=p.Parent
+        end
+        return p==playerGui
+    end
+    local function register(obj)
+        if obj.Name~="InputTemplate" or not obj:IsA("ImageButton") or prompts[obj] then return end
+        sequence=sequence+1
+        prompts[obj]={seq=sequence,first=nil,key=nil,done=false}
+    end
+    local function disconnectScreen()
+        for _,c in ipairs(screenConnections) do c:Disconnect() end
+        table.clear(screenConnections)
+        table.clear(prompts)
+        screen=nil
+    end
+    local function bindScreen(target)
+        if screen==target then return end
+        disconnectScreen()
+        screen=target
+        if not screen then return end
+        table.insert(screenConnections,screen.ChildAdded:Connect(register))
+        table.insert(screenConnections,screen.ChildRemoved:Connect(function(obj) prompts[obj]=nil end))
+        for _,obj in ipairs(screen:GetChildren()) do register(obj) end
+    end
+    local function findScreen()
+        local root=playerGui:FindFirstChild("AtividadesFisicasMinigame")
+        return root and root:FindFirstChild("Screen")
+    end
+    local function setEnabled(value)
+        if value and (not allowed or mode~="idle" or exporting) then
+            setStatusQTE(not allowed and "Disponivel apenas no mapa EB" or "Finalize o Parkour primeiro")
+            return
+        end
+        generation=generation+1
+        enabled=value
+        releaseHeld()
+        for _,p in pairs(prompts) do p.first=nil end
+        setStatusQTE(enabled and "Aguardando QTE..." or "Desativado")
+        refresh()
+    end
+    disableQTE=function() if enabled then setEnabled(false) end end
+    shutdownQTE=function()
+        alive=false
+        enabled=false
+        generation=generation+1
+        releaseHeld()
+        disconnectScreen()
+    end
+    connect(toggle.Activated,function() setEnabled(not enabled) end)
+    local sliderDragging=false
+    local function updateSlider(x)
+        local width=sliderTrack.AbsoluteSize.X
+        if width<=0 then return end
+        local ratio=math.clamp((x-sliderTrack.AbsolutePosition.X)/width,0,1)
+        setDelay(math.floor(ratio*200+0.5)*10)
+    end
+    connect(sliderArea.InputBegan,function(input)
+        if input.UserInputType==Enum.UserInputType.MouseButton1 then
+            sliderDragging=true
+            updateSlider(input.Position.X)
+        end
+    end)
+    connect(UIS.InputChanged,function(input)
+        if sliderDragging and exercisePage.Visible and input.UserInputType==Enum.UserInputType.MouseMovement then updateSlider(input.Position.X) end
+    end)
+    connect(UIS.InputEnded,function(input)
+        if input.UserInputType==Enum.UserInputType.MouseButton1 then sliderDragging=false end
+    end)
+    connect(UIS.WindowFocusReleased,function() focused=false sliderDragging=false refresh() end)
+    connect(UIS.WindowFocused,function() focused=true refresh() end)
+    refresh()
+    task.spawn(function()
+        while alive and gui.Parent do
+            if enabled and (mode~="idle" or exporting) then setEnabled(false) end
+            if enabled then
+                bindScreen(findScreen())
+                local selected,record,selectedKey=nil,nil,nil
+                local t=os.clock()
+                for obj,p in pairs(prompts) do
+                    local text=obj:FindFirstChild("TextLabel")
+                    local key=text and text:IsA("TextLabel") and text.Text:match("^%s*([QE])%s*$") or nil
+                    if key and visible(obj) and visible(text) and text.TextTransparency<1 then
+                        if p.key~=key then p.key=key p.first=nil p.done=false p.retryAt=nil p.warned=nil end
+                        p.first=p.first or t
+                        if not record or p.seq>record.seq then selected,record,selectedKey=obj,p,key end
+                    else
+                        p.first=nil
+                    end
+                end
+                if record then
+                    for _,p in pairs(prompts) do
+                        if p.seq<record.seq then p.done=true end
+                    end
+                end
+                if not record then
+                    setStatusQTE("Aguardando QTE...")
+                elseif record.done then
+                    setStatusQTE("Aguardando proxima rodada...")
+                else
+                    local elapsed=(t-record.first)*1000
+                    local overlay=overlayOpen()
+                    setStatusQTE(selectedKey.."  |  "..math.floor(elapsed).." / "..delayMs.." ms")
+                    if elapsed>=delayMs and visible(selected) then
+                        local currentGeneration=generation
+                        if not record.retryAt or t>=record.retryAt then
+                            local sent,err
+                            if overlay then sent,err=activatePrompt(selected) else sent,err=sendKey(selectedKey) end
+                            if alive and currentGeneration==generation then
+                                if sent then
+                                    record.done=true
+                                    count=count+1
+                                    refresh()
+                                    setStatusQTE(overlay and "Clique solicitado: "..selectedKey or "Tecla enviada: "..selectedKey)
+                                else
+                                    record.retryAt=t+0.5
+                                    setStatusQTE(overlay and "Ativo: entrada bloqueada" or "Ativo: entrada indisponivel")
+                                    if not record.warned then record.warned=true warn("[EB] "..tostring(err)) end
+                                end
+                            end
+                        else
+                            setStatusQTE(overlay and "Ativo: entrada bloqueada" or "Ativo: aguardando entrada")
+                        end
+                    end
+                end
+                task.wait(record and 0.03 or 0.15)
+            else
+                task.wait(0.15)
+            end
+        end
+        shutdownQTE()
+    end)
+    local dragStart,dragOrigin
+    local header=create("Frame",panel,{Position=UDim2.fromOffset(8,3),Size=UDim2.fromOffset(244,44),BackgroundTransparency=1,Active=true})
+    connect(header.InputBegan,function(input)
+        if input.UserInputType==Enum.UserInputType.MouseButton1 then dragStart=input.Position dragOrigin=panel.Position end
+    end)
+    connect(UIS.InputChanged,function(input)
+        if dragStart and input.UserInputType==Enum.UserInputType.MouseMovement then
+            local d=input.Position-dragStart
+            panel.Position=UDim2.new(dragOrigin.X.Scale,dragOrigin.X.Offset+d.X,dragOrigin.Y.Scale,dragOrigin.Y.Offset+d.Y)
+        end
+    end)
+    connect(UIS.InputEnded,function(input)
+        if input.UserInputType==Enum.UserInputType.MouseButton1 then dragStart=nil end
+    end)
+end
+
+RunService:BindToRenderStep(renderName, Enum.RenderPriority.Character.Value+1, function()
+    if mode ~= "align" then return end
+    local ok, err = pcall(align, now())
+    if not ok then warn(err) endAnimations() finishReturn("Erro no retorno",false) end
+end)
+
+connect(RunService.PreSimulation, applyJointPose)
+
+local nextIdleUpdate = 0
+connect(RunService.Heartbeat, function()
+    if mode == "idle" then
+        if now() >= nextIdleUpdate then nextIdleUpdate = now()+0.10 update() end
+        return
+    end
+    if not validCharacter() then
+        if mode == "replay" then finishReplay("Personagem alterado", false)
+        else stop() end
+        return
+    end
+    if mode == "record" or mode == "step" then
+        if not appendFrame(elapsed()) then stop() setStatus("Limite de frames atingido") return end
+        if pendingStep then
+            pendingStep = false
+            freeze()
+            mode = "paused"
+            setStatus("Frame avancado | Pausado")
+        end
+    elseif mode == "replay" then
+        local t = math.min(clock, now()-replayStart)
+        local target
+        local targetIndex
+        while replayIndex <= #frames and frames[replayIndex].t <= t do
+            target = frames[replayIndex]
+            targetIndex = replayIndex
+            replayIndex = replayIndex + 1
+        end
+        if target then
+            local expected = cframe(target.CCFrame)
+            local before = (root.Position-expected.Position).Magnitude
+            root.CFrame = expected
+            root.Velocity = v3(target.VVelocity)
+            local animApplied, animMissing = applyAnimations(target)
+            local err = (root.Position-expected.Position).Magnitude
+            local tr = currentTrial
+            tr.samples[#tr.samples+1] = {t=t, frame=targetIndex, expected=vec(expected.Position), actual=vec(root.Position), error=err, beforeWriteError=before, rotation=cf(root.CFrame), anchored=root.Anchored, velocity=vec(root.AssemblyLinearVelocity), state=hum:GetState().Name, animationsApplied=animApplied, animationsMissing=animMissing, poseJointsPreviousTick=animSession and animSession.applied or nil, poseMissingPreviousTick=animSession and animSession.missing or nil}
+            tr.sum = tr.sum + err
+            tr.maxError = math.max(tr.maxError, err)
+        end
+        if replayIndex > #frames then finishReplay("Reproducao concluida", true) return end
+    end
+    update()
+end)
+connect(player.CharacterRemoving, function()
+    if mode ~= "idle" then stop() end
+end)
+update()
