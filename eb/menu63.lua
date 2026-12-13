@@ -4007,7 +4007,7 @@ do
     local GuiService = game:GetService("GuiService")
     local allowed = game.PlaceId == 73283852203739
     local enabled, alive, focused = false, true, true
-    local delayMs, count, generation, sequence = 500, 0, 0, 0
+    local delayMs, count, generation, sequence = 140, 0, 0, 0
     local exerciseLimit=0
     local actualCount=nil
     local counterSource=nil
@@ -4058,14 +4058,14 @@ do
     local knob=create("Frame",toggle,{Position=UDim2.fromOffset(3,3),Size=UDim2.fromOffset(17,17),BackgroundColor3=C.text,BorderSizePixel=0})
     corner(knob,9)
     label("Tempo de resposta",14,43,176,18,12,muted,exercisePage)
-    local delayLabel=label("500 ms",362,43,88,18,12,nil,exercisePage)
+    local delayLabel=label(tostring(delayMs).." ms",362,43,88,18,12,nil,exercisePage)
     delayLabel.TextXAlignment=Enum.TextXAlignment.Right
     local sliderArea=create("Frame",exercisePage,{Position=UDim2.fromOffset(14,65),Size=UDim2.fromOffset(436,26),BackgroundTransparency=1,Active=true})
     local sliderTrack=create("Frame",sliderArea,{Position=UDim2.new(0,6,0.5,-2),Size=UDim2.new(1,-12,0,4),BackgroundColor3=C.surface,BorderSizePixel=0})
     corner(sliderTrack,2)
-    local sliderFill=create("Frame",sliderTrack,{Size=UDim2.new(0.25,0,1,0),BackgroundColor3=C.text,BorderSizePixel=0})
+    local sliderFill=create("Frame",sliderTrack,{Size=UDim2.new(delayMs/2000,0,1,0),BackgroundColor3=C.text,BorderSizePixel=0})
     corner(sliderFill,2)
-    local sliderKnob=create("Frame",sliderTrack,{AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.new(0.25,0,0.5,0),Size=UDim2.fromOffset(12,12),BackgroundColor3=C.text,BorderSizePixel=0,ZIndex=3})
+    local sliderKnob=create("Frame",sliderTrack,{AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.new(delayMs/2000,0,0.5,0),Size=UDim2.fromOffset(12,12),BackgroundColor3=C.text,BorderSizePixel=0,ZIndex=3})
     corner(sliderKnob,6)
     create("Frame",exercisePage,{Position=UDim2.fromOffset(14,99),Size=UDim2.fromOffset(436,1),BackgroundColor3=C.line,BorderSizePixel=0})
     local qstatus=label(allowed and "Desativado" or "Disponivel apenas no mapa EB",14,108,290,22,11,muted,exercisePage)
