@@ -3745,7 +3745,7 @@ do
     end
     for i=1,#courses do
         courseButtons[i]=button(courses[i],((i-1)%2)*220,math.floor((i-1)/2)*32,216,27,function()
-            expandedCourse=expandedCourse==i and nil or i
+            if expandedCourse==i then expandedCourse=nil else expandedCourse=i end
             layoutCourses()
             updateSlots()
         end,false,courseGrid)
