@@ -694,9 +694,14 @@ do
     local level=11
     local alive=true
     local generation=0
+    local session=0
     local running=false
     local original={}
     local hiddenParts={}
+    local parts={}
+    local indices={}
+    local dirty={}
+    local watchers={}
     local dragging=nil
     local function restoreObject(obj)
         local previous=original[obj]
@@ -717,14 +722,14 @@ do
         table.clear(hiddenParts)
     end
     local function hideObject(obj,list)
+        if original[obj]~=nil then return end
         local ok,previous=pcall(function() return obj.LocalTransparencyModifier end)
         if not ok or previous==1 then return end
         local changed=pcall(function() obj.LocalTransparencyModifier=1 end)
         if changed then original[obj]=previous; list[#list+1]=obj end
     end
     local function eligible(part)
-        if not part:IsA("BasePart") or not part.Anchored or not part:IsDescendantOf(workspace) then return false end
-        if part:IsA("Terrain") then return false end
+        if not part.Anchored or not part:IsDescendantOf(workspace) then return false end
         local ancestor=part
         while ancestor and ancestor~=workspace do
             if ancestor:IsA("Camera") or ancestor:IsA("Tool") or ancestor.Name=="TASV8_StartPoint" or ancestor.Name=="JamersonTASGhost" then return false end
@@ -733,59 +738,161 @@ do
         end
         return true
     end
+    local function register(obj,markDirty)
+        if not obj:IsA("BasePart") or obj:IsA("Terrain") or indices[obj] then return end
+        if not obj:IsDescendantOf(workspace) then return end
+        parts[#parts+1]=obj
+        indices[obj]=#parts
+        if markDirty then dirty[obj]=true end
+    end
+    local function unregister(obj)
+        local i=indices[obj]
+        if not i then return end
+        local last=parts[#parts]
+        parts[i]=last
+        parts[#parts]=nil
+        indices[obj]=nil
+        dirty[obj]=nil
+        if last~=obj then
+            indices[last]=i
+            dirty[last]=true
+        end
+        restorePart(obj)
+    end
+    local function disconnectWatchers()
+        for _,c in ipairs(watchers) do c:Disconnect() end
+        table.clear(watchers)
+    end
+    local function stopWorker()
+        session+=1
+        running=false
+        disconnectWatchers()
+        table.clear(parts)
+        table.clear(indices)
+        table.clear(dirty)
+        restoreAll()
+    end
+    local function moved(a,b)
+        if not a or not b then return a~=b end
+        local delta=a-b
+        return delta:Dot(delta)>=144
+    end
+    local function origins()
+        local camera=workspace.CurrentCamera
+        local character=player.Character
+        local rootPart=character and character:FindFirstChild("HumanoidRootPart")
+        return camera and camera.CFrame.Position,rootPart and rootPart.Position
+    end
     local function outside(part,origin,characterOrigin,radius)
-        local extent=part.Size.Magnitude*0.5
-        local limit=radius+extent+(hiddenParts[part] and -12 or 12)
-        return (part.Position-origin).Magnitude>limit and (not characterOrigin or (part.Position-characterOrigin).Magnitude>limit)
+        local limit=radius+part.Size.Magnitude*0.5+(hiddenParts[part] and -12 or 12)
+        local limitSquared=limit*limit
+        local delta=part.Position-origin
+        if delta:Dot(delta)<=limitSquared then return false end
+        if characterOrigin then
+            local characterDelta=part.Position-characterOrigin
+            if characterDelta:Dot(characterDelta)<=limitSquared then return false end
+        end
+        return true
+    end
+    local function evaluate(part,origin,characterOrigin,radius,audit)
+        if not part.Parent or not part.Anchored then
+            restorePart(part)
+            return
+        end
+        local hidden=hiddenParts[part]
+        if hidden and audit and not eligible(part) then
+            restorePart(part)
+            return
+        end
+        local far=outside(part,origin,characterOrigin,radius)
+        if far and not hidden and eligible(part) then
+            local affected={}
+            hideObject(part,affected)
+            for _,child in ipairs(part:GetChildren()) do
+                if child:IsA("Decal") or child:IsA("Texture") then hideObject(child,affected) end
+            end
+            if #affected>0 then hiddenParts[part]=affected end
+        elseif not far and hidden then
+            restorePart(part)
+        end
     end
     local function startWorker()
         if running or not alive or level==11 then return end
+        session+=1
+        local token=session
         running=true
+        local function valid()
+            return alive and level<11 and session==token
+        end
+        watchers[#watchers+1]=workspace.DescendantAdded:Connect(function(obj)
+            if not valid() then return end
+            register(obj,true)
+            if obj:IsA("Decal") or obj:IsA("Texture") then
+                local hidden=hiddenParts[obj.Parent]
+                if hidden then hideObject(obj,hidden) end
+            end
+        end)
+        watchers[#watchers+1]=workspace.DescendantRemoving:Connect(function(obj)
+            if not valid() then return end
+            unregister(obj)
+            if original[obj]~=nil then restoreObject(obj) end
+        end)
         task.spawn(function()
-            local list={}
-            local refreshAt=0
-            while alive and level<11 do
+            local sliceStart=os.clock()
+            local sliceCount=0
+            local function checkpoint()
+                sliceCount+=1
+                if sliceCount>=80 or os.clock()-sliceStart>=0.0015 then
+                    task.wait()
+                    sliceCount=0
+                    sliceStart=os.clock()
+                end
+                return valid()
+            end
+            local initial=workspace:GetDescendants()
+            for _,obj in ipairs(initial) do
+                if not valid() then return end
+                register(obj,false)
+                if not checkpoint() then return end
+            end
+            initial=nil
+            local lastCamera,lastCharacter,lastGeneration=nil,nil,-1
+            local auditAt=0
+            while valid() do
+                local cameraOrigin,characterOrigin=origins()
                 local current=generation
                 local radius=distances[level]
-                if os.clock()>=refreshAt then
-                    list={}
-                    for i,obj in ipairs(workspace:GetDescendants()) do
-                        if not alive or level==11 then break end
-                        if obj:IsA("BasePart") and eligible(obj) then list[#list+1]=obj end
-                        if i%500==0 then task.wait() end
-                    end
-                    refreshAt=os.clock()+6
-                end
-                if not alive or level==11 then break end
-                for part in pairs(hiddenParts) do
-                    if not part.Parent or not part:IsDescendantOf(workspace) or not part.Anchored then restorePart(part) end
-                end
-                for i,part in ipairs(list) do
-                    if not alive or level==11 or generation~=current then break end
-                    local camera=workspace.CurrentCamera
-                    local char=player.Character
-                    local rootPart=char and char:FindFirstChild("HumanoidRootPart")
-                    if camera and part.Parent and part.Anchored then
-                        local far=outside(part,camera.CFrame.Position,rootPart and rootPart.Position,radius)
-                        if far and not hiddenParts[part] and eligible(part) then
-                            local affected={}
-                            hideObject(part,affected)
-                            for _,child in ipairs(part:GetChildren()) do
-                                if child:IsA("Decal") or child:IsA("Texture") then hideObject(child,affected) end
-                            end
-                            if #affected>0 then hiddenParts[part]=affected end
-                        elseif not far and hiddenParts[part] then
-                            restorePart(part)
+                local audit=os.clock()>=auditAt
+                if cameraOrigin and (current~=lastGeneration or audit or moved(cameraOrigin,lastCamera) or moved(characterOrigin,lastCharacter)) then
+                    local cursor=1
+                    lastCamera,lastCharacter,lastGeneration=cameraOrigin,characterOrigin,current
+                    if audit then auditAt=os.clock()+12 end
+                    sliceCount=0
+                    sliceStart=os.clock()
+                    while valid() and generation==current and cursor<=#parts do
+                        local part=parts[cursor]
+                        if part then
+                            dirty[part]=nil
+                            evaluate(part,cameraOrigin,characterOrigin,radius,audit)
                         end
-                    elseif hiddenParts[part] then
-                        restorePart(part)
+                        cursor+=1
+                        if not checkpoint() then return end
                     end
-                    if i%350==0 then task.wait() end
                 end
-                if alive and level<11 and generation==current then task.wait(0.25) end
+                if cameraOrigin and generation==current then
+                    sliceCount=0
+                    sliceStart=os.clock()
+                    while valid() and generation==current do
+                        local part=next(dirty)
+                        if not part then break end
+                        dirty[part]=nil
+                        if indices[part] then evaluate(part,cameraOrigin,characterOrigin,radius,false) end
+                        if not checkpoint() then return end
+                    end
+                end
+                if not valid() then return end
+                if generation==current then task.wait(0.2) end
             end
-            running=false
-            if not alive or level==11 then restoreAll() end
         end)
     end
     local function setLevel(nextLevel)
@@ -798,7 +905,7 @@ do
         if nextLevel==level then return end
         level=nextLevel
         generation+=1
-        if level==11 then restoreAll() else startWorker() end
+        if level==11 then stopWorker() else startWorker() end
     end
     local function seek(x)
         local ratio=math.clamp((x-control.track.AbsolutePosition.X)/math.max(1,control.track.AbsoluteSize.X),0,1)
@@ -824,7 +931,7 @@ do
         dragging=nil
         level=11
         generation+=1
-        restoreAll()
+        stopWorker()
     end
     connect(gui.Destroying,ui.restoreRenderDistance)
     setLevel(11)
