@@ -691,18 +691,24 @@ do
     local control=ui.renderDistance
     local input=game:GetService("UserInputService")
     local distances={150,200,250,300,400,500,600,750,1000,1500}
+    local CELL_SIZE=128
+    local CELL_BOUND=math.sqrt(3)*CELL_SIZE*0.5
     local level=11
     local alive=true
     local generation=0
     local session=0
     local running=false
+    local cacheReady=false
     local original={}
     local hiddenParts={}
-    local parts={}
-    local indices={}
-    local dirty={}
+    local records={}
+    local recordList={}
+    local cells={}
+    local cellList={}
+    local dirtyCells={}
     local watchers={}
     local dragging=nil
+
     local function restoreObject(obj)
         local previous=original[obj]
         if previous==nil then return end
@@ -729,7 +735,7 @@ do
         if changed then original[obj]=previous; list[#list+1]=obj end
     end
     local function eligible(part)
-        if not part.Anchored or not part:IsDescendantOf(workspace) then return false end
+        if not part.Parent or not part.Anchored or not part:IsDescendantOf(workspace) then return false end
         local ancestor=part
         while ancestor and ancestor~=workspace do
             if ancestor:IsA("Camera") or ancestor:IsA("Tool") or ancestor.Name=="TASV8_StartPoint" or ancestor.Name=="JamersonTASGhost" then return false end
@@ -738,44 +744,135 @@ do
         end
         return true
     end
-    local function register(obj,markDirty)
-        if not obj:IsA("BasePart") or obj:IsA("Terrain") or indices[obj] then return end
-        if not obj:IsDescendantOf(workspace) then return end
-        parts[#parts+1]=obj
-        indices[obj]=#parts
-        if markDirty then dirty[obj]=true end
+    local function markCell(cell)
+        cell.revision+=1
+        cell.state=nil
+        dirtyCells[cell]=true
+    end
+    local function detachRecord(rec)
+        local cell=rec.cell
+        if not cell then return end
+        local i=rec.cellIndex
+        local last=cell.members[#cell.members]
+        cell.members[i]=last
+        cell.members[#cell.members]=nil
+        if last~=rec then last.cellIndex=i end
+        rec.cell=nil
+        rec.cellIndex=nil
+        if #cell.members==0 then
+            local index=cell.index
+            local lastCell=cellList[#cellList]
+            cellList[index]=lastCell
+            cellList[#cellList]=nil
+            if lastCell~=cell then lastCell.index=index end
+            cells[cell.key]=nil
+            dirtyCells[cell]=nil
+            cell.index=nil
+            cell.revision+=1
+        else
+            markCell(cell)
+        end
+    end
+    local function attachRecord(rec,key,x,y,z)
+        local cell=cells[key]
+        if not cell then
+            cell={key=key,center=Vector3.new((x+0.5)*CELL_SIZE,(y+0.5)*CELL_SIZE,(z+0.5)*CELL_SIZE),members={},maxExtent=0,revision=0,index=#cellList+1}
+            cells[key]=cell
+            cellList[#cellList+1]=cell
+        end
+        cell.members[#cell.members+1]=rec
+        rec.cell=cell
+        rec.cellIndex=#cell.members
+        cell.maxExtent=math.max(cell.maxExtent,rec.extent)
+        markCell(cell)
+    end
+    local function syncRecord(rec)
+        local part=rec.part
+        if not eligible(part) then
+            detachRecord(rec)
+            restorePart(part)
+            return
+        end
+        local position=part.Position
+        local extent=part.Size.Magnitude*0.5
+        local x,y,z=math.floor(position.X/CELL_SIZE),math.floor(position.Y/CELL_SIZE),math.floor(position.Z/CELL_SIZE)
+        local key=x..":"..y..":"..z
+        local changed=rec.position~=position or rec.extent~=extent
+        rec.position,rec.extent=position,extent
+        if not rec.cell or rec.cell.key~=key then
+            detachRecord(rec)
+            attachRecord(rec,key,x,y,z)
+        elseif changed then
+            rec.cell.maxExtent=math.max(rec.cell.maxExtent,extent)
+            markCell(rec.cell)
+        end
+    end
+    local function register(obj)
+        if not obj:IsA("BasePart") or obj:IsA("Terrain") or records[obj] or not obj:IsDescendantOf(workspace) then return end
+        local rec={part=obj,index=#recordList+1}
+        recordList[#recordList+1]=rec
+        records[obj]=rec
+        syncRecord(rec)
+        return rec
     end
     local function unregister(obj)
-        local i=indices[obj]
-        if not i then return end
-        local last=parts[#parts]
-        parts[i]=last
-        parts[#parts]=nil
-        indices[obj]=nil
-        dirty[obj]=nil
-        if last~=obj then
-            indices[last]=i
-            dirty[last]=true
-        end
+        local rec=records[obj]
+        if not rec then return end
+        detachRecord(rec)
+        local last=recordList[#recordList]
+        recordList[rec.index]=last
+        recordList[#recordList]=nil
+        if last~=rec then last.index=rec.index end
+        records[obj]=nil
         restorePart(obj)
     end
-    local function disconnectWatchers()
-        for _,c in ipairs(watchers) do c:Disconnect() end
-        table.clear(watchers)
+    local function ensureWatchers()
+        if #watchers>0 then return end
+        watchers[#watchers+1]=workspace.DescendantAdded:Connect(function(obj)
+            if not alive then return end
+            register(obj)
+            if obj:IsA("Decal") or obj:IsA("Texture") then
+                local hidden=hiddenParts[obj.Parent]
+                if hidden then hideObject(obj,hidden) end
+            end
+        end)
+        watchers[#watchers+1]=workspace.DescendantRemoving:Connect(function(obj)
+            if not alive then return end
+            unregister(obj)
+            if original[obj]~=nil then
+                local list=hiddenParts[obj.Parent]
+                if list then
+                    local i=table.find(list,obj)
+                    if i then table.remove(list,i) end
+                end
+                restoreObject(obj)
+            end
+        end)
     end
-    local function stopWorker()
+    local function stopWorker(clearCache)
         session+=1
         running=false
-        disconnectWatchers()
-        table.clear(parts)
-        table.clear(indices)
-        table.clear(dirty)
         restoreAll()
+        if clearCache then
+            for _,c in ipairs(watchers) do c:Disconnect() end
+            table.clear(watchers)
+            table.clear(records)
+            table.clear(recordList)
+            table.clear(cells)
+            table.clear(cellList)
+            table.clear(dirtyCells)
+            cacheReady=false
+        else
+            for _,cell in ipairs(cellList) do
+                cell.state=nil
+                dirtyCells[cell]=true
+            end
+        end
     end
     local function moved(a,b)
         if not a or not b then return a~=b end
         local delta=a-b
-        return delta:Dot(delta)>=144
+        return delta:Dot(delta)>=64
     end
     local function origins()
         local camera=workspace.CurrentCamera
@@ -783,115 +880,160 @@ do
         local rootPart=character and character:FindFirstChild("HumanoidRootPart")
         return camera and camera.CFrame.Position,rootPart and rootPart.Position
     end
-    local function outside(part,origin,characterOrigin,radius)
-        local limit=radius+part.Size.Magnitude*0.5+(hiddenParts[part] and -12 or 12)
-        local limitSquared=limit*limit
-        local delta=part.Position-origin
-        if delta:Dot(delta)<=limitSquared then return false end
-        if characterOrigin then
-            local characterDelta=part.Position-characterOrigin
-            if characterDelta:Dot(characterDelta)<=limitSquared then return false end
-        end
-        return true
+    local function within(position,origin,limit)
+        local delta=position-origin
+        return delta:Dot(delta)<=limit*limit
     end
-    local function evaluate(part,origin,characterOrigin,radius,audit)
-        if not part.Parent or not part.Anchored then
-            restorePart(part)
+    local function outside(rec,origin,characterOrigin,radius)
+        local limit=radius+rec.extent+(hiddenParts[rec.part] and -12 or 12)
+        return not within(rec.position,origin,limit) and (not characterOrigin or not within(rec.position,characterOrigin,limit))
+    end
+    local function classify(cell,origin,characterOrigin,radius)
+        local outer=radius+CELL_BOUND+cell.maxExtent+12
+        if not within(cell.center,origin,outer) and (not characterOrigin or not within(cell.center,characterOrigin,outer)) then return "far" end
+        local inner=radius-CELL_BOUND-12
+        if inner>0 and (within(cell.center,origin,inner) or (characterOrigin and within(cell.center,characterOrigin,inner))) then return "near" end
+        return "edge"
+    end
+    local function apply(rec,far)
+        local part=rec.part
+        if not far then
+            if hiddenParts[part] then restorePart(part) end
             return
         end
-        local hidden=hiddenParts[part]
-        if hidden and audit and not eligible(part) then
-            restorePart(part)
+        if hiddenParts[part] then
+            if not part.Parent or not part.Anchored then restorePart(part) end
             return
         end
-        local far=outside(part,origin,characterOrigin,radius)
-        if far and not hidden and eligible(part) then
-            local affected={}
-            hideObject(part,affected)
-            for _,child in ipairs(part:GetChildren()) do
-                if child:IsA("Decal") or child:IsA("Texture") then hideObject(child,affected) end
-            end
-            if #affected>0 then hiddenParts[part]=affected end
-        elseif not far and hidden then
-            restorePart(part)
+        if not eligible(part) then return end
+        local affected={}
+        hideObject(part,affected)
+        for _,child in ipairs(part:GetChildren()) do
+            if child:IsA("Decal") or child:IsA("Texture") then hideObject(child,affected) end
         end
+        if #affected>0 then hiddenParts[part]=affected end
     end
     local function startWorker()
         if running or not alive or level==11 then return end
         session+=1
         local token=session
         running=true
+        ensureWatchers()
         local function valid()
             return alive and level<11 and session==token
         end
-        watchers[#watchers+1]=workspace.DescendantAdded:Connect(function(obj)
-            if not valid() then return end
-            register(obj,true)
-            if obj:IsA("Decal") or obj:IsA("Texture") then
-                local hidden=hiddenParts[obj.Parent]
-                if hidden then hideObject(obj,hidden) end
-            end
-        end)
-        watchers[#watchers+1]=workspace.DescendantRemoving:Connect(function(obj)
-            if not valid() then return end
-            unregister(obj)
-            if original[obj]~=nil then restoreObject(obj) end
-        end)
         task.spawn(function()
             local sliceStart=os.clock()
             local sliceCount=0
+            local frameAverage=1/60
+            local budget=0.0018
+            local maxBatch=240
+            local function resetSlice()
+                sliceStart=os.clock()
+                sliceCount=0
+            end
             local function checkpoint()
                 sliceCount+=1
-                if sliceCount>=80 or os.clock()-sliceStart>=0.0015 then
-                    task.wait()
-                    sliceCount=0
-                    sliceStart=os.clock()
+                if sliceCount>=maxBatch or (sliceCount%16==0 and os.clock()-sliceStart>=budget) then
+                    local dt=RunService.Heartbeat:Wait()
+                    if not valid() then return false end
+                    if dt>0 and dt<0.25 then frameAverage=frameAverage*0.85+dt*0.15 end
+                    local headroom=math.clamp((0.030-frameAverage)/0.014,0,1)
+                    budget=0.0008+0.0022*headroom
+                    maxBatch=math.floor(100+500*headroom)
+                    resetSlice()
                 end
                 return valid()
             end
-            local initial=workspace:GetDescendants()
-            for _,obj in ipairs(initial) do
-                if not valid() then return end
-                register(obj,false)
-                if not checkpoint() then return end
+            local fresh=not cacheReady
+            if fresh then
+                local initial=workspace:GetDescendants()
+                local cameraOrigin,characterOrigin=origins()
+                local initialGeneration=generation
+                for _,obj in ipairs(initial) do
+                    if not valid() then return end
+                    if initialGeneration~=generation then
+                        cameraOrigin,characterOrigin=origins()
+                        initialGeneration=generation
+                    end
+                    local rec=register(obj)
+                    if rec and rec.cell and cameraOrigin then
+                        apply(rec,outside(rec,cameraOrigin,characterOrigin,distances[level]))
+                    end
+                    if not checkpoint() then return end
+                end
+                initial=nil
+                cacheReady=true
             end
-            initial=nil
             local lastCamera,lastCharacter,lastGeneration=nil,nil,-1
-            local auditAt=0
+            local auditAt=os.clock()+(fresh and 12 or 1)
+            local auditCursor=nil
             while valid() do
                 local cameraOrigin,characterOrigin=origins()
                 local current=generation
                 local radius=distances[level]
-                local audit=os.clock()>=auditAt
-                if cameraOrigin and (current~=lastGeneration or audit or moved(cameraOrigin,lastCamera) or moved(characterOrigin,lastCharacter)) then
-                    local cursor=1
-                    lastCamera,lastCharacter,lastGeneration=cameraOrigin,characterOrigin,current
-                    if audit then auditAt=os.clock()+12 end
-                    sliceCount=0
-                    sliceStart=os.clock()
-                    while valid() and generation==current and cursor<=#parts do
-                        local part=parts[cursor]
-                        if part then
-                            dirty[part]=nil
-                            evaluate(part,cameraOrigin,characterOrigin,radius,audit)
-                        end
-                        cursor+=1
-                        if not checkpoint() then return end
+                local full=current~=lastGeneration or moved(cameraOrigin,lastCamera) or moved(characterOrigin,lastCharacter)
+                if cameraOrigin and (full or next(dirtyCells)~=nil) then
+                    local work={}
+                    if full then
+                        work=table.clone(cellList)
+                        lastCamera,lastCharacter,lastGeneration=cameraOrigin,characterOrigin,current
+                    else
+                        for cell in pairs(dirtyCells) do work[#work+1]=cell end
                     end
-                end
-                if cameraOrigin and generation==current then
-                    sliceCount=0
-                    sliceStart=os.clock()
-                    while valid() and generation==current do
-                        local part=next(dirty)
-                        if not part then break end
-                        dirty[part]=nil
-                        if indices[part] then evaluate(part,cameraOrigin,characterOrigin,radius,false) end
+                    resetSlice()
+                    for _,cell in ipairs(work) do
+                        if not valid() then return end
+                        if generation~=current then break end
+                        if cell.index then
+                            local state=classify(cell,cameraOrigin,characterOrigin,radius)
+                            if dirtyCells[cell] or state=="edge" or cell.state~=state then
+                                local revision=cell.revision
+                                cell.state=nil
+                                dirtyCells[cell]=true
+                                local cursor=1
+                                while cursor<=#cell.members do
+                                    if not valid() then return end
+                                    if generation~=current or cell.revision~=revision then break end
+                                    local rec=cell.members[cursor]
+                                    if rec and rec.cell==cell then
+                                        if state=="far" then apply(rec,true)
+                                        elseif state=="near" then apply(rec,false)
+                                        else apply(rec,outside(rec,cameraOrigin,characterOrigin,radius)) end
+                                    end
+                                    cursor+=1
+                                    if not checkpoint() then return end
+                                end
+                                if generation==current and cell.index and cell.revision==revision and cursor>#cell.members then
+                                    cell.state=state
+                                    dirtyCells[cell]=nil
+                                end
+                            end
+                        end
                         if not checkpoint() then return end
                     end
                 end
                 if not valid() then return end
-                if generation==current then task.wait(0.2) end
+                if generation==current then
+                    if not auditCursor and os.clock()>=auditAt then auditCursor=1 end
+                    if auditCursor then
+                        resetSlice()
+                        local count=0
+                        while auditCursor<=#recordList and count<maxBatch and generation==current do
+                            local rec=recordList[auditCursor]
+                            if rec then syncRecord(rec) end
+                            auditCursor+=1
+                            count+=1
+                            if not checkpoint() then return end
+                        end
+                        if auditCursor>#recordList then auditCursor=nil; auditAt=os.clock()+12 end
+                    end
+                    if auditCursor or next(dirtyCells)~=nil then
+                        RunService.Heartbeat:Wait()
+                    else
+                        task.wait(0.10)
+                    end
+                end
             end
         end)
     end
@@ -905,7 +1047,7 @@ do
         if nextLevel==level then return end
         level=nextLevel
         generation+=1
-        if level==11 then stopWorker() else startWorker() end
+        if level==11 then stopWorker(false) else startWorker() end
     end
     local function seek(x)
         local ratio=math.clamp((x-control.track.AbsolutePosition.X)/math.max(1,control.track.AbsoluteSize.X),0,1)
@@ -931,7 +1073,7 @@ do
         dragging=nil
         level=11
         generation+=1
-        stopWorker()
+        stopWorker(true)
     end
     connect(gui.Destroying,ui.restoreRenderDistance)
     setLevel(11)
