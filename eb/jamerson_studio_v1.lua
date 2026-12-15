@@ -134,7 +134,8 @@ local combat=page("Combate","Treinamento visual nativo",173)
 local volvers=page("Volver's","Verificação dos comandos",215)
 local opt=page("Otimização","Recursos gráficos locais",257)
 local settings=page("Configurações","Preferências da sessão",299)
-local reopen=button(gui,"Jamerson",12,12,100,30,function() panel.Visible=not panel.Visible end)
+local reopen
+reopen=button(gui,"Jamerson",12,12,100,30,function() panel.Visible=true; reopen.Visible=false end)
 reopen.Visible=false
 button(panel,"—",564,13,32,30,function() panel.Visible=false; reopen.Visible=true end)
 button(panel,"X",602,13,32,30,function() gui:Destroy() end)
@@ -408,7 +409,7 @@ toggle(opt,"Reduzir partículas e efeitos",7,function(v)
     else restoreEffects() end
 end)
 connect(workspace.DescendantAdded,applyEffect)
-toggle(opt,"Desativar sombras",39,function(v) Lighting.GlobalShadows=v and false or originalShadows end)
+toggle(opt,"Desativar sombras",39,function(v) if v then Lighting.GlobalShadows=false else Lighting.GlobalShadows=originalShadows end end)
 label(opt,"Alterações locais e reversíveis. Nenhum modelo do jogo é removido.",14,91,436,48,13,palette.muted)
 label(settings,"Atalho: Right Shift",14,10,436,30,15)
 label(settings,"Percursos e preferências são mantidos somente durante a sessão. A edição não utiliza APIs de executor.",14,55,436,70,13,palette.muted)
