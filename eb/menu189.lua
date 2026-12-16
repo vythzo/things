@@ -629,6 +629,7 @@ do
 end
 local parkourPage=makePage("TAS")
 ui.parkourPage=makePage("Parkours")
+ui.parkourPage.Size=UDim2.fromOffset(464,304)
 ui.settingsPage=makePage("Settings")
 ui.optimizationPage=makePage("Optimization")
 ui.combatPage=makePage("Combat")
@@ -4053,11 +4054,11 @@ do
     end
     function m.preparePage(page,key)
         if m.sections[key] then return m.sections[key] end
-        local split=key=="Optimization" and 80 or key=="Exercicios" and 164 or key=="Parkour" and 68 or key=="Others" and 242 or (key=="Settings" or key=="Parkours" or key=="Combat" or key=="Volvers") and 286 or 126
+        local split=key=="Optimization" and 80 or key=="Exercicios" and 164 or key=="Parkour" and 68 or key=="Others" and 242 or key=="Parkours" and 240 or (key=="Settings" or key=="Combat" or key=="Volvers") and 286 or 126
         local sections={}
         for i=1,2 do
             local y=i==1 and 0 or split
-            sections[i]={y=y,height=i==1 and split or 286-split}
+            sections[i]={y=y,height=i==1 and split or (key=="Parkours" and 304 or 286)-split}
         end
         local children=page:GetChildren()
         for _,child in ipairs(children) do
@@ -6083,8 +6084,8 @@ function ui.setupAutoTimer(page,onTimerStarted)
         end
         return found,value
     end
-    label("Auto Timer",14,221,290,23,11,muted,page)
-    ui.parkourSwitch(page,"AutoTimer",221,function(value)
+    label("Auto Timer",14,244,290,23,12,muted,page)
+    ui.parkourSwitch(page,"AutoTimer",244,function(value)
         autoTimer=value
         table.clear(candidates)
         timerActive=false
@@ -6120,8 +6121,8 @@ function ui.setupAutoSelection(page,findNearest,selectNearest)
     local enabled=false
     local nextCheck=0
     local lastSlot,lastId
-    label("Auto Seleção",14,245,290,23,11,muted,page)
-    ui.parkourSwitch(page,"AutoSelection",245,function(value)
+    label("Auto Seleção",14,276,290,23,12,muted,page)
+    ui.parkourSwitch(page,"AutoSelection",276,function(value)
         enabled=value
         lastSlot,lastId=nil,nil
         nextCheck=0
@@ -6177,7 +6178,7 @@ do
     local runButtons,slotButtons={},{}
     local slotViews={}
     local chooseConnections={}
-    local message=label("Selecione um percurso e sua variante.",14,269,436,15,10,muted,page)
+    local message=label("Selecione um percurso e sua variante.",14,217,436,13,10,muted,page)
     local configMessage=label("",14,262,436,16,10,muted,ui.settingsPage)
     local action=Instance.new("TextButton",gui)
     action.Name="ParkourAction"
@@ -6372,11 +6373,13 @@ do
         if updateSlots then updateSlots() end
     end
     connect(action.Activated,function() activateCourse(false) end)
-    local bg=ui.surface(page,0,0,464,286,nil,10,true)
+    local bg=ui.surface(page,0,0,464,232,nil,10,true)
     bg.ZIndex=1
+    ui.surface(page,0,240,464,64,nil,10,true)
+    ui.surface(page,14,271,436,1,Color3.fromRGB(43,43,47))
     local courseGrid=Instance.new("Frame",page)
-    courseGrid.Position=UDim2.fromOffset(14,30)
-    courseGrid.Size=UDim2.fromOffset(436,220)
+    courseGrid.Position=UDim2.fromOffset(14,26)
+    courseGrid.Size=UDim2.fromOffset(436,190)
     courseGrid.BackgroundTransparency=1
     variantPanel=ui.surface(courseGrid,0,0,436,92,Color3.fromRGB(38,38,38),8,true)
     variantPanel.Visible=false
