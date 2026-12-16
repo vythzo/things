@@ -7128,7 +7128,7 @@ do
         return found,value
     end
     local timerButton
-    label("Iniciar com timer HD Admin",14,225,290,26,11,muted,page)
+    label("Auto Timer",14,225,290,26,11,muted,page)
     timerButton=button("Desativado",337,225,113,26,function()
         autoTimer=not autoTimer
         timerButton.Text=autoTimer and "Ativado" or "Desativado"
