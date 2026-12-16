@@ -87,11 +87,37 @@ ui.sessionStarted=os.clock()
 -- [JM-DOC] [JM-02] PREFERÊNCIAS
 -- [JM-DOC] Valores padrão, validação e persistência das configurações locais. Alterações de interface não devem mudar os tipos desses valores.
 -- [JM-DOC] =============================================================
+-- Os perfis prontos são independentes dos últimos ajustes personalizados.
+ui.distanceChoices={75,100,125,150,200,250,300,400,500,600,750,1000,1500,0}
+ui.optimizationDefaults={
+    sceneLevel=14,playerLevel=14,hidePlayers=false,removeClones=false,
+    particles=false,snow=false,wind=false,transparency=false,postFX=false,liteMode=false
+}
+do
+    local function preset(sceneLevel,playerLevel,extra)
+        local result=table.clone(ui.optimizationDefaults)
+        result.sceneLevel,result.playerLevel=sceneLevel,playerLevel
+        for _,name in ipairs(extra) do result[name]=true end
+        return result
+    end
+    ui.optimizationProfiles={
+        preset(7,14,{"snow","wind","liteMode"}),
+        preset(4,7,{"particles","snow","wind","postFX","liteMode"}),
+        preset(1,4,{"particles","snow","wind","postFX","transparency","liteMode"})
+    }
+    function ui.currentOptimization()
+        return ui.optimizationProfiles[ui.preferences.profile] or ui.preferences
+    end
+end
 do
     local path="Jamerson_Menu_Preferences.json"
-    local defaults={renderLevel=11,hidePlayers=false,removeClones=false,particles=false,snow=false,wind=false,autoExercise=false,exerciseDelay=140,exerciseLimit=0}
+    local defaults=table.clone(ui.optimizationDefaults)
+    defaults.profile=4
+    defaults.autoExercise=false
+    defaults.exerciseDelay=140
+    defaults.exerciseLimit=0
     local values=table.clone(defaults)
-    local ranges={renderLevel={1,11},exerciseDelay={0,2000},exerciseLimit={0,999999}}
+    local ranges={profile={1,4},sceneLevel={1,#ui.distanceChoices},playerLevel={1,#ui.distanceChoices},exerciseDelay={0,2000},exerciseLimit={0,999999}}
     local available=type(readfile)=="function" and type(writefile)=="function"
     local dirty=false
     local queued=false
@@ -109,13 +135,19 @@ do
     if available then
         local ok,data=pcall(function() return HttpService:JSONDecode(readfile(path)) end)
         if ok and type(data)=="table" then
+            -- Migração dos 11 níveis anteriores. O antigo nível 1 ainda representa 150 studs.
+            if data.sceneLevel==nil and type(data.renderLevel)=="number" then
+                data.sceneLevel=math.clamp(data.renderLevel,1,11)+3
+            end
             for key in pairs(defaults) do values[key]=normalize(key,data[key]) end
         end
     end
     ui.preferences=values
     ui.flushPreferences=function()
         if not available or not dirty then return end
-        local ok,err=pcall(function() writefile(path,HttpService:JSONEncode(values)) end)
+        local saved=table.clone(values)
+        saved.renderLevel=math.max(1,values.sceneLevel-3)
+        local ok,err=pcall(function() writefile(path,HttpService:JSONEncode(saved)) end)
         if ok then dirty=false else warn("[Jamerson] Não foi possível salvar preferências: "..tostring(err)) end
     end
     ui.savePreference=function(key,value)
@@ -147,6 +179,14 @@ do
     playerGui:SetAttribute("JamersonExecCount",ui.serverExecutions)
 end
 -- [JM-DOC] Cria uma animação de propriedades; o canal permite cancelar a animação anterior do mesmo elemento.
+ui.liteMode=ui.currentOptimization().liteMode==true
+function ui.setLiteMode(enabled)
+    enabled=enabled==true
+    if ui.liteMode==enabled then return end
+    ui.liteMode=enabled
+    if ui.refreshPanelBorder then ui.refreshPanelBorder() end
+    if ui.refreshMiniMode then ui.refreshMiniMode() end
+end
 function ui.tween(obj, duration, props, channel)
     if channel and ui.tweens[channel] then ui.tweens[channel]:Cancel() end
     local t = ui.tweenService:Create(obj,TweenInfo.new(duration,Enum.EasingStyle.Quint,Enum.EasingDirection.Out),props)
@@ -183,8 +223,17 @@ do
     edgeGradient.Rotation=0
     edgeGradient.Parent=outline
     local edgeTween=ui.tweenService:Create(edgeGradient,TweenInfo.new(9,Enum.EasingStyle.Linear,Enum.EasingDirection.InOut,-1,false),{Rotation=360})
+    function ui.refreshPanelBorder()
+        if not ui.liteMode and gui.Enabled and panel.Visible then
+            edgeTween:Play()
+        else
+            edgeTween:Pause()
+        end
+    end
+    panel:GetPropertyChangedSignal("Visible"):Connect(ui.refreshPanelBorder)
+    gui:GetPropertyChangedSignal("Enabled"):Connect(ui.refreshPanelBorder)
     gui.Destroying:Connect(function() edgeTween:Cancel() end)
-    edgeTween:Play()
+    ui.refreshPanelBorder()
 end
 ui.scale=Instance.new("UIScale",panel)
 -- [JM-DOC] Ajusta o tamanho/posição do painel à área disponível na tela.
@@ -322,7 +371,18 @@ function ui.art.pixels(data,side,logo)
     return data,colors
 end
 -- [JM-DOC] Desenha a arte do menu no contêiner indicado.
+ui.art.images={}
 function ui.art.draw(parent,data,side,isLogo,z,circular)
+    local function display(content)
+        local image=Instance.new("ImageLabel")
+        image.BackgroundTransparency=1
+        image.Size=UDim2.fromScale(1,1)
+        image.ZIndex=z
+        image.ImageContent=content
+        image.Parent=parent
+    end
+    local cached=ui.art.images[data]
+    if cached then display(cached); return end
     local pixels,colors=ui.art.pixels(data,side,isLogo)
     if circular then
         local masked={}
@@ -334,8 +394,8 @@ function ui.art.draw(parent,data,side,isLogo,z,circular)
         end
         pixels=table.concat(masked)
     end
-    local editable,image
-    local ok=pcall(function()
+    local editable
+    local ok=cached==nil and pcall(function()
         local size=Vector2.new(side,side)
         editable=game:GetService("AssetService"):CreateEditableImage({Size=size})
         assert(editable)
@@ -345,20 +405,34 @@ function ui.art.draw(parent,data,side,isLogo,z,circular)
             for k=1,4 do buffer.writeu8(bytes,(i-1)*4+k-1,rgba[k]) end
         end
         editable:WritePixelsBuffer(Vector2.zero,size,bytes)
-        image=Instance.new("ImageLabel")
-        image.BackgroundTransparency=1
-        image.Size=UDim2.fromScale(1,1)
-        image.ZIndex=z
-        image.ImageContent=Content.fromObject(editable)
-        image.Parent=parent
+        local content=Content.fromObject(editable)
+        display(content)
+        ui.art.images[data]=content
     end)
     if ok then
         table.insert(ui.art.live,editable)
         return
     end
-    if image then image:Destroy() end
+    ui.art.images[data]=false
     if editable then pcall(function() editable:Destroy() end) end
+    -- Evita centenas de retângulos por logotipo quando EditableImage falha.
+    if isLogo and side>14 then
+        local sampled={}
+        for y=0,13 do
+            local offset=math.floor((y+0.5)*side/14)*side
+            for x=0,13 do
+                local i=offset+math.floor((x+0.5)*side/14)+1
+                sampled[#sampled+1]=pixels:sub(i,i)
+            end
+        end
+        pixels=table.concat(sampled)
+        side=14
+    elseif not isLogo then
+        pixels=pixels:gsub("[0-3]","."):gsub("[4-9]","8"):gsub("[a-f]","f")
+    end
+    local previous={}
     for y=0,side-1 do
+        local current={}
         local x=0
         while x<side do
             local key=pixels:sub(y*side+x+1,y*side+x+1)
@@ -366,20 +440,27 @@ function ui.art.draw(parent,data,side,isLogo,z,circular)
             while finish<side and pixels:sub(y*side+finish+1,y*side+finish+1)==key do finish=finish+1 end
             local rgba=colors[key]
             if rgba[4]>0 then
-                local f=Instance.new("Frame")
-                f.BorderSizePixel=0
-                f.BackgroundColor3=Color3.fromRGB(rgba[1],rgba[2],rgba[3])
-                f.BackgroundTransparency=1-rgba[4]/255
-                f.Position=UDim2.fromScale(x/side,y/side)
-                f.Size=UDim2.fromScale((finish-x)/side,1/side)
-                f.ZIndex=z
-                f.Parent=parent
+                local run=previous[x]
+                if not run or run.key~=key or run.finish~=finish then
+                    local f=Instance.new("Frame")
+                    f.BorderSizePixel=0
+                    f.BackgroundColor3=Color3.fromRGB(rgba[1],rgba[2],rgba[3])
+                    f.BackgroundTransparency=1-rgba[4]/255
+                    f.Position=UDim2.fromScale(x/side,y/side)
+                    f.ZIndex=z
+                    run={frame=f,key=key,finish=finish,y=y}
+                end
+                run.frame.Size=UDim2.fromScale((finish-x)/side,(y-run.y+1)/side)
+                if run.y==y then run.frame.Parent=parent end
+                current[x]=run
             end
             x=finish
         end
+        previous=current
     end
 end
 gui.Destroying:Connect(function()
+    table.clear(ui.art.images)
     for _,asset in ipairs(ui.art.live) do pcall(function() asset:Destroy() end) end
     table.clear(ui.art.live)
 end)
@@ -716,63 +797,97 @@ ui.surface(ui.othersPage,0,0,464,232,nil,10,true)
 ui.surface(ui.othersPage,0,242,464,44,nil,10,true)
 -- [JM-DOC] =============================================================
 -- [JM-DOC] [JM-06] OTIMIZAÇÃO: CONTROLES
--- [JM-DOC] Interface de distância de renderização e switches de efeitos visuais.
+-- [JM-DOC] Perfis fixos no topo e lista rolável de distâncias, opções e restauração.
 -- [JM-DOC] =============================================================
 do
     local page=ui.optimizationPage
     local C={surface=Color3.fromRGB(36,36,40),line=Color3.fromRGB(48,48,51),text=Color3.fromRGB(235,235,239)}
-    ui.surface(page,0,0,464,70,nil,10,true)
-    label("Distância de renderização",14,7,336,25,15,nil,page).Font=Enum.Font.GothamBold
-    local badge=ui.surface(page,362,8,88,24,Color3.fromRGB(43,43,47),6)
-    local value=label("Normal",0,0,88,24,12,nil,badge)
-    value.TextXAlignment=Enum.TextXAlignment.Center
-    local hit=Instance.new("Frame",page)
-    hit.Name="DistanceSlider"
-    hit.Position=UDim2.fromOffset(14,34)
-    hit.Size=UDim2.fromOffset(436,26)
-    hit.BackgroundTransparency=1
-    hit.BorderSizePixel=0
-    hit.Active=true
-    local track=ui.surface(hit,0,0,424,4,C.surface,2)
-    track.Position=UDim2.new(0,6,0.5,-2)
-    track.Size=UDim2.new(1,-12,0,4)
-    local fill=ui.surface(track,0,0,424,4,C.text,2)
-    fill.Size=UDim2.fromScale(1,1)
-    local knob=ui.surface(track,424,2,12,12,C.text,6)
-    knob.AnchorPoint=Vector2.new(0.5,0.5)
-    knob.Position=UDim2.new(1,0,0.5,0)
-    knob.ZIndex=3
-    ui.renderDistance={value=value,track=track,fill=fill,knob=knob,hit=hit}
-    ui.surface(page,0,80,464,206,nil,10,true)
-    -- [JM-DOC] Cria o cabeçalho de uma categoria de otimização.
-    local function category(title,y,lineX)
-        label(title,14,y,lineX-22,16,11,muted,page).Font=Enum.Font.GothamBold
-        ui.surface(page,lineX,y+8,450-lineX,1,C.line)
+    local cfg={buttons={},toggles={},sliders={}}
+    ui.optimization=cfg
+    local function buttonAt(parent,name,title,x,y,w,h)
+        local b=Instance.new("TextButton")
+        b.Name=name
+        b.Position=UDim2.fromOffset(x,y)
+        b.Size=UDim2.fromOffset(w,h)
+        b.BackgroundColor3=C.surface
+        b.BorderSizePixel=0
+        b.Font=Enum.Font.GothamBold
+        b.TextSize=12
+        b.TextColor3=C.text
+        b.Text=title
+        b.AutoButtonColor=false
+        Instance.new("UICorner",b).CornerRadius=UDim.new(0,7)
+        b.Parent=parent
+        return b
     end
-    ui.visualOptions={}
-    -- [JM-DOC] Cria uma opção de otimização e seus elementos de controle.
-    local function option(name,title,y)
-        label(title,14,y,374,23,12,nil,page)
-        local toggle=Instance.new("TextButton",page)
-        toggle.Name=name
-        toggle.Position=UDim2.fromOffset(408,y)
-        toggle.Size=UDim2.fromOffset(42,23)
-        toggle.BackgroundColor3=C.surface
-        toggle.BorderSizePixel=0
-        toggle.Text=""
-        toggle.AutoButtonColor=false
-        toggle.Modal=false
-        Instance.new("UICorner",toggle).CornerRadius=UDim.new(0,12)
-        local toggleKnob=ui.surface(toggle,3,3,17,17,C.text,9)
-        return {toggle=toggle,knob=toggleKnob}
+    ui.surface(page,0,0,464,48,nil,10,true)
+    local x=9
+    for i,entry in ipairs({{"Equilibrado",104},{"Desempenho",114},{"Ultra leve",91},{"Personalizado",122}}) do
+        cfg.buttons[i]=buttonAt(page,"Profile"..i,entry[1],x,9,entry[2],30)
+        x+=entry[2]+5
     end
-    category("PERSONAGENS",88,116)
-    ui.hidePlayersControl=option("HidePlayers","Ocultar jogadores",108)
-    ui.removeClonesControl=option("RemoveClones","Remover clones",139)
-    category("AMBIENTE",169,90)
-    ui.visualOptions.particles=option("HideParticles","Ocultar partículas",189)
-    ui.visualOptions.snow=option("RemoveSnow","Remover neve",220)
-    ui.visualOptions.wind=option("RemoveWind","Remover vento",251)
+    ui.surface(page,0,58,464,228,nil,10,true)
+    local list=Instance.new("ScrollingFrame")
+    list.Name="OptimizationList"
+    list.BackgroundTransparency=1
+    list.BorderSizePixel=0
+    list.Position=UDim2.fromOffset(8,64)
+    list.Size=UDim2.fromOffset(450,216)
+    list.ScrollingDirection=Enum.ScrollingDirection.Y
+    list.ScrollBarThickness=3
+    list.ScrollBarImageColor3=muted
+    list.CanvasSize=UDim2.fromOffset(0,590)
+    list.Parent=page
+    cfg.list=list
+    local function section(title,y,width)
+        label(title,8,y,width,18,11,muted,list).Font=Enum.Font.GothamBold
+        ui.surface(list,16+width,y+9,423-width,1,C.line)
+    end
+    local function slider(key,title,y)
+        local name=label(title,8,y,308,22,13,nil,list)
+        local badge=ui.surface(list,347,y,92,22,C.surface,6)
+        local value=label("Normal",0,0,92,22,12,nil,badge)
+        value.TextXAlignment=Enum.TextXAlignment.Center
+        local hit=Instance.new("Frame",list)
+        hit.Name=key
+        hit.Position=UDim2.fromOffset(8,y+22)
+        hit.Size=UDim2.fromOffset(431,26)
+        hit.BackgroundTransparency=1
+        hit.Active=true
+        local track=ui.surface(hit,6,11,419,4,C.surface,2)
+        local fill=ui.surface(track,0,0,419,4,C.text,2)
+        local knob=ui.surface(track,419,2,12,12,C.text,6)
+        knob.AnchorPoint=Vector2.new(0.5,0.5)
+        knob.ZIndex=3
+        cfg.sliders[key]={name=name,value=value,track=track,fill=fill,knob=knob,hit=hit}
+    end
+    local function option(key,title,y)
+        local toggle=buttonAt(list,key,title,8,y,431,30)
+        toggle.TextXAlignment=Enum.TextXAlignment.Left
+        toggle.BackgroundTransparency=1
+        toggle.Font=Enum.Font.GothamMedium
+        toggle.TextSize=13
+        local track=ui.surface(toggle,389,4,42,22,C.surface,11)
+        local knob=ui.surface(track,3,3,16,16,C.text,8)
+        cfg.toggles[key]={button=toggle,track=track,knob=knob}
+    end
+    section("DISTÂNCIA",2,68)
+    slider("sceneLevel","Cenário",26)
+    slider("playerLevel","Jogadores",78)
+    section("PERSONAGENS",136,99)
+    option("hidePlayers","Ocultar jogadores",159)
+    option("removeClones","Remover clones",190)
+    section("AMBIENTE",233,65)
+    option("particles","Ocultar partículas",255)
+    option("snow","Remover neve",286)
+    option("wind","Remover vento",317)
+    section("GRÁFICOS",359,65)
+    option("transparency","Reduzir transparências decorativas",381)
+    option("postFX","Remover pós-processamento",412)
+    section("SISTEMA",455,56)
+    option("liteMode","Modo leve do menu",477)
+    label("Reduz animações e atualizações em segundo plano.",8,507,430,20,11,muted,list)
+    cfg.reset=buttonAt(list,"ResetOptimization","Restaurar padrão",8,542,431,34)
 end
 local exercisePage=makePage("Exercicios")
 ui.surface(parkourPage,0,0,464,58,nil,10,true)
@@ -931,18 +1046,27 @@ end
 -- [JM-DOC] [JM-08] OTIMIZAÇÃO: RENDERIZAÇÃO
 -- [JM-DOC] Estado e atualização dos elementos visuais por distância; restauração ao desativar.
 -- [JM-DOC] =============================================================
+-- Distância, ambiente e clones compartilham a mesma lista, sem reter o mapa em repouso.
 do
-    local control=ui.renderDistance
-    local input=game:GetService("UserInputService")
-    local distances={150,200,250,300,400,500,600,750,1000,1500}
-    local CELL_SIZE=128
+    local snapshot
+    function ui.mapSnapshot()
+        if not snapshot then
+            snapshot=workspace:GetDescendants()
+            task.delay(0,function() snapshot=nil end)
+        end
+        return snapshot
+    end
+end
+do
+    local distances=ui.distanceChoices
+    local NORMAL=#distances
+    local CELL_SIZE=80
     local CELL_BOUND=math.sqrt(3)*CELL_SIZE*0.5
-    local level=11
+    local level=NORMAL
     local alive=true
     local generation=0
     local session=0
     local running=false
-    local cacheReady=false
     local original={}
     local hiddenParts={}
     local records={}
@@ -951,9 +1075,8 @@ do
     local cellList={}
     local dirtyCells={}
     local watchers={}
-    local dragging=nil
+    local pending={}
 
-    -- [JM-DOC] Restaura a propriedade original de um objeto registrado.
     local function restoreObject(obj)
         local previous=original[obj]
         if previous==nil then return end
@@ -962,14 +1085,12 @@ do
             if obj.LocalTransparencyModifier==1 then obj.LocalTransparencyModifier=previous end
         end)
     end
-    -- [JM-DOC] Restaura as alterações visuais registradas para uma peça.
     local function restorePart(part)
         local list=hiddenParts[part]
         if not list then return end
         hiddenParts[part]=nil
         for _,obj in ipairs(list) do restoreObject(obj) end
     end
-    -- [JM-DOC] Restaura todos os elementos controlados por este módulo.
     local function restoreAll()
         for obj in pairs(original) do restoreObject(obj) end
         table.clear(hiddenParts)
@@ -986,7 +1107,7 @@ do
         local ancestor=part
         while ancestor and ancestor~=workspace do
             if ancestor:IsA("Camera") or ancestor:IsA("Tool") or ancestor.Name=="TASV8_StartPoint" or ancestor.Name=="JamersonTASGhost" then return false end
-            if ancestor:IsA("Model") and ancestor:FindFirstChildOfClass("Humanoid") then return false end
+            if ancestor:IsA("Model") and (ancestor:FindFirstChildOfClass("Humanoid") or ancestor:FindFirstChildOfClass("AnimationController")) then return false end
             ancestor=ancestor.Parent
         end
         return true
@@ -1011,7 +1132,7 @@ do
             local lastCell=cellList[#cellList]
             cellList[index]=lastCell
             cellList[#cellList]=nil
-            if lastCell~=cell then lastCell.index=index end
+            if lastCell~=cell then lastCell.index=index; dirtyCells[lastCell]=true end
             cells[cell.key]=nil
             dirtyCells[cell]=nil
             cell.index=nil
@@ -1033,13 +1154,15 @@ do
         cell.maxExtent=math.max(cell.maxExtent,rec.extent)
         markCell(cell)
     end
-    local function syncRecord(rec)
+    local function syncRecord(rec,checked)
         local part=rec.part
-        if not eligible(part) then
+        if not checked and not eligible(part) then
+            rec.position=nil
             detachRecord(rec)
             restorePart(part)
             return
         end
+        rec.parent=part.Parent
         local position=part.Position
         local extent=part.Size.Magnitude*0.5
         local x,y,z=math.floor(position.X/CELL_SIZE),math.floor(position.Y/CELL_SIZE),math.floor(position.Z/CELL_SIZE)
@@ -1054,16 +1177,14 @@ do
             markCell(rec.cell)
         end
     end
-    -- [JM-DOC] Adiciona um objeto ao estado de renderização.
     local function register(obj)
-        if not obj:IsA("BasePart") or obj:IsA("Terrain") or records[obj] or not obj:IsDescendantOf(workspace) then return end
-        local rec={part=obj,index=#recordList+1}
+        if not obj:IsA("BasePart") or records[obj] or not obj.Anchored or obj:IsA("Terrain") or not eligible(obj) then return end
+        local rec={part=obj,index=#recordList+1,parent=obj.Parent}
         recordList[#recordList+1]=rec
         records[obj]=rec
-        syncRecord(rec)
+        syncRecord(rec,true)
         return rec
     end
-    -- [JM-DOC] Remove um objeto do estado de renderização.
     local function unregister(obj)
         local rec=records[obj]
         if not rec then return end
@@ -1078,15 +1199,17 @@ do
     local function ensureWatchers()
         if #watchers>0 then return end
         watchers[#watchers+1]=workspace.DescendantAdded:Connect(function(obj)
-            if not alive then return end
-            register(obj)
-            if obj:IsA("Decal") or obj:IsA("Texture") then
+            if not running or not alive then return end
+            if obj:IsA("BasePart") then
+                pending[obj]=true
+            elseif obj:IsA("Decal") or obj:IsA("Texture") then
                 local hidden=hiddenParts[obj.Parent]
                 if hidden then hideObject(obj,hidden) end
             end
         end)
         watchers[#watchers+1]=workspace.DescendantRemoving:Connect(function(obj)
-            if not alive then return end
+            if not running or not alive then return end
+            pending[obj]=nil
             unregister(obj)
             if original[obj]~=nil then
                 local list=hiddenParts[obj.Parent]
@@ -1098,26 +1221,18 @@ do
             end
         end)
     end
-    -- [JM-DOC] Encerra a rotina de atualização e opcionalmente limpa seu cache.
-    local function stopWorker(clearCache)
+    local function stopWorker()
         session+=1
         running=false
+        for _,c in ipairs(watchers) do c:Disconnect() end
+        table.clear(watchers)
         restoreAll()
-        if clearCache then
-            for _,c in ipairs(watchers) do c:Disconnect() end
-            table.clear(watchers)
-            table.clear(records)
-            table.clear(recordList)
-            table.clear(cells)
-            table.clear(cellList)
-            table.clear(dirtyCells)
-            cacheReady=false
-        else
-            for _,cell in ipairs(cellList) do
-                cell.state=nil
-                dirtyCells[cell]=true
-            end
-        end
+        table.clear(records)
+        table.clear(recordList)
+        table.clear(cells)
+        table.clear(cellList)
+        table.clear(dirtyCells)
+        table.clear(pending)
     end
     local function moved(a,b)
         if not a or not b then return a~=b end
@@ -1145,7 +1260,7 @@ do
         if inner>0 and (within(cell.center,origin,inner) or (characterOrigin and within(cell.center,characterOrigin,inner))) then return "near" end
         return "edge"
     end
-    local function apply(rec,far)
+    local function apply(rec,far,checked)
         local part=rec.part
         if not far then
             if hiddenParts[part] then restorePart(part) end
@@ -1155,7 +1270,7 @@ do
             if not part.Parent or not part.Anchored then restorePart(part) end
             return
         end
-        if not eligible(part) then return end
+        if not checked and not eligible(part) then return end
         local affected={}
         hideObject(part,affected)
         for _,child in ipairs(part:GetChildren()) do
@@ -1163,98 +1278,90 @@ do
         end
         if #affected>0 then hiddenParts[part]=affected end
     end
+
     local function startWorker()
-        if running or not alive or level==11 then return end
+        if running or not alive or level==NORMAL then return end
         session+=1
         local token=session
         running=true
         ensureWatchers()
         local function valid()
-            return alive and level<11 and session==token
+            return alive and session==token and level~=NORMAL
         end
-        task.spawn(function()
-            local sliceStart=os.clock()
-            local sliceCount=0
-            local frameAverage=1/60
-            local budget=0.0018
-            local maxBatch=240
-            local function resetSlice()
-                sliceStart=os.clock()
-                sliceCount=0
-            end
-            local function checkpoint()
-                sliceCount+=1
-                if sliceCount>=maxBatch or (sliceCount%16==0 and os.clock()-sliceStart>=budget) then
-                    local dt=RunService.Heartbeat:Wait()
-                    if not valid() then return false end
-                    if dt>0 and dt<0.25 then frameAverage=frameAverage*0.85+dt*0.15 end
-                    local headroom=math.clamp((0.030-frameAverage)/0.014,0,1)
-                    budget=0.0008+0.0022*headroom
-                    maxBatch=math.floor(100+500*headroom)
-                    resetSlice()
+        local initial=ui.mapSnapshot()
+        task.defer(function()
+            -- Um orçamento por quadro para a indexação, movimentação e revisão.
+            local batch,budget=640,0.00075
+            local count,since=0,os.clock()
+            local function pause(delay)
+                local dt
+                if delay then task.wait(delay) else dt=RunService.Heartbeat:Wait() end
+                if dt then
+                    local headroom=math.clamp((0.035-dt)/0.018,0,1)
+                    budget=0.0004+0.0005*headroom
+                    batch=math.floor(480+480*headroom)
                 end
+                count,since=0,os.clock()
                 return valid()
             end
-            local fresh=not cacheReady
-            if fresh then
-                local initial=workspace:GetDescendants()
-                local cameraOrigin,characterOrigin=origins()
-                local initialGeneration=generation
-                for _,obj in ipairs(initial) do
-                    if not valid() then return end
-                    if initialGeneration~=generation then
-                        cameraOrigin,characterOrigin=origins()
-                        initialGeneration=generation
-                    end
-                    local rec=register(obj)
-                    if rec and rec.cell and cameraOrigin then
-                        apply(rec,outside(rec,cameraOrigin,characterOrigin,distances[level]))
-                    end
+            local function checkpoint()
+                count+=1
+                if count>=batch or (count%16==0 and os.clock()-since>=budget) then return pause() end
+                return valid()
+            end
+            if not valid() then return end
+            local eye,avatar=origins()
+            for _,obj in ipairs(initial) do
+                if count==0 then eye,avatar=origins() end
+                local rec=register(obj)
+                if rec and eye and outside(rec,eye,avatar,distances[level]) then apply(rec,true,true) end
+                if not checkpoint() then return end
+            end
+            initial=nil
+            local lastCamera,lastCharacter,lastGeneration=nil,nil,-1
+            local work={}
+            local auditCursor=1
+            while valid() do
+                -- Streaming pode adicionar centenas de peças de uma vez.
+                -- Processá-las em lotes evita percorrer as hierarquias dentro do evento.
+                for _=1,128 do
+                    local part=next(pending)
+                    if not part then break end
+                    pending[part]=nil
+                    register(part)
                     if not checkpoint() then return end
                 end
-                initial=nil
-                cacheReady=true
-            end
-            local lastCamera,lastCharacter,lastGeneration=nil,nil,-1
-            local auditAt=os.clock()+(fresh and 12 or 1)
-            local auditCursor=nil
-            while valid() do
                 local cameraOrigin,characterOrigin=origins()
                 local current=generation
                 local radius=distances[level]
                 local full=current~=lastGeneration or moved(cameraOrigin,lastCamera) or moved(characterOrigin,lastCharacter)
-                if cameraOrigin and (full or next(dirtyCells)~=nil) then
-                    local work={}
+                if cameraOrigin and (full or next(dirtyCells)) then
+                    -- Não clonar a grade toda em cada passo. Uma célula trocada de posição
+                    -- durante uma pausa também fica marcada para a próxima passagem.
+                    local source=cellList
                     if full then
-                        work=table.clone(cellList)
                         lastCamera,lastCharacter,lastGeneration=cameraOrigin,characterOrigin,current
                     else
+                        table.clear(work)
                         for cell in pairs(dirtyCells) do work[#work+1]=cell end
+                        source=work
                     end
-                    resetSlice()
-                    for _,cell in ipairs(work) do
-                        if not valid() then return end
+                    for _,cell in ipairs(source) do
                         if generation~=current then break end
                         if cell.index then
                             local state=classify(cell,cameraOrigin,characterOrigin,radius)
                             if dirtyCells[cell] or state=="edge" or cell.state~=state then
                                 local revision=cell.revision
-                                cell.state=nil
                                 dirtyCells[cell]=true
                                 local cursor=1
-                                while cursor<=#cell.members do
-                                    if not valid() then return end
-                                    if generation~=current or cell.revision~=revision then break end
+                                while cursor<=#cell.members and generation==current and revision==cell.revision do
                                     local rec=cell.members[cursor]
-                                    if rec and rec.cell==cell then
-                                        if state=="far" then apply(rec,true)
-                                        elseif state=="near" then apply(rec,false)
-                                        else apply(rec,outside(rec,cameraOrigin,characterOrigin,radius)) end
-                                    end
+                                    if state=="edge" then apply(rec,outside(rec,cameraOrigin,characterOrigin,radius))
+                                    else apply(rec,state=="far") end
                                     cursor+=1
                                     if not checkpoint() then return end
                                 end
-                                if generation==current and cell.index and cell.revision==revision and cursor>#cell.members then
+                                if generation==current and cell.index and revision==cell.revision and cursor>#cell.members then
                                     cell.state=state
                                     dirtyCells[cell]=nil
                                 end
@@ -1262,111 +1369,97 @@ do
                         end
                         if not checkpoint() then return end
                     end
+                    table.clear(work)
                 end
-                if not valid() then return end
+                -- Verificar só um pequeno lote de peças ancoradas. Recalcular os ancestrais
+                -- e a chave da célula somente quando alguma propriedade mudou.
+                for _=1,math.min(64,#recordList) do
+                    if auditCursor>#recordList then auditCursor=1 end
+                    local rec=recordList[auditCursor]
+                    if not rec then break end
+                    local part=rec.part
+                    if part.Parent~=rec.parent or rec.position~=part.Position or not part.Anchored
+                        or rec.extent~=part.Size.Magnitude*0.5 then
+                        syncRecord(rec)
+                    end
+                    auditCursor+=1
+                    if not checkpoint() then return end
+                end
                 if generation==current then
-                    if not auditCursor and os.clock()>=auditAt then auditCursor=1 end
-                    if auditCursor then
-                        resetSlice()
-                        local count=0
-                        while auditCursor<=#recordList and count<maxBatch and generation==current do
-                            local rec=recordList[auditCursor]
-                            if rec then syncRecord(rec) end
-                            auditCursor+=1
-                            count+=1
-                            if not checkpoint() then return end
-                        end
-                        if auditCursor>#recordList then auditCursor=nil; auditAt=os.clock()+12 end
-                    end
-                    if auditCursor or next(dirtyCells)~=nil then
-                        RunService.Heartbeat:Wait()
-                    else
-                        task.wait(0.10)
-                    end
+                    if next(pending) or (cameraOrigin and next(dirtyCells)) then
+                        if not pause() then return end
+                    elseif not pause(0.1) then return end
                 end
             end
         end)
     end
-    -- [JM-DOC] Atualiza o nível selecionado de renderização.
-    local function setLevel(nextLevel)
-        nextLevel=math.clamp(math.floor(nextLevel+0.5),1,11)
-        local ratio=(nextLevel-1)/10
-        control.fill.Size=UDim2.new(ratio,0,1,0)
-        control.knob.Position=UDim2.new(ratio,0,0.5,0)
-        control.value.Text=nextLevel==11 and "Normal" or tostring(distances[nextLevel]).." studs"
-        if nextLevel==level then return end
-        level=nextLevel
+    function ui.setSceneLevel(value)
+        if not alive or value==level then return end
+        level=value
         generation+=1
-        ui.savePreference("renderLevel",level)
-        if level==11 then stopWorker(false) else startWorker() end
+        if level==NORMAL then stopWorker() else startWorker() end
     end
-    -- [JM-DOC] Converte a posição do controle deslizante em um nível.
-    local function seek(x)
-        local ratio=math.clamp((x-control.track.AbsolutePosition.X)/math.max(1,control.track.AbsoluteSize.X),0,1)
-        setLevel(1+ratio*10)
-    end
-    connect(control.hit.InputBegan,function(io)
-        if io.UserInputType==Enum.UserInputType.MouseButton1 or io.UserInputType==Enum.UserInputType.Touch then
-            dragging=io
-            seek(io.Position.X)
-        end
-    end)
-    connect(input.InputChanged,function(io)
-        if not dragging then return end
-        if dragging.UserInputType==Enum.UserInputType.Touch and io==dragging or dragging.UserInputType==Enum.UserInputType.MouseButton1 and io.UserInputType==Enum.UserInputType.MouseMovement then
-            seek(io.Position.X)
-        end
-    end)
-    connect(input.InputEnded,function(io)
-        if dragging and (io==dragging or dragging.UserInputType==Enum.UserInputType.MouseButton1 and io.UserInputType==Enum.UserInputType.MouseButton1) then dragging=nil end
-    end)
-    ui.restoreRenderDistance=function()
+    function ui.restoreRenderDistance()
+        if not alive then return end
         alive=false
-        dragging=nil
-        level=11
+        level=NORMAL
         generation+=1
-        stopWorker(true)
+        stopWorker()
     end
     connect(gui.Destroying,ui.restoreRenderDistance)
-    ui.applyRenderPreference=function() setLevel(ui.preferences.renderLevel) end
-    setLevel(11)
 end
 -- [JM-DOC] =============================================================
 -- [JM-DOC] [JM-09] OTIMIZAÇÃO: EFEITOS
--- [JM-DOC] Gerenciamento das opções de partículas, neve e vento e de seus estados originais.
+-- [JM-DOC] Fila de efeitos ambientais, transparências decorativas e pós-processamento reversível.
 -- [JM-DOC] =============================================================
 do
     local effects={}
-    local states={}
+    local options={}
     local stopped=false
-    -- [JM-DOC] Reconhece classes de efeitos visuais suportadas.
+    local effectClasses={ParticleEmitter=true,Trail=true,Beam=true,Fire=true,Smoke=true,Sparkles=true}
     local function isEffect(obj)
-        return obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") or obj:IsA("Fire") or obj:IsA("Smoke") or obj:IsA("Sparkles")
+        return effectClasses[obj.ClassName]==true
     end
-    ui.isOptimizationParticle=isEffect
-    ui.claimOptimizationParticle=function(obj,owner)
+    local function clearParticles(obj)
+        if obj:IsA("ParticleEmitter") or obj:IsA("Trail") then obj:Clear() end
+    end
+
+    -- Uma única guarda por efeito, inclusive quando o personagem também está oculto.
+    local function claim(obj,owner)
         local record=effects[obj]
         if record then
             record.owners[owner]=true
             return true
         end
-        local ok,value=pcall(function() return obj.Enabled end)
-        if not ok then return false end
-        local applied=pcall(function() obj.Enabled=false end)
-        if not applied then return false end
-        record={original=value,owners={[owner]=true}}
+        record={original=obj.Enabled,owners={[owner]=true}}
         effects[obj]=record
+        local function disable()
+            if effects[obj]~=record or not obj.Enabled then return end
+            obj.Enabled=false
+            clearParticles(obj)
+        end
+        record.guard=obj:GetPropertyChangedSignal("Enabled"):Connect(disable)
+        if obj.Enabled then disable() else clearParticles(obj) end
         return true
     end
-    ui.releaseOptimizationParticle=function(obj,owner)
+    local function release(obj,owner)
         local record=effects[obj]
         if not record then return end
         record.owners[owner]=nil
-        if next(record.owners)~=nil then return end
+        if next(record.owners) then return end
         effects[obj]=nil
-        pcall(function() if obj.Enabled==false then obj.Enabled=record.original end end)
+        record.guard:Disconnect()
+        pcall(function()
+            if not obj.Enabled then obj.Enabled=record.original end
+        end)
     end
+    ui.isOptimizationParticle=isEffect
+    ui.claimOptimizationParticle=claim
+    ui.releaseOptimizationParticle=release
+
     local collection=game:GetService("CollectionService")
+    local attributes={"Weather","WeatherType","EffectType","ParticleType","SeasonalEffect"}
+    local winds={"windline","windtrail","windstreak","windgust","windparticle","windeffect","windfx","windattachment","windbeam","windemitter","windvisual","windvfx","windcontainer","breezeline","gustline","linhadevento","efeitovento","rajadadevento"}
     local function snowName(value,broad)
         if type(value)~="string" then return false end
         local name=value:lower():gsub("[^%w]","")
@@ -1386,7 +1479,7 @@ do
             for _,tag in ipairs(collection:GetTags(node)) do
                 if snowName(tag,false) then return true end
             end
-            for _,key in ipairs({"Weather","WeatherType","EffectType","ParticleType","SeasonalEffect"}) do
+            for _,key in ipairs(attributes) do
                 if snowName(node:GetAttribute(key),false) then return true end
             end
             if node:GetAttribute("IsSnow")==true or node:GetAttribute("Snowfall")==true then return true end
@@ -1399,8 +1492,8 @@ do
         if type(value)~="string" then return false end
         local name=value:lower():gsub("[^%w]","")
         if name=="wind" or name=="vento" or name=="ventos" or name=="gust" or name=="gusts" or name=="breeze" or name=="rajada" or name=="rajadas" then return true end
-        for _,word in ipairs({"windline","windtrail","windstreak","windgust","windparticle","windeffect","windfx","windattachment","windbeam","windemitter","windvisual","windvfx","windcontainer","breezeline","gustline","linhadevento","efeito vento","rajadadevento"}) do
-            if name:find(word:gsub(" ",""),1,true) then return true end
+        for _,word in ipairs(winds) do
+            if name:find(word,1,true) then return true end
         end
         return false
     end
@@ -1411,7 +1504,7 @@ do
             for _,tag in ipairs(collection:GetTags(node)) do
                 if windName(tag) then return true end
             end
-            for _,key in ipairs({"Weather","WeatherType","EffectType","ParticleType","SeasonalEffect"}) do
+            for _,key in ipairs(attributes) do
                 if windName(node:GetAttribute(key)) then return true end
             end
             if node:GetAttribute("IsWind")==true or node:GetAttribute("WindEffect")==true then return true end
@@ -1438,24 +1531,11 @@ do
     end
     local function isWind(obj)
         if not (obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam")) then return false end
-        if obj:IsA("ParticleEmitter") and isSnow(obj) then return false end
         if windNode(obj) then return true end
         if obj:IsA("Trail") or obj:IsA("Beam") then
             return windNode(obj.Attachment0) or windNode(obj.Attachment1) or genericWindTrail(obj)
         end
         return false
-    end
-    local function windDiagnostic(candidates)
-        if type(writefile)~="function" then return end
-        pcall(function()
-            writefile("Jamerson_Wind_Diagnostic.json",HttpService:JSONEncode({placeId=game.PlaceId,effects=candidates}))
-        end)
-    end
-    local function snowDiagnostic(candidates)
-        if type(writefile)~="function" then return end
-        pcall(function()
-            writefile("Jamerson_Snow_Diagnostic.json",HttpService:JSONEncode({placeId=game.PlaceId,emitters=candidates}))
-        end)
     end
     local snowInvisible=NumberSequence.new(1)
     local function snowMasked(obj)
@@ -1464,12 +1544,13 @@ do
         end
         return true
     end
-    local function maskSnow(state,obj)
-        if state.snowMasks[obj] then return end
+    local snowMasks={}
+    local function maskSnow(obj)
+        if snowMasks[obj] then return end
         local record={original=obj.Transparency,writing=false}
-        state.snowMasks[obj]=record
+        snowMasks[obj]=record
         local function enforceMask()
-            if not state.enabled or state.snowMasks[obj]~=record or record.writing then return end
+            if not options.snow or snowMasks[obj]~=record or record.writing then return end
             record.writing=true
             pcall(function()
                 if not snowMasked(obj) then
@@ -1483,187 +1564,229 @@ do
         record.connection=obj:GetPropertyChangedSignal("Transparency"):Connect(enforceMask)
         enforceMask()
     end
-    local function restoreObject(state,obj)
-        local record=state.original[obj]
-        if record==nil then return end
-        state.original[obj]=nil
-        if state.guards[obj] then state.guards[obj]:Disconnect(); state.guards[obj]=nil end
-        local mask=state.snowMasks[obj]
-        if mask then
-            state.snowMasks[obj]=nil
-            if mask.connection then mask.connection:Disconnect() end
-            pcall(function()
-                if snowMasked(obj) then obj.Transparency=mask.original end
-                obj:Clear()
-            end)
-        end
-        ui.releaseOptimizationParticle(obj,state)
-    end
-    local function apply(state,obj)
-        if not state.enabled or state.original[obj]~=nil or not obj:IsDescendantOf(workspace) then return end
-        if state.name=="particles" then
-            if isEffect(obj) and ui.claimOptimizationParticle(obj,state) then state.original[obj]=true end
-        elseif (state.name=="snow" and isSnow(obj)) or (state.name=="wind" and isWind(obj)) then
-            if ui.claimOptimizationParticle(obj,state) then
-                state.original[obj]=true
-                if state.name=="snow" then
-                    maskSnow(state,obj)
-                    pcall(function() obj.Enabled=false end)
-                end
-                pcall(function() obj:Clear() end)
-                state.guards[obj]=obj:GetPropertyChangedSignal("Enabled"):Connect(function()
-                    if state.enabled and state.original[obj] and obj.Enabled then
-                        obj.Enabled=false
-                        pcall(function() obj:Clear() end)
-                    end
-                end)
-            end
-        end
-    end
-    local function disable(state)
-        state.enabled=false
-        state.token+=1
-        if state.added then state.added:Disconnect(); state.added=nil end
-        if state.removing then state.removing:Disconnect(); state.removing=nil end
-        if state.cameraChanged then state.cameraChanged:Disconnect(); state.cameraChanged=nil end
-        table.clear(state.pending)
-        for obj in pairs(state.original) do restoreObject(state,obj) end
-    end
-    local function enable(state)
-        state.enabled=true
-        state.token+=1
-        local token=state.token
-        state.added=workspace.DescendantAdded:Connect(function(obj)
-            if not state.enabled then return end
-            if state.name=="snow" or state.name=="wind" then
-                if state.name=="snow" then
-                    if not obj:IsA("ParticleEmitter") then return end
-                elseif not (obj:IsA("Trail") or obj:IsA("Beam") or obj:IsA("ParticleEmitter")) then return end
-                if obj.Parent and obj:IsDescendantOf(workspace) then apply(state,obj) end
-                if not state.original[obj] then
-                    state.pending[obj]=true
-                    task.defer(function()
-                        if not stopped and state.enabled and state.token==token and state.pending[obj] then
-                            apply(state,obj)
-                            if state.original[obj] then state.pending[obj]=nil end
-                        end
-                    end)
-                end
-            else
-                state.pending[obj]=true
-            end
+    local function unmaskSnow(obj)
+        local mask=snowMasks[obj]
+        if not mask then return end
+        snowMasks[obj]=nil
+        mask.connection:Disconnect()
+        pcall(function()
+            if snowMasked(obj) then obj.Transparency=mask.original end
+            obj:Clear()
         end)
-        state.removing=workspace.DescendantRemoving:Connect(function(obj)
-            state.pending[obj]=nil
-            restoreObject(state,obj)
-        end)
-        if state.name=="snow" then
-            local function scanCamera()
-                if stopped or not state.enabled or token~=state.token then return end
-                local camera=workspace.CurrentCamera
-                if camera then
-                    for _,obj in ipairs(camera:GetDescendants()) do
-                        if obj:IsA("ParticleEmitter") then apply(state,obj) end
-                    end
-                end
-            end
-            state.cameraChanged=workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(scanCamera)
-            scanCamera()
+    end
+
+    -- Apenas elementos explicitamente decorativos, sem colisão, toque ou consultas.
+    -- Transparency fica independente do LocalTransparencyModifier usado pela distância.
+    local decorativeNames={
+        glow=true,flare=true,sunray=true,sunrays=true,godray=true,godrays=true,
+        lightshaft=true,lightshafts=true,poeira=true,dust=true,pollen=true
+    }
+    local function candidate(obj)
+        if isEffect(obj) then return true end
+        if not obj:IsA("BasePart") or obj:IsA("Terrain") then return false end
+        local alpha=obj.Transparency
+        return alpha>=0.4 and alpha<1 and obj.Anchored
+    end
+    local function decorative(obj)
+        if not candidate(obj) then return false end
+        if obj.CanCollide or obj.CanTouch or obj.CanQuery or obj.Material==Enum.Material.Glass then return false end
+        if not decorativeNames[obj.Name:lower()] and obj:GetAttribute("DecorativeTransparency")~=true then return false end
+        local node=obj
+        while node and node~=workspace do
+            if node:IsA("Camera") or node:IsA("Tool") or node:IsA("Accessory") then return false end
+            if node:IsA("Model") and node:FindFirstChildOfClass("Humanoid") then return false end
+            node=node.Parent
         end
-        task.spawn(function()
-            local function valid()
-                return not stopped and state.enabled and token==state.token
-            end
-            local sliceStart=os.clock()
-            local count=0
-            local function checkpoint()
-                count+=1
-                if count>=180 or (count%12==0 and os.clock()-sliceStart>=0.0015) then
-                    RunService.Heartbeat:Wait()
-                    sliceStart=os.clock()
-                    count=0
-                end
-                return valid()
-            end
-            local initial=workspace:GetDescendants()
-            local candidates=(state.name=="snow" or state.name=="wind") and {} or nil
-            for _,obj in ipairs(initial) do
-                if not valid() then return end
-                state.pending[obj]=nil
-                apply(state,obj)
-                if candidates and obj:IsDescendantOf(workspace) and (obj:IsA("ParticleEmitter") or (state.name=="wind" and (obj:IsA("Trail") or obj:IsA("Beam")))) then
-                    pcall(function()
-                        local entry={path=obj:GetFullName(),class=obj.ClassName,texture=obj.Texture,enabled=obj.Enabled,matched=state.original[obj]~=nil}
-                        if obj:IsA("ParticleEmitter") then
-                            entry.rate=obj.Rate
-                            entry.emissionDirection=tostring(obj.EmissionDirection)
-                        else
-                            entry.attachment0=obj.Attachment0 and obj.Attachment0:GetFullName() or nil
-                            entry.attachment1=obj.Attachment1 and obj.Attachment1:GetFullName() or nil
-                            entry.parent=obj.Parent and obj.Parent:GetFullName() or nil
-                            if obj:IsA("Trail") then
-                                entry.lifetime=obj.Lifetime
-                                entry.faceCamera=obj.FaceCamera
-                                entry.ambientSignature=genericWindTrail(obj)
-                            end
-                        end
-                        candidates[#candidates+1]=entry
-                    end)
-                end
-                if not checkpoint() then return end
-            end
-            initial=nil
-            if valid() and candidates and next(state.original)==nil then
-                if state.name=="wind" then
-                    windDiagnostic(candidates)
-                    warn("[Jamerson] Nenhum efeito de vento identificado. Consulte Jamerson_Wind_Diagnostic.json.")
-                else
-                    snowDiagnostic(candidates)
-                    warn("[Jamerson] Nenhum emissor de neve identificado. Consulte Jamerson_Snow_Diagnostic.json.")
+        return node==workspace
+    end
+
+    local visualOwner={}
+    local tracked,original={},{}
+    local function restoreDecoration(obj)
+        local value=original[obj]
+        if value==nil then return end
+        original[obj]=nil
+        pcall(function()
+            if obj.Transparency==1 then obj.Transparency=value end
+        end)
+    end
+    local function forget(obj)
+        local kind=tracked[obj]
+        if not kind then return end
+        tracked[obj]=nil
+        if kind=="decor" then
+            restoreDecoration(obj)
+        else
+            unmaskSnow(obj)
+            release(obj,visualOwner)
+        end
+    end
+    local function refresh(obj)
+        if not isEffect(obj) then
+            if original[obj]~=nil then
+                if not options.transparency then restoreDecoration(obj) end
+            elseif decorative(obj) then
+                tracked[obj]="decor"
+                if options.transparency then
+                    original[obj]=obj.Transparency
+                    obj.Transparency=1
                 end
             end
-            candidates=nil
-            while valid() do
-                local obj=next(state.pending)
+            return
+        end
+        -- Classificação sob demanda. Sem vento/neve, basta verificar a classe.
+        local kind=tracked[obj] or "effect"
+        if kind=="effect" and (options.snow or (options.wind and not options.particles)) then
+            kind=isSnow(obj) and "snow" or "dry"
+        end
+        if kind=="dry" and options.wind and not options.particles then
+            kind=isWind(obj) and "wind" or "other"
+        end
+        tracked[obj]=kind
+        local snow=options.snow and kind=="snow"
+        if options.particles or snow or (options.wind and kind=="wind") then
+            claim(obj,visualOwner)
+            if snow then maskSnow(obj) else unmaskSnow(obj) end
+        else
+            unmaskSnow(obj)
+            release(obj,visualOwner)
+        end
+    end
+
+    -- A fila só acorda com objetos novos ou mudança de preferência.
+    local added,removing
+    local snapshot,cursor,busy,epoch=nil,1,false,0
+    local queue,pending={},{}
+    local function schedule()
+        if busy then return end
+        busy=true
+        local token=epoch
+        task.defer(function()
+            local count,start=0,os.clock()
+            while token==epoch do
+                local obj=queue[#queue]
                 if obj then
-                    state.pending[obj]=nil
-                    apply(state,obj)
-                    if not checkpoint() then return end
+                    queue[#queue]=nil
+                    pending[obj]=nil
+                    if obj:IsDescendantOf(workspace) then refresh(obj) end
+                elseif snapshot and cursor<=#snapshot then
+                    obj=snapshot[cursor]
+                    cursor+=1
+                    if not tracked[obj] and candidate(obj) and obj:IsDescendantOf(workspace) then
+                        refresh(obj)
+                    end
                 else
-                    task.wait((state.name=="wind" or state.name=="snow") and 0.03 or 0.15)
-                    sliceStart=os.clock()
-                    count=0
+                    snapshot=nil
+                    busy=false
+                    return
+                end
+                count+=1
+                if count>=480 or (count%12==0 and os.clock()-start>=0.0006) then
+                    RunService.Heartbeat:Wait()
+                    count,start=0,os.clock()
                 end
             end
         end)
     end
-    -- [JM-DOC] Atualiza a aparência do switch conforme o estado da opção.
-    local function updateToggle(state)
-        local enabled=state.enabled
-        local control=state.control
-        ui.tween(control.toggle,0.18,{BackgroundColor3=enabled and Color3.fromRGB(235,235,239) or Color3.fromRGB(36,36,40)},"visualToggle_"..state.name)
-        ui.tween(control.knob,0.18,{Position=enabled and UDim2.fromOffset(22,3) or UDim2.fromOffset(3,3),BackgroundColor3=enabled and Color3.fromRGB(14,14,16) or Color3.fromRGB(235,235,239)},"visualKnob_"..state.name)
+    local function enqueue(obj)
+        if pending[obj] then return end
+        pending[obj]=true
+        queue[#queue+1]=obj
     end
-    for name,control in pairs(ui.visualOptions) do
-        local state={name=name,control=control,enabled=false,token=0,original={},pending={},guards={},snowMasks={}}
-        states[name]=state
-        connect(control.toggle.Activated,function()
-            if stopped then return end
-            if state.enabled then disable(state) else enable(state) end
-            ui.savePreference(state.name,state.enabled)
-            updateToggle(state)
-        end)
+    local function stopTracking()
+        epoch+=1
+        if added then added:Disconnect(); added=nil end
+        if removing then removing:Disconnect(); removing=nil end
+        snapshot,cursor,busy=nil,1,false
+        table.clear(queue)
+        table.clear(pending)
+        for obj in pairs(tracked) do forget(obj) end
     end
-    ui.applyVisualPreferences=function()
-        if stopped then return end
-        for name,state in pairs(states) do
-            if ui.preferences[name] and not state.enabled then enable(state); updateToggle(state) end
+    local function updateTracking(previous)
+        if not (options.particles or options.snow or options.wind or options.transparency) then
+            if added then stopTracking() end
+            return
         end
+        if not added then
+            local token=epoch
+            added=workspace.DescendantAdded:Connect(function(obj)
+                if token~=epoch or not candidate(obj) then return end
+                enqueue(obj)
+                schedule()
+            end)
+            removing=workspace.DescendantRemoving:Connect(function(obj)
+                if token==epoch then forget(obj) end
+            end)
+            snapshot=ui.mapSnapshot()
+            cursor=1
+        else
+            local changed=previous.particles~=options.particles or previous.snow~=options.snow or previous.wind~=options.wind
+            local decorChanged=previous.transparency~=options.transparency
+            if not changed and not decorChanged then return end
+            for obj,kind in pairs(tracked) do
+                if (kind=="decor" and decorChanged) or (kind~="decor" and changed) then enqueue(obj) end
+            end
+        end
+        schedule()
+    end
+
+    -- Só efeitos diretamente em Lighting ou na câmera atual podem renderizar.
+    local function watchPost(parent)
+        if not parent then return end
+        local owned,active={},true
+        local function attach(obj)
+            if active and obj.Parent==parent and obj:IsA("PostEffect") then
+                owned[obj]=true
+                claim(obj,owned)
+            end
+        end
+        local function detach(obj)
+            if not owned[obj] then return end
+            owned[obj]=nil
+            release(obj,owned)
+        end
+        local onAdd=parent.ChildAdded:Connect(attach)
+        local onRemove=parent.ChildRemoved:Connect(detach)
+        for _,obj in ipairs(parent:GetChildren()) do attach(obj) end
+        return function()
+            active=false
+            onAdd:Disconnect()
+            onRemove:Disconnect()
+            for obj in pairs(owned) do detach(obj) end
+        end
+    end
+    local dropLighting,dropCamera,cameraChanged
+    local function switchCamera()
+        if dropCamera then dropCamera(); dropCamera=nil end
+        if options.postFX then dropCamera=watchPost(workspace.CurrentCamera) end
+    end
+    local function updatePost()
+        if options.postFX then
+            dropLighting=watchPost(game:GetService("Lighting"))
+            cameraChanged=workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(switchCamera)
+        else
+            if cameraChanged then cameraChanged:Disconnect(); cameraChanged=nil end
+            if dropLighting then dropLighting(); dropLighting=nil end
+        end
+        switchCamera()
+    end
+
+    ui.setVisualOptions=function(values)
+        if stopped then return end
+        local previous=options
+        options={
+            particles=values.particles==true,snow=values.snow==true,wind=values.wind==true,
+            transparency=values.transparency==true,postFX=values.postFX==true
+        }
+        updateTracking(previous)
+        if options.postFX~=previous.postFX then updatePost() end
     end
     ui.restoreVisualOptions=function()
         if stopped then return end
         stopped=true
-        for _,state in pairs(states) do disable(state) end
+        options={}
+        stopTracking()
+        updatePost()
     end
     connect(gui.Destroying,ui.restoreVisualOptions)
 end
@@ -1672,279 +1795,377 @@ end
 -- [JM-DOC] Opções visuais locais, controle de ciclo de vida e restauração dos elementos.
 -- [JM-DOC] =============================================================
 do
-    local control=ui.hidePlayersControl
-    local enabled=false
-    local bindings={}
-    local sessionConnections={}
-    -- [JM-DOC] Restaura uma propriedade visual previamente modificada.
-    local function restore(obj,record)
-        if record.particleOwner then
-            ui.releaseOptimizationParticle(obj,record.particleOwner)
-            return
-        end
-        pcall(function()
-            if obj[record.property]==record.applied then obj[record.property]=record.original end
-        end)
-    end
-    -- [JM-DOC] Desvincula os recursos associados a um personagem.
-    local function detachCharacter(binding)
-        if binding.added then binding.added:Disconnect(); binding.added=nil end
-        if binding.removing then binding.removing:Disconnect(); binding.removing=nil end
-        for obj,record in pairs(binding.original) do restore(obj,record) end
-        table.clear(binding.original)
-        binding.character=nil
-    end
-    local function hide(binding,obj)
-        if not enabled or not binding.character or not obj:IsDescendantOf(binding.character) or binding.original[obj] then return end
-        if ui.isOptimizationParticle(obj) then
-            if ui.claimOptimizationParticle(obj,binding) then binding.original[obj]={particleOwner=binding} end
-            return
-        end
-        local property,applied
-        if obj:IsA("BasePart") or obj:IsA("Decal") or obj:IsA("Texture") then
-            property,applied="LocalTransparencyModifier",1
-        elseif obj:IsA("BillboardGui") or obj:IsA("SurfaceGui") or obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") or obj:IsA("Highlight") or obj:IsA("Fire") or obj:IsA("Smoke") or obj:IsA("Sparkles") or obj:IsA("Light") then
-            property,applied="Enabled",false
-        elseif obj:IsA("Humanoid") then
-            property,applied="DisplayDistanceType",Enum.HumanoidDisplayDistanceType.None
-        end
-        if not property then return end
-        pcall(function()
-            local previous=obj[property]
-            if previous~=applied then
-                obj[property]=applied
-                binding.original[obj]={property=property,original=previous,applied=applied}
-            end
-        end)
-    end
-    -- [JM-DOC] Registra o personagem associado ao controle visual.
-    local function attachCharacter(binding,character)
-        detachCharacter(binding)
-        if not enabled or not character then return end
-        binding.character=character
-        binding.added=character.DescendantAdded:Connect(function(obj) hide(binding,obj) end)
-        binding.removing=character.DescendantRemoving:Connect(function(obj)
-            local record=binding.original[obj]
-            if record then binding.original[obj]=nil; restore(obj,record) end
-        end)
-        for _,obj in ipairs(character:GetDescendants()) do hide(binding,obj) end
-    end
-    -- [JM-DOC] Remove os vínculos do jogador.
-    local function detachPlayer(other)
-        local binding=bindings[other]
-        if not binding then return end
-        bindings[other]=nil
-        if binding.spawn then binding.spawn:Disconnect() end
-        if binding.despawn then binding.despawn:Disconnect() end
-        detachCharacter(binding)
-    end
-    -- [JM-DOC] Cria os vínculos do jogador.
-    local function attachPlayer(other)
-        if not enabled or other==player or bindings[other] then return end
-        local binding={original={}}
-        bindings[other]=binding
-        binding.spawn=other.CharacterAdded:Connect(function(character) attachCharacter(binding,character) end)
-        binding.despawn=other.CharacterRemoving:Connect(function(character)
-            if binding.character==character then detachCharacter(binding) end
-        end)
-        if other.Character then attachCharacter(binding,other.Character) end
-    end
-    local function disable()
-        enabled=false
-        for _,connection in ipairs(sessionConnections) do connection:Disconnect() end
-        table.clear(sessionConnections)
-        for other in pairs(bindings) do detachPlayer(other) end
-    end
-    -- [JM-DOC] Aplica o estado escolhido no switch e sincroniza a preferência.
-    local function setEnabled(value)
-        if value==enabled then return end
-        if value then
-            enabled=true
-            sessionConnections[1]=Players.PlayerAdded:Connect(attachPlayer)
-            sessionConnections[2]=Players.PlayerRemoving:Connect(detachPlayer)
-            for _,other in ipairs(Players:GetPlayers()) do attachPlayer(other) end
+    -- Uma máscara por personagem. Acessórios usam a mesma regra das demais peças.
+    local collection=game:GetService("CollectionService")
+    local masks,bindings={},{}
+    local hideAll,radius,clones=false,0,false
+    local joined,leaving,pulse
+    local function restore(state,obj)
+        local rec=state.original[obj]
+        if not rec then return end
+        state.original[obj]=nil
+        if rec==true then
+            ui.releaseOptimizationParticle(obj,state)
         else
-            disable()
+            pcall(function()
+                if obj[rec.key]==rec.applied then obj[rec.key]=rec.original end
+            end)
         end
-        ui.tween(control.toggle,0.18,{BackgroundColor3=enabled and Color3.fromRGB(235,235,239) or Color3.fromRGB(36,36,40)},"hidePlayersToggle")
-        ui.tween(control.knob,0.18,{Position=enabled and UDim2.fromOffset(22,3) or UDim2.fromOffset(3,3),BackgroundColor3=enabled and Color3.fromRGB(14,14,16) or Color3.fromRGB(235,235,239)},"hidePlayersKnob")
     end
-    connect(control.toggle.Activated,function()
-        setEnabled(not enabled)
-        ui.savePreference("hidePlayers",enabled)
-    end)
-    ui.applyHiddenPlayersPreference=function() setEnabled(ui.preferences.hidePlayers) end
-    ui.restoreHiddenPlayers=disable
-    connect(gui.Destroying,disable)
-end
-do
-    local control=ui.removeClonesControl
-    local enabled=false
-    local generation=0
-    local pending,removed,playerConnections={},{},{}
-    local added,joined,leaving
-    local scheduled=false
-    local function protected(model)
+    local function reveal(model,kind)
+        local state=masks[model]
+        if not state or (kind and state.kind~=kind) then return end
+        masks[model]=nil
+        for _,c in ipairs(state.connections) do c:Disconnect() end
+        for obj in pairs(state.original) do restore(state,obj) end
+    end
+    local function conceal(model,kind)
+        if model==player.Character then return end
+        if masks[model] then
+            if masks[model].kind==kind then return end
+            reveal(model)
+        end
+        local state={kind=kind,original={},connections={}}
+        masks[model]=state
+        local function apply(obj)
+            if masks[model]~=state or state.original[obj] or not obj:IsDescendantOf(model) then return end
+            if ui.isOptimizationParticle(obj) then
+                if ui.claimOptimizationParticle(obj,state) then state.original[obj]=true end
+                return
+            end
+            local key,value
+            if obj:IsA("BasePart") or obj:IsA("Decal") or obj:IsA("Texture") then
+                key,value="LocalTransparencyModifier",1
+            elseif obj:IsA("BillboardGui") or obj:IsA("SurfaceGui") or obj:IsA("Highlight") or obj:IsA("Light") then
+                key,value="Enabled",false
+            elseif obj:IsA("Humanoid") then
+                key,value="DisplayDistanceType",Enum.HumanoidDisplayDistanceType.None
+            else return end
+            pcall(function()
+                local before=obj[key]
+                if before~=value then
+                    obj[key]=value
+                    state.original[obj]={key=key,original=before,applied=value}
+                end
+            end)
+        end
+        state.connections[1]=model.DescendantAdded:Connect(apply)
+        state.connections[2]=model.DescendantRemoving:Connect(function(obj) restore(state,obj) end)
+        state.connections[3]=model.Destroying:Connect(function() reveal(model,kind) end)
+        for _,obj in ipairs(model:GetDescendants()) do apply(obj) end
+        return state
+    end
+
+    local function origin()
+        local camera=workspace.CurrentCamera
+        if camera then return camera.CFrame.Position end
+        local rootPart=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+        return rootPart and rootPart.Position
+    end
+    local function updatePlayer(other,model,eye,force)
+        if not model or other==player or model==player.Character then return end
+        local hidden=hideAll
+        if not hidden and radius>0 and eye then
+            local rootPart=model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart
+            if rootPart and rootPart:IsA("BasePart") then
+                -- Uma pequena margem evita piscar no limite escolhido.
+                local margin=force and 0 or (masks[model] and -4 or 4)
+                local limit=math.max(0,radius+margin)
+                local d=rootPart.Position-eye
+                hidden=d:Dot(d)>limit*limit
+            end
+        end
+        if hidden then conceal(model,"player") else reveal(model,"player") end
+    end
+    local function updateDistances(force)
+        local eye=origin()
+        for other,b in pairs(bindings) do updatePlayer(other,b.character,eye,force) end
+    end
+    local function bind(other)
+        if bindings[other] then return end
+        local b={}
+        bindings[other]=b
+        local function spawned(character)
+            if bindings[other]~=b then return end
+            if b.character~=character then reveal(b.character,"player") end
+            b.character=character
+            if clones then
+                for model,state in pairs(masks) do
+                    if state.kind=="clone" and (model==character or character:IsDescendantOf(model) or model:IsDescendantOf(character)) then
+                        reveal(model,"clone")
+                    end
+                end
+            end
+            updatePlayer(other,character,origin(),true)
+        end
+        b.spawn=other.CharacterAdded:Connect(spawned)
+        b.despawn=other.CharacterRemoving:Connect(function(character)
+            if b.character==character then reveal(character,"player"); b.character=nil end
+        end)
+        if other.Character then spawned(other.Character) end
+    end
+    local function unbind(other)
+        local b=bindings[other]
+        if not b then return end
+        bindings[other]=nil
+        b.spawn:Disconnect()
+        b.despawn:Disconnect()
+        reveal(b.character,"player")
+    end
+    local function watchPlayers()
+        if hideAll or radius>0 or clones then
+            if joined then return end
+            joined=Players.PlayerAdded:Connect(bind)
+            leaving=Players.PlayerRemoving:Connect(unbind)
+            for _,other in ipairs(Players:GetPlayers()) do bind(other) end
+        elseif joined then
+            joined:Disconnect(); joined=nil
+            leaving:Disconnect(); leaving=nil
+            for other in pairs(bindings) do unbind(other) end
+        end
+    end
+    function ui.setPlayerVisibility(hidePlayers,playerDistance)
+        local nextRadius=math.max(0,tonumber(playerDistance) or 0)
+        if hideAll==hidePlayers and radius==nextRadius then return end
+        hideAll,radius=hidePlayers,nextRadius
+        watchPlayers()
+        updateDistances(true)
+        if not hideAll and radius>0 then
+            if pulse then return end
+            local elapsed=0
+            pulse=RunService.Heartbeat:Connect(function(dt)
+                elapsed+=dt
+                if elapsed<0.2 then return end
+                elapsed=0
+                updateDistances(false)
+            end)
+        elseif pulse then pulse:Disconnect(); pulse=nil end
+    end
+    function ui.restoreHiddenPlayers() ui.setPlayerVisibility(false,0) end
+    connect(gui.Destroying,ui.restoreHiddenPlayers)
+
+    -- O nome de uma peça do corpo, sozinho, não distingue um clone de um NPC.
+    local cloneNames={PlayerClone=true,AvatarClone=true,CharacterClone=true}
+    local function hasPart(model,key)
+        local part=model:FindFirstChild(key)
+        return part and part:IsA("BasePart")
+    end
+    local function isClone(model)
+        if not model:IsDescendantOf(workspace) or not hasPart(model,"Head") then return false end
+        if not (hasPart(model,"HumanoidRootPart") or hasPart(model,"Torso") or hasPart(model,"UpperTorso")) then return false end
+        if not (model:FindFirstChildOfClass("Humanoid") or model:FindFirstChildOfClass("AnimationController")) then return false end
+        if not (cloneNames[model.Name] or model:GetAttribute("IsClone")==true or collection:HasTag(model,"PlayerClone")) then return false end
         local node=model
         while node and node~=workspace do
-            if node:IsA("Camera") or node:IsA("Tool") or node.Name=="TASV8_StartPoint" or node.Name=="JamersonTASGhost" then return true end
-            if node:IsA("Model") and Players:GetPlayerFromCharacter(node) then return true end
+            if node:IsA("Camera") or node:IsA("Tool") or node.Name=="JamersonTASGhost" or node.Name=="TASV8_StartPoint" then return false end
+            if node.Name=="NPC" or node.Name=="NPCs" or node:GetAttribute("IsNPC")==true or collection:HasTag(node,"NPC") then return false end
+            if node:IsA("Model") and Players:GetPlayerFromCharacter(node) then return false end
             node=node.Parent
         end
-        for _,other in ipairs(Players:GetPlayers()) do
-            local character=other.Character
-            if character and (character==model or character:IsDescendantOf(model) or model:IsDescendantOf(character)) then return true end
+        for other in pairs(bindings) do
+            local char=other.Character
+            if char and (char==model or char:IsDescendantOf(model) or model:IsDescendantOf(char)) then return false end
         end
-        return false
+        return true
     end
-    local function hasPart(model,name)
-        local obj=model:FindFirstChild(name)
-        return obj and obj:IsA("BasePart")
+    local pending,watchers={},{}
+    local generation,scheduled=0,false
+    local queue
+    local function refresh(model)
+        if not isClone(model) then reveal(model,"clone"); return end
+        if masks[model] then return end
+        local state=conceal(model,"clone")
+        if not state then return end
+        local function recheck() queue(model) end
+        local list=state.connections
+        list[#list+1]=model:GetPropertyChangedSignal("Name"):Connect(recheck)
+        list[#list+1]=model.AttributeChanged:Connect(function(key)
+            if key=="IsClone" or key=="IsNPC" then recheck() end
+        end)
+        list[#list+1]=model.AncestryChanged:Connect(recheck)
+        list[#list+1]=model.ChildRemoved:Connect(recheck)
     end
-    local function isRig(model)
-        if not model:IsA("Model") or not model:IsDescendantOf(workspace) then return false end
-        local head=hasPart(model,"Head")
-        local root=hasPart(model,"HumanoidRootPart")
-        local torso=hasPart(model,"Torso") or hasPart(model,"UpperTorso") or hasPart(model,"LowerTorso")
-        if model:FindFirstChildOfClass("Humanoid") then return head or root or torso end
-        if not (head and (root or torso)) then return false end
-        return model:FindFirstChildOfClass("AnimationController")~=nil or (root and torso)
-    end
-    -- [JM-DOC] Restaura um modelo previamente registrado.
-    local function release(model)
-        local record=removed[model]
-        if not record then return end
-        removed[model]=nil
-        if record.destroying then record.destroying:Disconnect() end
-        local parent=record.parent
-        if model.Parent==nil and parent and (parent==workspace or parent.Parent~=nil or removed[parent]) then
-            pcall(function() model.Parent=parent end)
-        end
-    end
-    local function remove(model)
-        if not enabled or not isRig(model) or protected(model) then return end
-        local record=removed[model]
-        if not record then
-            record={parent=model.Parent}
-            record.destroying=model.Destroying:Connect(function()
-                local item=removed[model]
-                if item and item.destroying then item.destroying:Disconnect() end
-                removed[model]=nil
-                pending[model]=nil
-            end)
-            removed[model]=record
-        else
-            record.parent=model.Parent
-        end
-        local ok=pcall(function() model.Parent=nil end)
-        if not ok then
-            if record.destroying then record.destroying:Disconnect() end
-            removed[model]=nil
-        end
-    end
-    local function schedule()
-        if scheduled or not enabled then return end
+    queue=function(model)
+        if not clones or not model or not model:IsA("Model") then return end
+        pending[model]=true
+        if scheduled then return end
         scheduled=true
         local token=generation
-        task.delay(0.15,function()
-            if not enabled or token~=generation then return end
-            local n=0
-            local slice=os.clock()
-            while enabled and token==generation do
-                local model=next(pending)
-                if not model then break end
-                pending[model]=nil
-                remove(model)
-                n+=1
-                if n>=24 or os.clock()-slice>=0.0015 then
-                    task.wait()
-                    n=0
-                    slice=os.clock()
+        task.delay(0.1,function()
+            local since=os.clock()
+            while clones and token==generation do
+                local item=next(pending)
+                if not item then scheduled=false; return end
+                pending[item]=nil
+                refresh(item)
+                if os.clock()-since>=0.0007 then
+                    RunService.Heartbeat:Wait()
+                    since=os.clock()
                 end
             end
-            if token==generation then scheduled=false end
         end)
     end
-    local function queue(obj)
-        if not enabled then return end
-        local model
-        if obj:IsA("Model") then
-            model=obj
-        elseif obj:IsA("Humanoid") or obj:IsA("AnimationController") or (obj:IsA("BasePart") and (obj.Name=="Head" or obj.Name=="HumanoidRootPart" or obj.Name=="Torso" or obj.Name=="UpperTorso" or obj.Name=="LowerTorso")) then
-            local parent=obj.Parent
-            if parent and parent:IsA("Model") then model=parent end
-        end
-        if model and isRig(model) then
-            pending[model]=true
-            schedule()
-        end
-    end
-    local function unbindPlayer(other)
-        local connection=playerConnections[other]
-        if connection then connection:Disconnect() end
-        playerConnections[other]=nil
-    end
-    local function protectCharacter(character)
-        if not character then return end
-        pending[character]=nil
-        for model in pairs(removed) do
-            if model==character or character:IsDescendantOf(model) or model:IsDescendantOf(character) then
-                release(model)
-            end
-        end
-    end
-    local function bindPlayer(other)
-        if playerConnections[other] then return end
-        playerConnections[other]=other.CharacterAdded:Connect(protectCharacter)
-        protectCharacter(other.Character)
-    end
-    local function disable()
-        enabled=false
+    function ui.setRemoveClones(value)
+        if value==clones then return end
+        clones=value
         generation+=1
-        scheduled=false
-        if added then added:Disconnect(); added=nil end
-        if joined then joined:Disconnect(); joined=nil end
-        if leaving then leaving:Disconnect(); leaving=nil end
-        for other in pairs(playerConnections) do unbindPlayer(other) end
-        table.clear(pending)
-        for model in pairs(removed) do release(model) end
-    end
-    local function enable()
-        enabled=true
-        generation+=1
+        watchPlayers()
+        if not clones then
+            for _,c in ipairs(watchers) do c:Disconnect() end
+            table.clear(watchers)
+            table.clear(pending)
+            scheduled=false
+            for model,state in pairs(masks) do if state.kind=="clone" then reveal(model,"clone") end end
+            return
+        end
         local token=generation
-        joined=Players.PlayerAdded:Connect(bindPlayer)
-        leaving=Players.PlayerRemoving:Connect(unbindPlayer)
-        for _,other in ipairs(Players:GetPlayers()) do bindPlayer(other) end
-        added=workspace.DescendantAdded:Connect(queue)
+        watchers[1]=workspace.DescendantAdded:Connect(function(obj)
+            if obj:IsA("Model") then queue(obj)
+            elseif obj:IsA("Humanoid") or obj:IsA("AnimationController") or obj.Name=="Head" or obj.Name=="HumanoidRootPart" or obj.Name=="Torso" or obj.Name=="UpperTorso" then
+                queue(obj.Parent)
+            end
+        end)
+        watchers[2]=workspace.DescendantRemoving:Connect(function(obj)
+            pending[obj]=nil
+            if masks[obj] then reveal(obj,"clone") end
+        end)
+        for _,tag in ipairs({"PlayerClone","NPC"}) do
+            watchers[#watchers+1]=collection:GetInstanceAddedSignal(tag):Connect(queue)
+            watchers[#watchers+1]=collection:GetInstanceRemovedSignal(tag):Connect(queue)
+        end
+        local initial=ui.mapSnapshot()
         task.defer(function()
-            if not enabled or token~=generation then return end
-            local objects=workspace:GetDescendants()
-            local slice=os.clock()
-            for i,obj in ipairs(objects) do
-                if not enabled or token~=generation then return end
-                if obj:IsA("Model") then queue(obj) end
-                if i%100==0 and os.clock()-slice>=0.0015 then
-                    task.wait()
-                    slice=os.clock()
+            if not clones or generation~=token then return end
+            local since=os.clock()
+            for i,obj in ipairs(initial) do
+                if obj:IsA("Model") and obj:FindFirstChild("Head") then queue(obj) end
+                if i%128==0 and os.clock()-since>=0.0006 then
+                    RunService.Heartbeat:Wait()
+                    if not clones or generation~=token then return end
+                    since=os.clock()
                 end
             end
         end)
     end
-    -- [JM-DOC] Sincroniza o estado visual e a preferência da opção.
-    local function setEnabled(value)
-        if value==enabled then return end
-        if value then enable() else disable() end
-        ui.tween(control.toggle,0.18,{BackgroundColor3=enabled and Color3.fromRGB(235,235,239) or Color3.fromRGB(36,36,40)},"removeClonesToggle")
-        ui.tween(control.knob,0.18,{Position=enabled and UDim2.fromOffset(22,3) or UDim2.fromOffset(3,3),BackgroundColor3=enabled and Color3.fromRGB(14,14,16) or Color3.fromRGB(235,235,239)},"removeClonesKnob")
+    function ui.restoreRemovedClones() ui.setRemoveClones(false) end
+    connect(gui.Destroying,ui.restoreRemovedClones)
+end
+do
+    local cfg=ui.optimization
+    local input=game:GetService("UserInputService")
+    local choices=ui.distanceChoices
+    local light=Color3.fromRGB(235,235,239)
+    local dark=Color3.fromRGB(17,17,19)
+    local idle=Color3.fromRGB(40,40,44)
+    local dragging
+    local function drawSlider(key,index,disabled)
+        local c=cfg.sliders[key]
+        local fraction=(index-1)/(#choices-1)
+        c.fill.Size=UDim2.new(fraction,0,1,0)
+        c.knob.Position=UDim2.new(fraction,0,0.5,0)
+        c.value.Text=disabled and "Ocultos" or choices[index]==0 and "Normal" or choices[index].." studs"
+        c.fill.BackgroundColor3=disabled and muted or light
+        c.knob.BackgroundColor3=c.fill.BackgroundColor3
+        c.name.TextColor3=c.fill.BackgroundColor3
+        c.hit.Active=not disabled
     end
-    connect(control.toggle.Activated,function()
-        setEnabled(not enabled)
-        ui.savePreference("removeClones",enabled)
+    local function draw(v)
+        for i,b in ipairs(cfg.buttons) do
+            local selected=ui.preferences.profile==i
+            b.BackgroundColor3=selected and light or idle
+            b.TextColor3=selected and dark or light
+        end
+        for key,t in pairs(cfg.toggles) do
+            local enabled=v[key]
+            t.track.BackgroundColor3=enabled and light or idle
+            t.knob.BackgroundColor3=enabled and dark or light
+            t.knob.Position=UDim2.fromOffset(enabled and 23 or 3,3)
+        end
+        drawSlider("sceneLevel",v.sceneLevel,false)
+        drawSlider("playerLevel",v.playerLevel,v.hidePlayers)
+    end
+    local function apply()
+        if closed or not gui.Parent then return end
+        local v=ui.currentOptimization()
+        draw(v)
+        ui.setLiteMode(v.liteMode)
+        ui.setSceneLevel(v.sceneLevel)
+        ui.setPlayerVisibility(v.hidePlayers,choices[v.playerLevel])
+        ui.setVisualOptions(v)
+        ui.setRemoveClones(v.removeClones)
+    end
+    local function edit(key,value)
+        local previous=ui.currentOptimization()
+        if previous[key]==value then return end
+        if previous~=ui.preferences then
+            for k in pairs(ui.optimizationDefaults) do ui.savePreference(k,previous[k]) end
+            ui.savePreference("profile",4)
+        end
+        ui.savePreference(key,value)
+        apply()
+    end
+    local function stopDrag(commit)
+        local d=dragging
+        if not d then return end
+        dragging=nil
+        cfg.list.ScrollingEnabled=true
+        if commit and d.index then edit(d.key,d.index) else draw(ui.currentOptimization()) end
+    end
+    local function preview(x)
+        local c=cfg.sliders[dragging.key]
+        local fraction=math.clamp((x-c.track.AbsolutePosition.X)/math.max(1,c.track.AbsoluteSize.X),0,1)
+        dragging.index=1+math.floor(fraction*(#choices-1)+0.5)
+        drawSlider(dragging.key,dragging.index,false)
+    end
+    for k,c in pairs(cfg.sliders) do
+        connect(c.hit.InputBegan,function(io)
+            local touch=io.UserInputType==Enum.UserInputType.Touch
+            if closed or dragging or not c.hit.Active or not (touch or io.UserInputType==Enum.UserInputType.MouseButton1) then return end
+            dragging={key=k,io=io,touch=touch}
+            cfg.list.ScrollingEnabled=false
+            preview(io.Position.X)
+        end)
+    end
+    connect(input.InputChanged,function(io)
+        if dragging and ((dragging.touch and io==dragging.io) or (not dragging.touch and io.UserInputType==Enum.UserInputType.MouseMovement)) then
+            preview(io.Position.X)
+        end
     end)
-    ui.applyRemoveClonesPreference=function() setEnabled(ui.preferences.removeClones) end
-    ui.restoreRemovedClones=disable
-    connect(gui.Destroying,disable)
+    -- A prévia acompanha o dedo. O trabalho no mapa só começa ao soltar o controle.
+    connect(input.InputEnded,function(io)
+        if dragging and (io==dragging.io or (not dragging.touch and io.UserInputType==Enum.UserInputType.MouseButton1)) then
+            stopDrag(io.UserInputState~=Enum.UserInputState.Cancel)
+        end
+    end)
+    connect(input.WindowFocusReleased,function() stopDrag(false) end)
+    connect(ui.optimizationPage:GetPropertyChangedSignal("Visible"),function()
+        if not ui.optimizationPage.Visible then stopDrag(false) end
+    end)
+    for i,b in ipairs(cfg.buttons) do
+        connect(b.Activated,function()
+            if closed then return end
+            stopDrag(false)
+            ui.savePreference("profile",i)
+            apply()
+        end)
+    end
+    for key,t in pairs(cfg.toggles) do
+        connect(t.button.Activated,function()
+            if closed then return end
+            stopDrag(false)
+            edit(key,not ui.currentOptimization()[key])
+        end)
+    end
+    connect(cfg.reset.Activated,function()
+        if closed then return end
+        stopDrag(false)
+        for k,v in pairs(ui.optimizationDefaults) do ui.savePreference(k,v) end
+        ui.savePreference("profile",4)
+        cfg.list.CanvasPosition=Vector2.zero
+        apply()
+    end)
+    ui.applyOptimizationPreferences=apply
+    draw(ui.currentOptimization())
 end
 -- [JM-DOC] =============================================================
 -- [JM-DOC] [JM-11] INTERFACE: HOVER E ESTATÍSTICAS
@@ -1960,11 +2181,21 @@ do
         local pos,size=obj.AbsolutePosition,obj.AbsoluteSize
         return size.X>0 and size.Y>0 and point.X>=pos.X and point.Y>=pos.Y and point.X<=pos.X+size.X and point.Y<=pos.Y+size.Y
     end
-    connect(RunService.RenderStepped,function()
+    local wasEnabled=false
+    local hoverElapsed=0
+    connect(RunService.RenderStepped,function(dt)
         if closed then return end
-        local point=input:GetMouseLocation()
-        if not gui.IgnoreGuiInset then point=point-guiService:GetGuiInset() end
-        local enabled=gui.Enabled and panel.Visible and input.MouseEnabled
+        local enabled=not ui.liteMode and gui.Enabled and panel.Visible and input.MouseEnabled
+        if not enabled and not wasEnabled then return end
+        hoverElapsed+=dt
+        if enabled and wasEnabled and hoverElapsed<1/30 then return end
+        hoverElapsed=0
+        wasEnabled=enabled
+        local point
+        if enabled then
+            point=input:GetMouseLocation()
+            if not gui.IgnoreGuiInset then point=point-guiService:GetGuiInset() end
+        end
         for i=#ui.contentHover,1,-1 do
             local entry=ui.contentHover[i]
             local frame=entry.frame
@@ -1987,8 +2218,13 @@ do
                     if frame:GetAttribute("HoverOutlineOnly") then
                         props.Transparency=hovered and 0.25 or 1
                     end
-                    entry.tween=ui.tweenService:Create(entry.stroke,TweenInfo.new(hovered and 0.16 or 0.22,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),props)
-                    entry.tween:Play()
+                    if enabled then
+                        entry.tween=ui.tweenService:Create(entry.stroke,TweenInfo.new(hovered and 0.16 or 0.22,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),props)
+                        entry.tween:Play()
+                    else
+                        entry.tween=nil
+                        for key,value in pairs(props) do entry.stroke[key]=value end
+                    end
                 end
             end
         end
@@ -2023,9 +2259,13 @@ do
         end
     end
     connect(RunService.RenderStepped,function(dt)
+        if not panel.Visible or not ui.homePage.Visible or not gui.Enabled then
+            count,elapsed=0,0
+            return
+        end
         count=count+1
         elapsed=elapsed+dt
-        if elapsed<0.5 then return end
+        if elapsed<(ui.liteMode and 1 or 0.5) then return end
         local fps=count/math.max(elapsed,0.001)
         count,elapsed=0,0
         updateMetric(d.fps,fps,false)
@@ -4308,7 +4548,7 @@ do
     -- [JM-DOC] Localiza a página e organiza seus elementos em seções.
     function m.preparePage(page,key)
         if m.sections[key] then return m.sections[key] end
-        local split=key=="Optimization" and 80 or key=="Exercicios" and 164 or key=="Parkour" and 68 or key=="Others" and 242 or key=="Parkours" and 240 or (key=="Settings" or key=="Combat" or key=="Volvers") and 286 or 126
+        local split=key=="Optimization" and 58 or key=="Exercicios" and 164 or key=="Parkour" and 68 or key=="Others" and 242 or key=="Parkours" and 240 or (key=="Settings" or key=="Combat" or key=="Volvers") and 286 or 126
         local sections={}
         for i=1,2 do
             local y=i==1 and 0 or split
@@ -4581,7 +4821,6 @@ do
     local borderTween
     if edge then
         borderTween=ui.tweenService:Create(edge,TweenInfo.new(9,Enum.EasingStyle.Linear,Enum.EasingDirection.InOut,-1,false),{Rotation=edge.Rotation+360})
-        borderTween:Play()
     end
     local inputService=game:GetService("UserInputService")
     local compactX,compactY=0,18
@@ -4912,10 +5151,11 @@ do
             return statsService.Network.ServerStatsItem["Data Ping"]:GetValue()
         end)
         if ok and type(value)=="number" and value==value and value>=0 and value<math.huge then ping=value end
+        signal(ping,instant)
+        if not card.Visible then return end
         targetNumber("fps",fps>0 and fps or nil,instant)
         targetNumber("ping",ping,instant)
         targetNumber("players",#Players:GetPlayers(),instant)
-        signal(ping,instant)
         local fColor=fps>=50 and Color3.fromRGB(112,198,132) or fps>=25 and Color3.fromRGB(216,174,98) or Color3.fromRGB(205,99,99)
         local pColor=ping and (ping<=80 and Color3.fromRGB(112,198,132) or ping<=150 and Color3.fromRGB(216,174,98) or Color3.fromRGB(205,99,99)) or Color3.fromRGB(94,94,94)
         if instant or lastFpsColor~=fColor then
@@ -4936,7 +5176,7 @@ do
                 ui.tween(pingBar,0.18,{BackgroundColor3=pColor},"miniPingColor")
             end
         end
-        if card.Visible then drawNumbers() end
+        if instant then drawNumbers() end
     end
     local function placeMini(w,h)
         local viewport=gui.AbsoluteSize
@@ -4956,9 +5196,19 @@ do
             if edge then edge.Enabled=true end
             stroke.Color=outline.Color
             stroke.Transparency=outline.Transparency
-            if borderTween then borderTween:Play() end
+            if borderTween then
+                if not ui.liteMode and gui.Enabled and mini.Visible then borderTween:Play()
+                else borderTween:Pause() end
+            end
         end
     end
+    function ui.refreshMiniMode()
+        sheen.Visible=not ui.liteMode
+        for _,item in ipairs(rings) do item.frame.Visible=not ui.liteMode end
+        dragBorder(dragging)
+    end
+    connect(gui:GetPropertyChangedSignal("Enabled"),ui.refreshMiniMode)
+    ui.refreshMiniMode()
     local function drawMorph(p)
         local function softExpand(t)
             t=math.clamp(t,0,1)
@@ -4985,7 +5235,15 @@ do
         introFactor=math.clamp((p-0.32)/0.68,0,1)
         capsule.Visible=compactOpacity>0.001
         logo.Visible=compactOpacity>0.001
+        local opening=p>0.22 and not card.Visible
         card.Visible=p>0.22
+        if opening then
+            local t=os.clock()
+            nextUpdate=t+(ui.liteMode and 1 or 0.40)
+            nextSession=t+1
+            updateMini(true)
+            updateSession()
+        end
         fade(capsuleFade,compactOpacity)
         fade(headerFade,cardOpacity)
         fade(metricsFade,metricsOpacity)
@@ -4999,7 +5257,7 @@ do
         anim.target=value and 1 or 0
         anim.duration=math.max(0.06,(value and 0.55 or 0.30)*math.abs(anim.target-anim.from))
         anim.started=os.clock()
-        if instant then
+        if instant or ui.liteMode then
             anim.value=anim.target
             anim.from=anim.target
             drawMorph(anim.value)
@@ -5015,9 +5273,16 @@ do
         press=nil
         dragging=false
         waitForExit=false
-        dragBorder(false)
         hover(false,true)
         mini.Visible=value
+        dragBorder(false)
+        frameCount,frameTime=0,0
+        if value and ui.liteMode then
+            hit.Active=true
+            nextUpdate=os.clock()+1
+            updateMini(true)
+            return
+        end
         if value then
             miniIntro=true
             local destination=mini.Position
@@ -5026,7 +5291,6 @@ do
             nextUpdate=os.clock()+0.40
             nextSession=os.clock()+0.5
             updateMini(true)
-            updateSession()
             local overshoot=math.min(9,math.max(0,gui.AbsoluteSize.Y-destination.Y.Offset-38*scale.Scale-3))
             local beyond=destination+UDim2.fromOffset(0,overshoot)
             local function finishIntro()
@@ -5132,14 +5396,15 @@ do
         dragBorder(false)
         hover(false,false)
     end)
+    local nextDecoration=0
     connect(RunService.RenderStepped,function(dt)
+        if not collapsed or not mini.Visible or not gui.Enabled then return end
         frameCount=frameCount+1
         frameTime=frameTime+dt
         if frameTime>=0.50 then
             fps=math.floor(frameCount/frameTime+0.5)
             frameCount,frameTime=0,0
         end
-        if not collapsed or not mini.Visible then return end
         local t=os.clock()
         if press and not dragging and t-press.started>=HOLD_TIME then beginDrag() end
         if leaveAt and t>=leaveAt and not press then
@@ -5147,11 +5412,11 @@ do
             hover(false,false)
         end
         if t>=nextUpdate then
-            nextUpdate=t+0.40
-            updateMini(false)
+            nextUpdate=t+((ui.liteMode or not card.Visible) and 1 or 0.40)
+            updateMini(ui.liteMode)
         end
-        if t>=nextSession then
-            nextSession=t+0.5
+        if card.Visible and t>=nextSession then
+            nextSession=t+1
             updateSession()
         end
         if anim.value~=anim.target then
@@ -5160,7 +5425,8 @@ do
             if k>=1 then anim.value=anim.target end
             drawMorph(anim.value)
         end
-        if card.Visible then
+        if card.Visible and not ui.liteMode and t>=nextDecoration then
+            nextDecoration=t+1/30
             drawNumbers()
             drawPulse(t)
             drawSheen(t)
@@ -9713,10 +9979,7 @@ update()
 ui.loading.stage()
 ui.loading.finish()
 if not closed and gui.Parent then
-    ui.applyRenderPreference()
-    ui.applyHiddenPlayersPreference()
-    ui.applyVisualPreferences()
-    ui.applyRemoveClonesPreference()
+    ui.applyOptimizationPreferences()
     ui.applyExercisePreference()
 end
 if not closed and gui.Parent then
