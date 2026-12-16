@@ -3878,6 +3878,7 @@ local function cleanup(animated)
     if ui.mainWindowDrag then ui.mainWindowDrag.stop() end
     if ui.stopFreecam then ui.stopFreecam() end
     if ui.stopPublicChatLogs then ui.stopPublicChatLogs() end
+    if ui.stopReloadIndicators then ui.stopReloadIndicators() end
     if ui.flushPreferences then ui.flushPreferences() end
     if ui.restoreRemovedClones then ui.restoreRemovedClones() end
     if ui.restoreHiddenPlayers then ui.restoreHiddenPlayers() end
@@ -6027,6 +6028,113 @@ function ui.parkourSwitch(page,name,y,onChanged)
         ui.tween(toggle,0.18,{BackgroundColor3=enabled and on or off},name.."Toggle")
         ui.tween(knob,0.18,{Position=UDim2.fromOffset(enabled and 22 or 3,3),BackgroundColor3=enabled and Color3.fromRGB(14,14,16) or on},name.."Knob")
         onChanged(enabled)
+    end)
+end
+do
+    local page=ui.combatPage
+    local enabled=false
+    local nextScan=0
+    local indicators={}
+    label("Assistência PvP",14,10,365,24,15,nil,page).Font=Enum.Font.GothamBold
+    label("Indica animações de recarga de jogadores visíveis.",14,39,436,20,11,muted,page)
+    local function removeIndicator(target)
+        local indicator=indicators[target]
+        if indicator then
+            indicator:Destroy()
+            indicators[target]=nil
+        end
+    end
+    local function clearIndicators()
+        for _,indicator in pairs(indicators) do indicator:Destroy() end
+        table.clear(indicators)
+    end
+    ui.stopReloadIndicators=function()
+        enabled=false
+        clearIndicators()
+    end
+    gui.Destroying:Connect(ui.stopReloadIndicators)
+    ui.parkourSwitch(page,"PvPReloadAssist",11,function(value)
+        enabled=value
+        nextScan=0
+        if not enabled then clearIndicators() end
+    end)
+    local function isReloadName(value)
+        local name=string.lower(value or "")
+        return name:find("reload",1,true)~=nil or name:find("recarreg",1,true)~=nil or name:find("recarga",1,true)~=nil
+    end
+    local function isReloading(character)
+        local humanoid=character:FindFirstChildOfClass("Humanoid")
+        if not humanoid or humanoid.Health<=0 then return false end
+        local animator=humanoid:FindFirstChildOfClass("Animator")
+        if not animator then return false end
+        for _,track in ipairs(animator:GetPlayingAnimationTracks()) do
+            if track.IsPlaying and track.WeightCurrent>0.05 then
+                local animation=track.Animation
+                if isReloadName(track.Name) or (animation and isReloadName(animation.Name)) then
+                    return true
+                end
+            end
+        end
+        return false
+    end
+    local function visibleHead(camera,character,head,params)
+        if not head:IsA("BasePart") or head.Transparency>=0.95 or head.LocalTransparencyModifier>=0.95 then return false end
+        local point,onScreen=camera:WorldToViewportPoint(head.Position)
+        if not onScreen or point.Z<=0 then return false end
+        local direction=head.Position-camera.CFrame.Position
+        if direction.Magnitude<0.01 then return false end
+        local hit=workspace:Raycast(camera.CFrame.Position,direction,params)
+        return not hit or hit.Instance:IsDescendantOf(character)
+    end
+    local function showIndicator(target,head)
+        local indicator=indicators[target]
+        if not indicator then
+            indicator=Instance.new("BillboardGui")
+            indicator.Name="JamersonVisibleReload"
+            indicator.Size=UDim2.fromOffset(132,22)
+            indicator.StudsOffsetWorldSpace=Vector3.new(0,1.25,0)
+            indicator.AlwaysOnTop=false
+            indicator.LightInfluence=0
+            indicator.ResetOnSpawn=false
+            local text=Instance.new("TextLabel",indicator)
+            text.Size=UDim2.fromScale(1,1)
+            text.BackgroundColor3=Color3.fromRGB(28,28,31)
+            text.BackgroundTransparency=0.2
+            text.BorderSizePixel=0
+            text.Font=Enum.Font.GothamBold
+            text.TextSize=11
+            text.TextColor3=Color3.fromRGB(244,199,108)
+            text.Text="RECARREGANDO"
+            Instance.new("UICorner",text).CornerRadius=UDim.new(0,5)
+            indicator.Adornee=head
+            indicator.Parent=playerGui
+            indicators[target]=indicator
+        else
+            indicator.Adornee=head
+            indicator.Enabled=true
+        end
+    end
+    connect(Players.PlayerRemoving,removeIndicator)
+    connect(RunService.Heartbeat,function()
+        if not enabled or closed or os.clock()<nextScan then return end
+        nextScan=os.clock()+0.1
+        local camera=workspace.CurrentCamera
+        if not camera then clearIndicators(); return end
+        local params=RaycastParams.new()
+        params.FilterType=Enum.RaycastFilterType.Exclude
+        params.FilterDescendantsInstances=player.Character and {player.Character} or {}
+        params.IgnoreWater=true
+        for _,target in ipairs(Players:GetPlayers()) do
+            if target~=player then
+                local character=target.Character
+                local head=character and character:FindFirstChild("Head")
+                if head and visibleHead(camera,character,head,params) and isReloading(character) then
+                    showIndicator(target,head)
+                else
+                    removeIndicator(target)
+                end
+            end
+        end
     end)
 end
 function ui.setupAutoTimer(page,onTimerStarted)
