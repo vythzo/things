@@ -581,8 +581,7 @@ Instance.new("UICorner",ui.brand).CornerRadius=UDim.new(0,7)
 ui.art.draw(ui.brand,ui.art.logo,40,true,2,true)
 ui.title=label("JAMERSON'S MENU",52,12,230,16,12,Color3.fromRGB(245,245,248))
 ui.title.Font=Enum.Font.GothamBold
--- [JM-DOC] Identificador de revisão visual: avance a letra a cada atualização, sem mudar o arquivo menu189.lua.
-ui.subtitle=label("Standard 3.167 | A189",52,28,230,13,9,Color3.fromRGB(144,144,151))
+ui.subtitle=label("Standard 3.167",52,28,230,13,9,Color3.fromRGB(144,144,151))
 ui.subtitle.Font=Enum.Font.Gotham
 ui.headerLine=ui.surface(panel,12,55,732,1,Color3.fromRGB(43,43,47))
 ui.navTitle=label("NAVEGAÇÃO",14,8,150,20,11,muted,ui.sidebar)
