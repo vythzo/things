@@ -6008,25 +6008,67 @@ do
 end
 ui.chatTab=nav("Chat",362,"Chat")
 ui.settingsTab=nav("Configurações",403,"Settings")
--- [JM-DOC] CHAT: janela nativa do canal público existente; sem servidor adicional.
+-- [JM-DOC] CHAT: somente o sistema oficial do Roblox; nenhuma mensagem é copiada ou retransmitida.
 do
     local page=ui.chatPage
     local service=game:GetService("TextChatService")
     label("Chat do servidor",14,9,436,24,15,nil,page).Font=Enum.Font.GothamBold
-    local status=label("Mensagens públicas do Roblox.",14,35,436,19,11,muted,page)
+    local status=label("Verificando permissões do Roblox...",14,35,436,19,11,muted,page)
     local background=ui.surface(page,14,62,436,210,Color3.fromRGB(20,20,23),8)
     local hint=label("Verificando disponibilidade do chat oficial...",12,12,412,44,11,muted,background)
     hint.TextWrapped=true
     hint.TextTruncate=Enum.TextTruncate.None
     local window
+    local input=Instance.new("TextBox")
+    input.Name="JamersonOfficialChatInput"
+    input.Position=UDim2.fromOffset(7,171)
+    input.Size=UDim2.fromOffset(422,32)
+    input.BackgroundColor3=Color3.fromRGB(36,36,40)
+    input.BorderSizePixel=0
+    input.Font=Enum.Font.GothamMedium
+    input.TextSize=12
+    input.TextColor3=Color3.fromRGB(237,237,240)
+    input.PlaceholderColor3=muted
+    input.PlaceholderText="Digite uma mensagem e pressione Enter..."
+    input.ClearTextOnFocus=false
+    input.Text=""
+    input.TextXAlignment=Enum.TextXAlignment.Left
+    input.Visible=false
+    input.Parent=background
+    Instance.new("UICorner",input).CornerRadius=UDim.new(0,7)
+    local pad=Instance.new("UIPadding",input)
+    pad.PaddingLeft=UDim.new(0,10)
+    local config=service:FindFirstChildOfClass("ChatInputBarConfiguration")
+    local previousBox,previousTarget
+    local attached=false
+    local generation=0
+    local function detach()
+        if attached and config then
+            pcall(function()
+                if config.TextBox==input then
+                    config.TextBox=previousBox
+                    config.TargetTextChannel=previousTarget
+                end
+            end)
+        end
+        attached=false
+        input.Visible=false
+    end
     local function refresh()
-        if closed or not page.Parent or not page.Visible then return end
+        generation+=1
+        local ticket=generation
+        if closed or not page.Parent or not page.Visible then
+            detach()
+            return
+        end
         local channels=service:FindFirstChild("TextChannels")
         local channel=channels and channels:FindFirstChild("RBXGeneral")
         if not channel or not channel:IsA("TextChannel") then
+            detach()
             if window then window:Destroy(); window=nil end
             hint.Visible=true
-            hint.Text="O chat público não está disponível nesta experiência."
+            status.Text="Chat público indisponível."
+            hint.Text="Esta experiência não disponibiliza o canal geral do Roblox."
             return
         end
         if not window then
@@ -6043,19 +6085,69 @@ do
             end)
             if ok then window=created elseif created then created:Destroy() end
         end
-        if window then
-            window.Target=channel
-            hint.Visible=false
-            status.Text="Chat público • visível aos jogadores autorizados"
-        else
-            hint.Visible=true
-            hint.Text="Janela integrada indisponível. Utilize o chat oficial do jogo."
-        end
+        if window then window.Target=channel end
+        task.spawn(function()
+            local ok,allowed=pcall(function() return service:CanUserChatAsync(player.UserId) end)
+            if ticket~=generation or closed or not page.Parent or not page.Visible then return end
+            if not ok or not allowed then
+                detach()
+                if window then window.Visible=false end
+                status.Text="Chat indisponível para esta conta."
+                hint.Visible=true
+                hint.Text="As permissões de comunicação do Roblox precisam permitir o chat."
+                return
+            end
+            if window then window.Visible=true end
+            if not config or not config.Enabled then
+                detach()
+                status.Text="Entrada de chat indisponível."
+                hint.Visible=true
+                hint.Text="A barra oficial do jogo está desativada ou indisponível."
+                if window then window.Visible=false end
+                return
+            end
+            -- A janela integrada moderna gerencia sua própria entrada; não usar SendAsync como alternativa.
+            local integratedOk,integrated=pcall(function()
+                return service.PlatformIntegratedChat==Enum.RolloutState.Enabled
+            end)
+            if integratedOk and integrated then
+                detach()
+                if window then window.Size=UDim2.fromOffset(422,196) end
+                status.Text="Chat público • janela oficial do Roblox"
+                hint.Visible=not window
+                hint.Text="Use o chat oficial do jogo se a janela integrada não estiver disponível."
+                return
+            end
+            -- TextBox oficialmente vinculado ao ChatInputBarConfiguration; Enter é tratado pelo Roblox.
+            if not attached then
+                local linked=pcall(function()
+                    previousBox=config.TextBox
+                    previousTarget=config.TargetTextChannel
+                    config.TargetTextChannel=channel
+                    config.TextBox=input
+                    attached=config.TextBox==input
+                end)
+                if not linked or not attached then
+                    pcall(function()
+                        if config.TextBox==input then config.TextBox=previousBox end
+                        if config.TargetTextChannel==channel then config.TargetTextChannel=previousTarget end
+                    end)
+                    attached=false
+                end
+            end
+            input.Visible=attached
+            if window then window.Size=UDim2.fromOffset(422,attached and 158 or 196) end
+            hint.Visible=not window
+            status.Text=attached and "Chat público • Enter para enviar" or "Chat oficial • entrada integrada indisponível"
+            hint.Text="Use o chat oficial do jogo se a janela não exibir mensagens."
+        end)
     end
     connect(page:GetPropertyChangedSignal("Visible"),refresh)
     connect(service.DescendantAdded,function(obj)
         if obj.Name=="RBXGeneral" then task.defer(refresh) end
     end)
+    if config then connect(config:GetPropertyChangedSignal("Enabled"),refresh) end
+    gui.Destroying:Connect(function() generation+=1; detach() end)
 end
 ui.indicator=ui.surface(ui.sidebar,5,42,3,19,Color3.fromRGB(237,237,241),2)
 primary = button("Iniciar TAS",14,13,216,32,function()
