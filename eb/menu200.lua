@@ -7088,6 +7088,7 @@ do
         local nearestDistance=math.huge
         local oldTargetValid=false
         local oldTargetInside=false
+        local oldTargetAngle=math.huge
 
         for _,target in ipairs(Players:GetPlayers()) do
             local character=target.Character
@@ -7105,6 +7106,9 @@ do
                         if angle<nearestDistance then
                             nearestDistance=angle
                             nearestChar=character
+                        end
+                        if refs.trackedFovChar==character then
+                            oldTargetAngle=angle
                         end
                     end
 
@@ -7132,7 +7136,9 @@ do
 
         if insideChar then
             refs.trackedFovChar=insideChar
-        elseif not oldTargetValid then
+        elseif not oldTargetValid or oldTargetAngle>nearestDistance+math.rad(12) then
+            -- Histerese angular de 12°: mantém estabilidade sem girar
+            -- para trás atrás de um alvo antigo fora da tela.
             refs.trackedFovChar=nearestChar
         end
         return refs.trackedFovChar
@@ -7273,15 +7279,10 @@ do
         local aimOrigin=Vector2.new(vp.X*0.5,vp.Y*0.5)
 
         local mouseDelta=UserInputService:GetMouseDelta()
-        local currentLook=camera and camera.CFrame.LookVector or nil
-        local cameraRotated=currentLook and refs.lastCameraLook
-            and currentLook:Dot(refs.lastCameraLook)<refs.RMB_ROTATION_COS
-        refs.lastCameraLook=currentLook
 
-        -- No modo específico, a câmera pode girar pelo próprio Aim Assist.
-        -- Apenas deltas de entrada reais devem suspender temporariamente a mira.
-        if refs.cameraDragActive and (mouseDelta.Magnitude>refs.RMB_DELTA_THRESHOLD
-            or (refs.aimMode=="FOV" and cameraRotated)) then
+        -- Pausa apenas por movimento real do mouse. A rotação CFrame criada
+        -- pelo assistente NÃO deve ser interpretada como arrasto RMB.
+        if refs.cameraDragActive and mouseDelta.Magnitude>refs.RMB_DELTA_THRESHOLD then
             refs.lastCameraMovement=os.clock()
         elseif not refs.cameraDragActive then
             refs.lastCameraMovement=0
