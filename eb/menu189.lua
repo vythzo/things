@@ -6193,9 +6193,10 @@ do
         end
         selectionBusy=false
     end
-    connect(action.Activated,function()
+    local function activateCourse(automatic)
         if closed or exporting or selectionBusy then return end
         if activeSlot and (mode=="align" or mode=="replay") then
+            if automatic then return end
             stop()
             activeSlot=nil
             clearSelection(false)
@@ -6232,7 +6233,8 @@ do
             setAction("hidden")
         end
         if updateSlots then updateSlots() end
-    end)
+    end
+    connect(action.Activated,function() activateCourse(false) end)
     local bg=ui.surface(page,0,0,464,286,nil,10,true)
     bg.ZIndex=1
     local courseGrid=Instance.new("Frame",page)
@@ -7070,6 +7072,99 @@ do
         updateSlots()
         if selecting then showChoices(selecting,true) end
     end
+    -- Observa somente a contagem exibida ao jogador; não envia comandos administrativos.
+    local autoTimer=false
+    local timerActive=false
+    local timerValue=nil
+    local timerObject=nil
+    local nextTimerCheck=0
+    local candidates={}
+    local function normalized(name)
+        return string.lower(name):gsub("[^%w]","")
+    end
+    local function candidate(obj)
+        if not (obj:IsA("TextLabel") or obj:IsA("TextButton")) then return false end
+        local node=obj
+        local admin=false
+        local timer=false
+        while node and node~=playerGui do
+            local name=normalized(node.Name)
+            if name:find("hdadmin",1,true) then admin=true end
+            if name:find("countdown",1,true) or name:find("timer",1,true) then timer=true end
+            node=node.Parent
+        end
+        return node==playerGui and admin and timer
+    end
+    local function visibleTimer(obj)
+        local node=obj
+        while node and node~=playerGui do
+            if node:IsA("GuiObject") and not node.Visible then return false end
+            if node:IsA("ScreenGui") and not node.Enabled then return false end
+            node=node.Parent
+        end
+        return node==playerGui and obj.AbsoluteSize.X>0 and obj.AbsoluteSize.Y>0
+    end
+    local function seconds(obj)
+        if not visibleTimer(obj) then return nil end
+        local t=obj.Text:gsub("<[^>]+>",""):gsub("^%s+",""):gsub("%s+$","")
+        local m,n=t:match("^(%d+):(%d%d)$")
+        if m then return tonumber(m)*60+tonumber(n) end
+        local v=t:match("^(%d+)$") or string.lower(t):match("^(%d+)%s*s$") or string.lower(t):match("^(%d+)%s*seconds?$") or string.lower(t):match("^(%d+)%s*segundos?$")
+        return v and tonumber(v) or nil
+    end
+    local function sampleTimer()
+        local found,value
+        for obj in pairs(candidates) do
+            if not obj:IsDescendantOf(playerGui) then
+                candidates[obj]=nil
+            else
+                local v=seconds(obj)
+                if v and v>0 and (not value or obj==timerObject) then
+                    found,value=obj,v
+                    if obj==timerObject then break end
+                end
+            end
+        end
+        return found,value
+    end
+    local timerButton
+    label("Iniciar com timer HD Admin",14,225,290,26,11,muted,page)
+    timerButton=button("Desativado",337,225,113,26,function()
+        autoTimer=not autoTimer
+        timerButton.Text=autoTimer and "Ativado" or "Desativado"
+        timerButton.TextColor3=autoTimer and Color3.fromRGB(132,220,153) or Color3.fromRGB(237,237,240)
+        table.clear(candidates)
+        timerActive=false
+        timerValue=nil
+        timerObject=nil
+        if autoTimer then
+            for _,obj in ipairs(playerGui:GetDescendants()) do
+                if candidate(obj) then candidates[obj]=true end
+            end
+            timerObject,timerValue=sampleTimer()
+            timerActive=timerObject~=nil
+        end
+    end,false,page)
+    connect(playerGui.DescendantAdded,function(obj)
+        if autoTimer and candidate(obj) then candidates[obj]=true end
+    end)
+    connect(playerGui.DescendantRemoving,function(obj)
+        candidates[obj]=nil
+    end)
+    local function checkTimer()
+        if not autoTimer or os.clock()<nextTimerCheck then return end
+        nextTimerCheck=os.clock()+0.05
+        local obj,value=sampleTimer()
+        local started=obj~=nil and (not timerActive or (obj==timerObject and timerValue and value>timerValue))
+        timerActive=obj~=nil
+        timerValue=value
+        timerObject=obj
+        if started and selectedSlot and not activeSlot and mode=="idle" and not selectionBusy and not exporting then
+            syncSelectedCourse()
+            activateCourse(true)
+        end
+    end
+    connect(RunService.Heartbeat,checkTimer)
     local nextRefresh=0
     connect(RunService.Heartbeat,function()
         if os.clock()<nextRefresh then return end
