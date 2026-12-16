@@ -6370,6 +6370,7 @@ do
     -- Estado do controlador PD para evitar oscilação
     local prevError=nil
     local prevPart=nil
+    local residualMoveX,residualMoveY=0,0
     local lockedTargetActive=false
     local cameraDragActive=false -- RMB tem prioridade em qualquer modo de câmera
     local trackedFovChar=nil -- mantém a escolha enquanto o alvo permanecer no FOV
@@ -7258,7 +7259,12 @@ do
         if dist<=DEADZONE_PX then
             prevError=errorVec
             prevPart=part
+            residualMoveX,residualMoveY=0,0
             return
+        end
+
+        if prevPart~=part then
+            residualMoveX,residualMoveY=0,0
         end
 
         local frameTime=math.clamp(dt,1/240,1/20)
@@ -7266,16 +7272,22 @@ do
         local alpha=1-math.exp(-(5+9*t)*frameTime)
         local maxSpeed=180+420*t -- pixels por segundo, não por frame
         local maxStep=math.min(12,maxSpeed*frameTime)
-        local moveX=math.clamp(errorVec.X*alpha,-maxStep,maxStep)
-        local moveY=math.clamp(errorVec.Y*alpha,-maxStep,maxStep)
+        local requestedX=math.clamp(errorVec.X*alpha,-maxStep,maxStep)+residualMoveX
+        local requestedY=math.clamp(errorVec.Y*alpha,-maxStep,maxStep)+residualMoveY
 
-        -- Passos curtos, inteiros e nunca além do erro restante.
-        moveX=math.clamp(math.round(moveX),-math.abs(errorVec.X)*0.65,math.abs(errorVec.X)*0.65)
-        moveY=math.clamp(math.round(moveY),-math.abs(errorVec.Y)*0.65,math.abs(errorVec.Y)*0.65)
+        -- Acumula frações de pixel para manter o controle estável até 240 FPS.
+        local limitX=math.floor(math.abs(errorVec.X)*0.65)
+        local limitY=math.floor(math.abs(errorVec.Y)*0.65)
+        local moveX=math.clamp(math.round(requestedX),-limitX,limitX)
+        local moveY=math.clamp(math.round(requestedY),-limitY,limitY)
+        if moveX*errorVec.X<0 then moveX=0; requestedX=0 end
+        if moveY*errorVec.Y<0 then moveY=0; requestedY=0 end
+        residualMoveX=math.clamp(requestedX-moveX,-0.99,0.99)
+        residualMoveY=math.clamp(requestedY-moveY,-0.99,0.99)
         prevError=errorVec
         prevPart=part
 
-        if math.abs(moveX)>=1 or math.abs(moveY)>=1 then
+        if moveX~=0 or moveY~=0 then
             mousemoverel(moveX,moveY)
         end
     end
