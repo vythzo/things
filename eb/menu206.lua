@@ -50,13 +50,22 @@ function Optimization.mount(host,saved)
             preset(4,7,{"particles","snow","wind","postFX","liteMode"}),
             preset(1,4,{"particles","snow","wind","postFX","transparency","liteMode"})
         }
+        -- Primeira configuração de Personalizado. Restaurar padrão devolve a cena original.
+        ui.initialCustom=preset(4,7,{"particles","snow","wind","transparency","postFX","liteMode"})
         function ui.currentOptimization()
             return ui.optimizationProfiles[ui.preferences.profile] or ui.preferences
         end
     end
 
     -- Copiar somente os campos desta aba. As opções das outras páginas ficam com o menu.
-    ui.preferences=table.clone(ui.optimizationDefaults)
+    local hasSaved=false
+    if type(saved)=="table" then
+        hasSaved=type(saved.renderLevel)=="number"
+        for key,default in pairs(ui.optimizationDefaults) do
+            if type(saved[key])==type(default) then hasSaved=true; break end
+        end
+    end
+    ui.preferences=table.clone(hasSaved and ui.optimizationDefaults or ui.initialCustom)
     ui.preferences.profile=4
     if type(saved)=="table" then
         for key,default in pairs(ui.preferences) do
@@ -134,10 +143,26 @@ function Optimization.mount(host,saved)
             return b
         end
         ui.surface(page,0,0,464,48,nil,10)
-        local x=9
-        for i,entry in ipairs({{"Equilibrado",104},{"Desempenho",114},{"Ultra leve",91},{"Personalizado",122}}) do
-            cfg.buttons[i]=buttonAt(page,"Profile"..i,entry[1],x,9,entry[2],30)
-            x+=entry[2]+5
+        label("Perfil",16,8,140,32,14,nil,page).Font=Enum.Font.GothamBold
+        cfg.profile=buttonAt(page,"Profile","",264,8,184,32)
+        cfg.profile.ZIndex=6
+        cfg.arrow=label("▼",152,0,26,32,11,muted,cfg.profile)
+        cfg.arrow.TextXAlignment=Enum.TextXAlignment.Center
+        cfg.arrow.ZIndex=7
+        cfg.dismiss=buttonAt(page,"DismissProfiles","",0,0,464,286)
+        cfg.dismiss.BackgroundTransparency=1
+        cfg.dismiss.ZIndex=5
+        cfg.dismiss.Visible=false
+        cfg.dismiss.Selectable=false
+        cfg.menu=ui.surface(page,264,44,184,148,C.surface,9)
+        cfg.menu.Name="ProfileOptions"
+        cfg.menu.Visible=false
+        cfg.menu.Active=true
+        cfg.menu.ZIndex=7
+        for i,title in ipairs({"Equilibrado","Desempenho","Ultra leve","Personalizado"}) do
+            local choice=buttonAt(cfg.menu,"Profile"..i,title,5,5+(i-1)*35,174,33)
+            choice.ZIndex=8
+            cfg.buttons[i]=choice
         end
         ui.surface(page,0,58,464,228,nil,10)
         local list=Instance.new("ScrollingFrame")
@@ -149,7 +174,8 @@ function Optimization.mount(host,saved)
         list.ScrollingDirection=Enum.ScrollingDirection.Y
         list.ScrollBarThickness=3
         list.ScrollBarImageColor3=muted
-        list.CanvasSize=UDim2.fromOffset(0,590)
+        list.ScrollingEnabled=true
+        list.CanvasSize=UDim2.fromOffset(0,552)
         list.Parent=page
         cfg.list=list
         local function section(title,y,width)
@@ -157,19 +183,19 @@ function Optimization.mount(host,saved)
             ui.surface(list,16+width,y+9,423-width,1,C.line)
         end
         local function slider(key,title,y)
-            local name=label(title,8,y,308,22,13,nil,list)
-            local badge=ui.surface(list,347,y,92,22,C.surface,6)
+            local name=label(title,8,y,101,30,13,nil,list)
+            local badge=ui.surface(list,347,y+4,92,22,C.surface,6)
             local value=label("Normal",0,0,92,22,12,nil,badge)
             value.TextXAlignment=Enum.TextXAlignment.Center
             local hit=Instance.new("Frame",list)
             hit.Name=key
-            hit.Position=UDim2.fromOffset(8,y+22)
-            hit.Size=UDim2.fromOffset(431,26)
+            hit.Position=UDim2.fromOffset(111,y)
+            hit.Size=UDim2.fromOffset(222,30)
             hit.BackgroundTransparency=1
             hit.Active=true
-            local track=ui.surface(hit,6,11,419,4,C.surface,2)
-            local fill=ui.surface(track,0,0,419,4,C.text,2)
-            local knob=ui.surface(track,419,2,12,12,C.text,6)
+            local track=ui.surface(hit,6,13,210,4,C.surface,2)
+            local fill=ui.surface(track,0,0,210,4,C.text,2)
+            local knob=ui.surface(track,210,2,12,12,C.text,6)
             knob.AnchorPoint=Vector2.new(0.5,0.5)
             knob.ZIndex=3
             cfg.sliders[key]={name=name,value=value,track=track,fill=fill,knob=knob,hit=hit}
@@ -185,22 +211,22 @@ function Optimization.mount(host,saved)
             cfg.toggles[key]={button=toggle,track=track,knob=knob}
         end
         section("DISTÂNCIA",2,68)
-        slider("sceneLevel","Cenário",26)
-        slider("playerLevel","Jogadores",78)
-        section("PERSONAGENS",136,99)
-        option("hidePlayers","Ocultar jogadores",159)
-        option("removeClones","Ocultar clones",190)
-        section("AMBIENTE",233,65)
-        option("particles","Ocultar partículas",255)
-        option("snow","Remover neve",286)
-        option("wind","Remover vento",317)
-        section("GRÁFICOS",359,65)
-        option("transparency","Reduzir transparências decorativas",381)
-        option("postFX","Remover pós-processamento",412)
-        section("SISTEMA",455,56)
-        option("liteMode","Modo leve",477)
-        label("Verifica as distâncias com menos frequência para poupar CPU.",8,507,430,20,11,muted,list)
-        cfg.reset=buttonAt(list,"ResetOptimization","Restaurar padrão",8,542,431,34)
+        slider("sceneLevel","Cenário",24)
+        slider("playerLevel","Jogadores",58)
+        section("PERSONAGENS",98,99)
+        option("hidePlayers","Ocultar jogadores",121)
+        option("removeClones","Remover clones",152)
+        section("AMBIENTE",195,65)
+        option("particles","Ocultar partículas",217)
+        option("snow","Remover neve",248)
+        option("wind","Remover vento",279)
+        section("GRÁFICOS",321,65)
+        option("transparency","Reduzir transparências",343)
+        option("postFX","Remover pós-processamento",374)
+        section("SISTEMA",417,56)
+        option("liteMode","Modo leve do menu",439)
+        label("Verifica as distâncias com menos frequência para poupar CPU.",8,469,430,20,11,muted,list)
+        cfg.reset=buttonAt(list,"ResetOptimization","Restaurar padrão",8,504,431,34)
     end
 
     -- Distância, ambiente e clones compartilham a mesma lista, sem reter o mapa em repouso.
@@ -1203,6 +1229,7 @@ function Optimization.mount(host,saved)
             c.hit.Active=not disabled
         end
         local function draw(v)
+            cfg.profile.Text=cfg.buttons[ui.preferences.profile].Text
             for i,b in ipairs(cfg.buttons) do
                 local selected=ui.preferences.profile==i
                 b.BackgroundColor3=selected and light or idle
@@ -1246,6 +1273,24 @@ function Optimization.mount(host,saved)
             cfg.list.ScrollingEnabled=true
             if commit and d.index and ui.visible then edit(d.key,d.index) else draw(ui.currentOptimization()) end
         end
+        local focusConnection
+        local function setOpen(open)
+            if focusConnection then focusConnection:Disconnect(); focusConnection=nil end
+            if closed then return end
+            if open then
+                stopDrag(false)
+                focusConnection=input.WindowFocusReleased:Connect(function() setOpen(false) end)
+            end
+            cfg.menu.Visible=open
+            cfg.dismiss.Visible=open
+            cfg.arrow.Text=open and "▲" or "▼"
+            cfg.list.ScrollingEnabled=not open and not dragging
+        end
+        connect(cfg.profile.Activated,function()
+            if closed or not ui.visible then return end
+            setOpen(not cfg.menu.Visible)
+        end)
+        connect(cfg.dismiss.Activated,function() setOpen(false) end)
         local function preview(x)
             local c=cfg.sliders[dragging.key]
             local fraction=math.clamp((x-c.track.AbsolutePosition.X)/math.max(1,c.track.AbsoluteSize.X),0,1)
@@ -1256,7 +1301,7 @@ function Optimization.mount(host,saved)
         for k,c in pairs(cfg.sliders) do
             connect(c.hit.InputBegan,function(io)
                 local touch=io.UserInputType==Enum.UserInputType.Touch
-                if closed or not ui.visible or dragging or not c.hit.Active or not (touch or io.UserInputType==Enum.UserInputType.MouseButton1) then return end
+                if closed or not ui.visible or cfg.menu.Visible or dragging or not c.hit.Active or not (touch or io.UserInputType==Enum.UserInputType.MouseButton1) then return end
                 local d={key=k,listeners={}}
                 dragging=d
                 cfg.list.ScrollingEnabled=false
@@ -1278,24 +1323,28 @@ function Optimization.mount(host,saved)
                 end)
             end)
         end
-        function ui.cancelPreview() stopDrag(false) end
+        function ui.cancelPreview()
+            stopDrag(false)
+            setOpen(false)
+        end
         for i,b in ipairs(cfg.buttons) do
             connect(b.Activated,function()
-                if closed or not ui.visible then return end
-                stopDrag(false)
+                if closed or not ui.visible or not cfg.menu.Visible then return end
+                setOpen(false)
+                if ui.preferences.profile==i then return end
                 ui.savePreference("profile",i)
                 apply()
             end)
         end
         for key,t in pairs(cfg.toggles) do
             connect(t.button.Activated,function()
-                if closed or not ui.visible then return end
+                if closed or not ui.visible or cfg.menu.Visible then return end
                 stopDrag(false)
                 edit(key,not ui.currentOptimization()[key])
             end)
         end
         connect(cfg.reset.Activated,function()
-            if closed or not ui.visible then return end
+            if closed or not ui.visible or cfg.menu.Visible then return end
             stopDrag(false)
             for k,v in pairs(ui.optimizationDefaults) do ui.savePreference(k,v) end
             ui.savePreference("profile",4)
