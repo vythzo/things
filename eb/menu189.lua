@@ -8072,7 +8072,7 @@ do
         if ui.tweens.panel then ui.tweens.panel:Cancel() end
         panel.Size=UDim2.fromOffset(ui.full.X,ui.full.Y)
         drag={input=io,kind=kind,start=Vector2.new(io.Position.X,io.Position.Y),origin=panel.Position}
-        target=clampPosition(panel.Position)
+        target=nil
     end)
     connect(input.InputChanged,function(io)
         if not drag then return end
@@ -8081,7 +8081,7 @@ do
             if io~=drag.input then return end
         elseif io.UserInputType~=Enum.UserInputType.MouseMovement then return end
         local delta=Vector2.new(io.Position.X,io.Position.Y)-drag.start
-        target=clampPosition(drag.origin+UDim2.fromOffset(delta.X,delta.Y))
+        target=drag.origin+UDim2.fromOffset(delta.X,delta.Y)
     end)
     connect(input.InputEnded,function(io)
         if drag and (io==drag.input or (drag.kind==Enum.UserInputType.MouseButton1 and io.UserInputType==Enum.UserInputType.MouseButton1)) then
@@ -8092,19 +8092,19 @@ do
     connect(RunService.RenderStepped,function(dt)
         if not target then return end
         if not canDrag() then stop(); return end
-        target=clampPosition(target)
+        local destination=clampPosition(target)
         local current=panel.Position
-        local alpha=1-math.exp(-22*math.min(dt,0.1))
-        local nextPosition=clampPosition(current:Lerp(target,alpha))
-        local viewport=gui.AbsoluteSize
-        local dx=(target.X.Scale-nextPosition.X.Scale)*viewport.X+target.X.Offset-nextPosition.X.Offset
-        local dy=(target.Y.Scale-nextPosition.Y.Scale)*viewport.Y+target.Y.Offset-nextPosition.Y.Offset
-        if not drag and math.abs(dx)<0.5 and math.abs(dy)<0.5 then
-            nextPosition=target
+        local nextPosition=drag and current:Lerp(destination,0.9) or destination
+        local dx=destination.X.Offset-nextPosition.X.Offset
+        local dy=destination.Y.Offset-nextPosition.Y.Offset
+        if not drag or (math.abs(dx)<1 and math.abs(dy)<1) then
+            nextPosition=destination
             target=nil
         end
-        panel.Position=nextPosition
-        ui.expandedPos=nextPosition
+        if nextPosition~=current then
+            panel.Position=nextPosition
+            ui.expandedPos=nextPosition
+        end
     end)
 end
 
