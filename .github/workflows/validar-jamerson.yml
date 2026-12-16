@@ -1,0 +1,35 @@
+name: Validar sintaxe Luau - Jamerson Menu
+
+on:
+  push:
+    paths:
+      - "eb/menu*.lua"
+      - ".github/workflows/validar-jamerson.yml"
+  workflow_dispatch:
+
+jobs:
+  sintaxe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Baixar compilador Luau
+        run: |
+          curl -fL --retry 3 -o luau.zip "https://github.com/luau-lang/luau/releases/download/0.750/luau-ubuntu.zip"
+          unzip -q luau.zip -d tools-luau
+          chmod +x tools-luau/luau-compile
+      - name: Validar v193 v194 v195
+        shell: bash
+        run: |
+          status=0
+          for ver in 193 194 195; do
+            file="eb/menu${ver}.lua"
+            echo "::group::Verificando ${file}"
+            if tools-luau/luau-compile --binary "${file}" > /dev/null; then
+              echo "PASSOU: ${file}"
+            else
+              echo "FALHOU: ${file}"
+              status=1
+            fi
+            echo "::endgroup::"
+          done
+          exit "${status}"
