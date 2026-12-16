@@ -3874,6 +3874,7 @@ local function cleanup(animated)
         return
     end
     if ui.orientationDock then ui.orientationDock.close() end
+    if ui.mainWindowDrag then ui.mainWindowDrag.stop() end
     if ui.stopFreecam then ui.stopFreecam() end
     if ui.stopPublicChatLogs then ui.stopPublicChatLogs() end
     if ui.flushPreferences then ui.flushPreferences() end
@@ -4179,6 +4180,7 @@ do
 end
 local function refreshTabs()
     if ui.minimizing then return end
+    if ui.mainWindowDrag then ui.mainWindowDrag.stop() end
     if ui.closeCourseDropdown and (collapsed or activeTab~="Settings") then ui.closeCourseDropdown() end
     local pages={Home=ui.homePage,Parkour=parkourPage,Parkours=ui.parkourPage,Exercicios=exercisePage,Settings=ui.settingsPage,Optimization=ui.optimizationPage,Combat=ui.combatPage,Volvers=ui.volversPage,Others=ui.othersPage}
     local desired=not collapsed and pages[activeTab] or nil
@@ -4225,6 +4227,7 @@ local function refreshTabs()
 end
 function ui.minimize()
     if collapsed or ui.minimizing or closed then return end
+    if ui.mainWindowDrag then ui.mainWindowDrag.stop() end
     ui.minimizing=true
     if ui.closeCourseDropdown then ui.closeCourseDropdown() end
     if ui.tweens.panel then ui.tweens.panel:Cancel() end
@@ -8028,14 +8031,81 @@ do
         end
         shutdownQTE()
     end)
-    do
-        local header=create("Frame",panel,{Position=UDim2.fromOffset(8,3),Size=UDim2.fromOffset(244,44),BackgroundTransparency=1,Active=true})
-        ui.mainWindowDrag=ui.makeWindowDraggable(panel,header,"panel",function()
-            return not collapsed and not ui.minimizing
-        end,function(position)
-            ui.expandedPos=position
-        end)
+end
+
+-- Arraste independente do painel de exercícios, com área ampla no cabeçalho.
+do
+    local input=game:GetService("UserInputService")
+    local handle=Instance.new("Frame")
+    handle.Name="MainWindowDragHandle"
+    handle.Position=UDim2.fromOffset(8,3)
+    handle.Size=UDim2.fromOffset(ui.full.X-90,49)
+    handle.BackgroundTransparency=1
+    handle.BorderSizePixel=0
+    handle.Active=true
+    handle.ZIndex=30
+    handle.Parent=panel
+    local drag
+    local target
+    local function clampPosition(position)
+        local viewport=gui.AbsoluteSize
+        local size=panel.AbsoluteSize
+        local anchor=panel.AnchorPoint
+        local x=position.X.Scale*viewport.X+position.X.Offset
+        local y=position.Y.Scale*viewport.Y+position.Y.Offset
+        local left=math.clamp(x-size.X*anchor.X,0,math.max(0,viewport.X-size.X))
+        local top=math.clamp(y-size.Y*anchor.Y,0,math.max(0,viewport.Y-size.Y))
+        return UDim2.new(position.X.Scale,left+size.X*anchor.X-position.X.Scale*viewport.X,position.Y.Scale,top+size.Y*anchor.Y-position.Y.Scale*viewport.Y)
     end
+    local function canDrag()
+        return not closed and not collapsed and not ui.minimizing and panel.Visible
+    end
+    local function stop()
+        drag=nil
+        target=nil
+    end
+    ui.mainWindowDrag={stop=stop,clamp=clampPosition}
+    connect(handle.InputBegan,function(io)
+        if not canDrag() or drag then return end
+        local kind=io.UserInputType
+        if kind~=Enum.UserInputType.MouseButton1 and kind~=Enum.UserInputType.Touch then return end
+        if ui.tweens.panel then ui.tweens.panel:Cancel() end
+        panel.Size=UDim2.fromOffset(ui.full.X,ui.full.Y)
+        drag={input=io,kind=kind,start=Vector2.new(io.Position.X,io.Position.Y),origin=panel.Position}
+        target=clampPosition(panel.Position)
+    end)
+    connect(input.InputChanged,function(io)
+        if not drag then return end
+        if not canDrag() then stop(); return end
+        if drag.kind==Enum.UserInputType.Touch then
+            if io~=drag.input then return end
+        elseif io.UserInputType~=Enum.UserInputType.MouseMovement then return end
+        local delta=Vector2.new(io.Position.X,io.Position.Y)-drag.start
+        target=clampPosition(drag.origin+UDim2.fromOffset(delta.X,delta.Y))
+    end)
+    connect(input.InputEnded,function(io)
+        if drag and (io==drag.input or (drag.kind==Enum.UserInputType.MouseButton1 and io.UserInputType==Enum.UserInputType.MouseButton1)) then
+            drag=nil
+        end
+    end)
+    connect(input.WindowFocusReleased,stop)
+    connect(RunService.RenderStepped,function(dt)
+        if not target then return end
+        if not canDrag() then stop(); return end
+        target=clampPosition(target)
+        local current=panel.Position
+        local alpha=1-math.exp(-22*math.min(dt,0.1))
+        local nextPosition=clampPosition(current:Lerp(target,alpha))
+        local viewport=gui.AbsoluteSize
+        local dx=(target.X.Scale-nextPosition.X.Scale)*viewport.X+target.X.Offset-nextPosition.X.Offset
+        local dy=(target.Y.Scale-nextPosition.Y.Scale)*viewport.Y+target.Y.Offset-nextPosition.Y.Offset
+        if not drag and math.abs(dx)<0.5 and math.abs(dy)<0.5 then
+            nextPosition=target
+            target=nil
+        end
+        panel.Position=nextPosition
+        ui.expandedPos=nextPosition
+    end)
 end
 
 RunService:BindToRenderStep(renderName, Enum.RenderPriority.Character.Value+1, function()
