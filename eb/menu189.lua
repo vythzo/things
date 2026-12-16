@@ -6624,9 +6624,9 @@ function ui.setupAutoSelection(page,findNearest,selectNearest)
     local selectedVariant=1
     label("Auto Seleção",14,283,145,23,12,muted,page)
     local variantButton
-    variantButton=button("Normal  ▾",187,283,203,23,function()
+    variantButton=button("Normal",187,283,203,23,function()
         selectedVariant=selectedVariant%#variants+1
-        variantButton.Text=variants[selectedVariant].."  ▾"
+        variantButton.Text=variants[selectedVariant]
         lastSlot,lastId=nil,nil
         nextCheck=0
     end,false,page)
