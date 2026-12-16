@@ -1,9 +1,61 @@
+-- [JM-DOC] JAMERSON MENU 189 | GUIA DE MANUTENÇÃO (PT-BR)
+-- [JM-DOC] Este arquivo reúne UI, serviços, estado, gravações e módulos do menu.
+-- [JM-DOC] ÍNDICE: use Ctrl+F e pesquise [JM-01] até [JM-36].
+-- [JM-DOC] [JM-01] INICIALIZAÇÃO
+-- [JM-DOC] [JM-02] PREFERÊNCIAS
+-- [JM-DOC] [JM-03] INTERFACE BASE
+-- [JM-DOC] [JM-04] TELA DE CARREGAMENTO
+-- [JM-DOC] [JM-05] RODAPÉ E CRIAÇÃO DE PÁGINAS
+-- [JM-DOC] [JM-06] OTIMIZAÇÃO: CONTROLES
+-- [JM-DOC] [JM-07] TAS: VALIDAÇÕES BÁSICAS
+-- [JM-DOC] [JM-08] OTIMIZAÇÃO: RENDERIZAÇÃO
+-- [JM-DOC] [JM-09] OTIMIZAÇÃO: EFEITOS
+-- [JM-DOC] [JM-10] OTIMIZAÇÃO: JOGADORES E CLONES
+-- [JM-DOC] [JM-11] INTERFACE: HOVER E ESTATÍSTICAS
+-- [JM-DOC] [JM-12] TAS: ESTADO E CAPTURA
+-- [JM-DOC] [JM-13] TAS: ANIMAÇÕES
+-- [JM-DOC] [JM-14] TAS: MARCADORES E CICLO DE VIDA
+-- [JM-DOC] [JM-15] TAS: GRAVAÇÃO E LINHA DO TEMPO
+-- [JM-DOC] [JM-16] TAS: PERCURSOS
+-- [JM-DOC] [JM-17] TAS: FANTASMA
+-- [JM-DOC] [JM-18] TAS: ARMAZENAMENTO
+-- [JM-DOC] [JM-19] ENCERRAMENTO E COMPONENTES
+-- [JM-DOC] [JM-20] INTERFACE: TRANSIÇÕES
+-- [JM-DOC] [JM-21] INTERFACE: MODO MINIMIZADO
+-- [JM-DOC] [JM-22] MENU LATERAL
+-- [JM-DOC] [JM-23] OUTROS: CHAT LOGS
+-- [JM-DOC] [JM-24] OUTROS: FREECAM
+-- [JM-DOC] [JM-25] TAS: CONTROLES RÁPIDOS
+-- [JM-DOC] [JM-26] TAS: BIBLIOTECA
+-- [JM-DOC] [JM-27] SWITCH PADRÃO
+-- [JM-DOC] [JM-28] COMBATE: ASSISTÊNCIA PVP
+-- [JM-DOC] [JM-29] PARKOUR: AUTO TIMER
+-- [JM-DOC] [JM-30] PARKOUR: AUTO SELEÇÃO
+-- [JM-DOC] [JM-31] PARKOUR E CONFIGURAÇÕES
+-- [JM-DOC] [JM-32] TAS: ORIENTAÇÃO
+-- [JM-DOC] [JM-33] VOLVER'S
+-- [JM-DOC] [JM-34] EXERCÍCIOS
+-- [JM-DOC] [JM-35] ARRASTE DA JANELA PRINCIPAL
+-- [JM-DOC] [JM-36] CICLO DE ATUALIZAÇÃO
+-- [JM-DOC] CONVENÇÕES: ui guarda referências e funções compartilhadas; local limita o escopo.
+-- [JM-DOC] Posições e dimensões de GUI são coordenadas lógicas em pixels, antes da UIScale.
+-- [JM-DOC] Studs são unidades do mundo 3D; tempos geralmente usam segundos, salvo rótulo explícito.
+-- [JM-DOC] connect registra conexões para limpeza; ui.tween organiza animações por canal.
+-- [JM-DOC] Os blocos do/end separam responsabilidades e ajudam a limitar variáveis locais.
+-- [JM-DOC] Comentários explicam a estrutura atual; não substituem teste no Roblox Studio.
+-- [JM-DOC] Alteração documental: as linhas executáveis foram mantidas.
+-- [JM-DOC] =============================================================
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-01] INICIALIZAÇÃO
+-- [JM-DOC] Serviços do Roblox, jogador local e PlayerGui. Remove instâncias antigas antes de criar o menu atual.
+-- [JM-DOC] =============================================================
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local HttpService = game:GetService("HttpService")
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
+-- [JM-DOC] Nomes de interfaces antigas reconhecidas durante a inicialização.
 local oldNames = {
     TASPhysicalV5LocalUI = true, TASPhysicalV6UI = true, TASPhysicalV7UI = true,
     TASPhysicalV8UI = true, TASPhysicalV9UI = true, TASPhysicalV91UI = true,
@@ -22,6 +74,7 @@ end
 local stale = workspace:FindFirstChild("TASV8_StartPoint")
 if stale and stale:IsA("Folder") then stale:Destroy() end
 
+-- [JM-DOC] Interface raiz desta execução; não reinicia automaticamente ao respawn.
 local gui = Instance.new("ScreenGui")
 gui.Name = "EBUnifiedUI"
 gui.ResetOnSpawn = false
@@ -30,6 +83,10 @@ gui.Parent = playerGui
 local panel = Instance.new("Frame")
 local ui = {tweenService=game:GetService("TweenService"), full=Vector2.new(756,520), page=nil, tweens={}}
 ui.sessionStarted=os.clock()
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-02] PREFERÊNCIAS
+-- [JM-DOC] Valores padrão, validação e persistência das configurações locais. Alterações de interface não devem mudar os tipos desses valores.
+-- [JM-DOC] =============================================================
 do
     local path="Jamerson_Menu_Preferences.json"
     local defaults={renderLevel=11,hidePlayers=false,removeClones=false,particles=false,snow=false,wind=false,autoExercise=false,exerciseDelay=140,exerciseLimit=0}
@@ -38,6 +95,7 @@ do
     local available=type(readfile)=="function" and type(writefile)=="function"
     local dirty=false
     local queued=false
+    -- [JM-DOC] Valida o tipo e a faixa de uma preferência antes de aceitá-la.
     local function normalize(key,value)
         local default=defaults[key]
         if type(value)~=type(default) then return default end
@@ -76,6 +134,10 @@ do
     end
     gui.Destroying:Connect(ui.flushPreferences)
 end
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-03] INTERFACE BASE
+-- [JM-DOC] Contagem de execuções da sessão, animações, painel, dimensões e componentes reutilizáveis.
+-- [JM-DOC] =============================================================
 do
     local job=tostring(game.JobId)
     local previous=playerGui:GetAttribute("JamersonExecServer")
@@ -84,6 +146,7 @@ do
     playerGui:SetAttribute("JamersonExecServer",job)
     playerGui:SetAttribute("JamersonExecCount",ui.serverExecutions)
 end
+-- [JM-DOC] Cria uma animação de propriedades; o canal permite cancelar a animação anterior do mesmo elemento.
 function ui.tween(obj, duration, props, channel)
     if channel and ui.tweens[channel] then ui.tweens[channel]:Cancel() end
     local t = ui.tweenService:Create(obj,TweenInfo.new(duration,Enum.EasingStyle.Quint,Enum.EasingDirection.Out),props)
@@ -124,6 +187,7 @@ do
     edgeTween:Play()
 end
 ui.scale=Instance.new("UIScale",panel)
+-- [JM-DOC] Ajusta o tamanho/posição do painel à área disponível na tela.
 function ui.fit()
     local camera=workspace.CurrentCamera
     if camera then
@@ -137,6 +201,7 @@ if workspace.CurrentCamera then
     gui.Destroying:Connect(function() fitConnection:Disconnect() end)
 end
 ui.contentHover={}
+-- [JM-DOC] Fábrica de Frame: x/y indicam posição, w/h dimensões, radius arredondamento e border a borda opcional.
 function ui.surface(parent,x,y,w,h,color,radius,border)
     local f=Instance.new("Frame",parent)
     f.Position=UDim2.fromOffset(x,y)
@@ -160,6 +225,7 @@ function ui.surface(parent,x,y,w,h,color,radius,border)
     end
     return f
 end
+-- [JM-DOC] Fábrica de TextLabel. Retorna o objeto para permitir ajustes específicos após sua criação.
 local function label(text, x, y, w, h, size, color, parent)
     local l = Instance.new("TextLabel")
     l.BackgroundTransparency = 1
@@ -237,6 +303,7 @@ ui.art.live={}
 ui.art.nav={}
 ui.art.icons.Others="0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003bb3003bb3003bb30000bffb00bffb00bffb0000bffb00bffb00bffb00003bb3003bb3003bb3000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
 ui.art.navText={}
+-- [JM-DOC] Converte os dados de arte em pixels utilizados pela interface.
 function ui.art.pixels(data,side,logo)
     data=data:gsub("%s","")
     assert(#data==side*side,"Imagem invalida")
@@ -254,6 +321,7 @@ function ui.art.pixels(data,side,logo)
     colors["."]={0,0,0,0}
     return data,colors
 end
+-- [JM-DOC] Desenha a arte do menu no contêiner indicado.
 function ui.art.draw(parent,data,side,isLogo,z,circular)
     local pixels,colors=ui.art.pixels(data,side,isLogo)
     if circular then
@@ -315,6 +383,10 @@ gui.Destroying:Connect(function()
     for _,asset in ipairs(ui.art.live) do pcall(function() asset:Destroy() end) end
     table.clear(ui.art.live)
 end)
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-04] TELA DE CARREGAMENTO
+-- [JM-DOC] Elementos visuais e acompanhamento das etapas da inicialização.
+-- [JM-DOC] =============================================================
 do
     local loading={}
     ui.loading=loading
@@ -534,6 +606,10 @@ ui.footer.Position=UDim2.fromOffset(198,486)
 ui.footer.Size=UDim2.fromOffset(538,18)
 ui.footer.BackgroundTransparency=1
 ui.footer.BorderSizePixel=0
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-05] RODAPÉ E CRIAÇÃO DE PÁGINAS
+-- [JM-DOC] Informações de compatibilidade do ambiente, fábrica de páginas e dashboard inicial.
+-- [JM-DOC] =============================================================
 do
     local name
     local detect=type(identifyexecutor)=="function" and identifyexecutor or type(getexecutorname)=="function" and getexecutorname or nil
@@ -555,6 +631,7 @@ do
     nameLabel.Font=Enum.Font.GothamBold
 end
 ui.loading.stage(0.28,"Carregando páginas...")
+-- [JM-DOC] Cria uma página na área de conteúdo; a navegação controla sua visibilidade.
 local function makePage(name)
     local f=Instance.new("Frame",panel)
     f.Name=name
@@ -591,6 +668,7 @@ do
         if ok and avatar.Parent then avatar.Image=img end
     end)
     ui.surface(page,0,126,464,150,Color3.fromRGB(24,24,25),10,true)
+    -- [JM-DOC] Constrói um cartão de métrica com seu título e unidade.
     local function metric(x,title,unit)
         local m={unit=unit,values={},bars={}}
         label(title,x,136,45,14,9,muted,page)
@@ -617,6 +695,7 @@ do
     end
     d.fps=metric(15,"FPS","fps")
     d.ping=metric(241,"PING","ms")
+    -- [JM-DOC] Constrói um cartão de estatística do início.
     local function stat(x,w,title)
         local v=label("—",x,232,w,21,16,nil,page)
         v.Font=Enum.Font.GothamBold
@@ -639,6 +718,10 @@ ui.surface(ui.combatPage,0,0,464,286,nil,10,true)
 ui.surface(ui.volversPage,0,0,464,286,nil,10,true)
 ui.surface(ui.othersPage,0,0,464,232,nil,10,true)
 ui.surface(ui.othersPage,0,242,464,44,nil,10,true)
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-06] OTIMIZAÇÃO: CONTROLES
+-- [JM-DOC] Interface de distância de renderização e switches de efeitos visuais.
+-- [JM-DOC] =============================================================
 do
     local page=ui.optimizationPage
     local C={surface=Color3.fromRGB(36,36,40),line=Color3.fromRGB(48,48,51),text=Color3.fromRGB(235,235,239)}
@@ -665,11 +748,13 @@ do
     knob.ZIndex=3
     ui.renderDistance={value=value,track=track,fill=fill,knob=knob,hit=hit}
     ui.surface(page,0,80,464,206,nil,10,true)
+    -- [JM-DOC] Cria o cabeçalho de uma categoria de otimização.
     local function category(title,y,lineX)
         label(title,14,y,lineX-22,16,11,muted,page).Font=Enum.Font.GothamBold
         ui.surface(page,lineX,y+8,450-lineX,1,C.line)
     end
     ui.visualOptions={}
+    -- [JM-DOC] Cria uma opção de otimização e seus elementos de controle.
     local function option(name,title,y)
         label(title,14,y,374,23,12,nil,page)
         local toggle=Instance.new("TextButton",page)
@@ -732,9 +817,15 @@ local PLAY_RADIUS = 1.5
 local PLAY_HEIGHT = 0.35
 ui.courseApproachRadius=100
 ui.courseApproachHeight=1.0
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-07] TAS: VALIDAÇÕES BÁSICAS
+-- [JM-DOC] Contato com o chão, condições iniciais de um percurso e registro centralizado das conexões.
+-- [JM-DOC] =============================================================
+-- [JM-DOC] Verifica a velocidade inicial para validação da gravação.
 function ui.tasStartVelocity(v)
     return Vector3.new(v.X,0,v.Z).Magnitude<=1 and v.Y>=-4 and v.Y<=1
 end
+-- [JM-DOC] Verifica contato do personagem com o chão.
 function ui.tasGroundContact(r,h,approach)
     if not r or not h or not r.Parent or h.Health<=0 then return false end
     local state=h:GetState()
@@ -764,6 +855,7 @@ function ui.tasGroundContact(r,h,approach)
     return false
 end
 -- Usa o grupo de colisão real e exclui apenas o avatar e o marcador visual.
+-- [JM-DOC] Configuração de consulta física utilizada pelas verificações de percurso.
 function ui.courseRayParams(r)
     local params=RaycastParams.new()
     params.FilterType=Enum.RaycastFilterType.Exclude
@@ -772,6 +864,7 @@ function ui.courseRayParams(r)
     params.CollisionGroup=r.CollisionGroup
     return params
 end
+-- [JM-DOC] Consulta a superfície de apoio.
 function ui.courseSupport(r,h,params)
     if not r or not h or not r.Parent then return end
     local offset=math.max(0,h.HipHeight)+r.Size.Y*0.5
@@ -794,6 +887,7 @@ function ui.courseSupport(r,h,params)
     end
     return best
 end
+-- [JM-DOC] Verifica se as condições de contato do personagem são válidas.
 function ui.courseGroundContact(r,h)
     if not r or not h or not r.Parent or h.Health<=0 then return false end
     local state=h:GetState()
@@ -803,12 +897,14 @@ function ui.courseGroundContact(r,h)
     if vertical>1 or vertical< -5 then return false end
     return ui.courseSupport(r,h,ui.courseRayParams(r))~=nil
 end
+-- [JM-DOC] Confere se o primeiro quadro da gravação representa um início válido.
 local function recordedStartValid(f)
     if not f or f.grounded~=true then return false end
     local velocity=Vector3.new(table.unpack(f.velocity))
     if f.startGroundTolerance==true then return ui.tasStartVelocity(velocity) end
     return velocity.Magnitude<=0.35
 end
+-- [JM-DOC] Valida a condição de início e retorna disponibilidade, mensagem e motivo.
 local function nearStart()
     local f = frames[1]
     if not f then return false, "Grave um percurso", "empty" end
@@ -829,11 +925,16 @@ local function nearStart()
     if r.Anchored then return false, "Personagem pausado", "anchored" end
     return true, "Reproduzir"
 end
+-- [JM-DOC] Registra a conexão na lista central; cleanup desconecta as conexões armazenadas.
 local function connect(signal, fn)
     local c = signal:Connect(fn)
     table.insert(connections, c)
     return c
 end
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-08] OTIMIZAÇÃO: RENDERIZAÇÃO
+-- [JM-DOC] Estado e atualização dos elementos visuais por distância; restauração ao desativar.
+-- [JM-DOC] =============================================================
 do
     local control=ui.renderDistance
     local input=game:GetService("UserInputService")
@@ -856,6 +957,7 @@ do
     local watchers={}
     local dragging=nil
 
+    -- [JM-DOC] Restaura a propriedade original de um objeto registrado.
     local function restoreObject(obj)
         local previous=original[obj]
         if previous==nil then return end
@@ -864,12 +966,14 @@ do
             if obj.LocalTransparencyModifier==1 then obj.LocalTransparencyModifier=previous end
         end)
     end
+    -- [JM-DOC] Restaura as alterações visuais registradas para uma peça.
     local function restorePart(part)
         local list=hiddenParts[part]
         if not list then return end
         hiddenParts[part]=nil
         for _,obj in ipairs(list) do restoreObject(obj) end
     end
+    -- [JM-DOC] Restaura todos os elementos controlados por este módulo.
     local function restoreAll()
         for obj in pairs(original) do restoreObject(obj) end
         table.clear(hiddenParts)
@@ -954,6 +1058,7 @@ do
             markCell(rec.cell)
         end
     end
+    -- [JM-DOC] Adiciona um objeto ao estado de renderização.
     local function register(obj)
         if not obj:IsA("BasePart") or obj:IsA("Terrain") or records[obj] or not obj:IsDescendantOf(workspace) then return end
         local rec={part=obj,index=#recordList+1}
@@ -962,6 +1067,7 @@ do
         syncRecord(rec)
         return rec
     end
+    -- [JM-DOC] Remove um objeto do estado de renderização.
     local function unregister(obj)
         local rec=records[obj]
         if not rec then return end
@@ -996,6 +1102,7 @@ do
             end
         end)
     end
+    -- [JM-DOC] Encerra a rotina de atualização e opcionalmente limpa seu cache.
     local function stopWorker(clearCache)
         session+=1
         running=false
@@ -1184,6 +1291,7 @@ do
             end
         end)
     end
+    -- [JM-DOC] Atualiza o nível selecionado de renderização.
     local function setLevel(nextLevel)
         nextLevel=math.clamp(math.floor(nextLevel+0.5),1,11)
         local ratio=(nextLevel-1)/10
@@ -1196,6 +1304,7 @@ do
         ui.savePreference("renderLevel",level)
         if level==11 then stopWorker(false) else startWorker() end
     end
+    -- [JM-DOC] Converte a posição do controle deslizante em um nível.
     local function seek(x)
         local ratio=math.clamp((x-control.track.AbsolutePosition.X)/math.max(1,control.track.AbsoluteSize.X),0,1)
         setLevel(1+ratio*10)
@@ -1226,10 +1335,15 @@ do
     ui.applyRenderPreference=function() setLevel(ui.preferences.renderLevel) end
     setLevel(11)
 end
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-09] OTIMIZAÇÃO: EFEITOS
+-- [JM-DOC] Gerenciamento das opções de partículas, neve e vento e de seus estados originais.
+-- [JM-DOC] =============================================================
 do
     local effects={}
     local states={}
     local stopped=false
+    -- [JM-DOC] Reconhece classes de efeitos visuais suportadas.
     local function isEffect(obj)
         return obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") or obj:IsA("Fire") or obj:IsA("Smoke") or obj:IsA("Sparkles")
     end
@@ -1527,6 +1641,7 @@ do
             end
         end)
     end
+    -- [JM-DOC] Atualiza a aparência do switch conforme o estado da opção.
     local function updateToggle(state)
         local enabled=state.enabled
         local control=state.control
@@ -1556,11 +1671,16 @@ do
     end
     connect(gui.Destroying,ui.restoreVisualOptions)
 end
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-10] OTIMIZAÇÃO: JOGADORES E CLONES
+-- [JM-DOC] Opções visuais locais, controle de ciclo de vida e restauração dos elementos.
+-- [JM-DOC] =============================================================
 do
     local control=ui.hidePlayersControl
     local enabled=false
     local bindings={}
     local sessionConnections={}
+    -- [JM-DOC] Restaura uma propriedade visual previamente modificada.
     local function restore(obj,record)
         if record.particleOwner then
             ui.releaseOptimizationParticle(obj,record.particleOwner)
@@ -1570,6 +1690,7 @@ do
             if obj[record.property]==record.applied then obj[record.property]=record.original end
         end)
     end
+    -- [JM-DOC] Desvincula os recursos associados a um personagem.
     local function detachCharacter(binding)
         if binding.added then binding.added:Disconnect(); binding.added=nil end
         if binding.removing then binding.removing:Disconnect(); binding.removing=nil end
@@ -1600,6 +1721,7 @@ do
             end
         end)
     end
+    -- [JM-DOC] Registra o personagem associado ao controle visual.
     local function attachCharacter(binding,character)
         detachCharacter(binding)
         if not enabled or not character then return end
@@ -1611,6 +1733,7 @@ do
         end)
         for _,obj in ipairs(character:GetDescendants()) do hide(binding,obj) end
     end
+    -- [JM-DOC] Remove os vínculos do jogador.
     local function detachPlayer(other)
         local binding=bindings[other]
         if not binding then return end
@@ -1619,6 +1742,7 @@ do
         if binding.despawn then binding.despawn:Disconnect() end
         detachCharacter(binding)
     end
+    -- [JM-DOC] Cria os vínculos do jogador.
     local function attachPlayer(other)
         if not enabled or other==player or bindings[other] then return end
         local binding={original={}}
@@ -1635,6 +1759,7 @@ do
         table.clear(sessionConnections)
         for other in pairs(bindings) do detachPlayer(other) end
     end
+    -- [JM-DOC] Aplica o estado escolhido no switch e sincroniza a preferência.
     local function setEnabled(value)
         if value==enabled then return end
         if value then
@@ -1689,6 +1814,7 @@ do
         if not (head and (root or torso)) then return false end
         return model:FindFirstChildOfClass("AnimationController")~=nil or (root and torso)
     end
+    -- [JM-DOC] Restaura um modelo previamente registrado.
     local function release(model)
         local record=removed[model]
         if not record then return end
@@ -1809,6 +1935,7 @@ do
             end
         end)
     end
+    -- [JM-DOC] Sincroniza o estado visual e a preferência da opção.
     local function setEnabled(value)
         if value==enabled then return end
         if value then enable() else disable() end
@@ -1823,11 +1950,16 @@ do
     ui.restoreRemovedClones=disable
     connect(gui.Destroying,disable)
 end
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-11] INTERFACE: HOVER E ESTATÍSTICAS
+-- [JM-DOC] Realce de bordas, atualização de métricas do dashboard e notificações de percursos.
+-- [JM-DOC] =============================================================
 do
     local input=game:GetService("UserInputService")
     local guiService=game:GetService("GuiService")
     local normal=Color3.fromRGB(47,47,51)
     local highlighted=Color3.fromRGB(120,120,120)
+    -- [JM-DOC] Testa se um ponto está dentro do retângulo de um elemento de interface.
     local function contains(obj,point)
         local pos,size=obj.AbsolutePosition,obj.AbsoluteSize
         return size.X>0 and size.Y>0 and point.X>=pos.X and point.Y>=pos.Y and point.X<=pos.X+size.X and point.Y<=pos.Y+size.Y
@@ -1870,6 +2002,7 @@ do
     local d=ui.homeDashboard
     local statsService=game:GetService("Stats")
     local count,elapsed=0,0
+    -- [JM-DOC] Atualiza uma métrica e mantém uma janela de amostras para o painel.
     local function updateMetric(m,value,isPing)
         if type(value)~="number" or value~=value or value<0 or value==math.huge then return end
         value=math.floor(value+0.5)
@@ -1957,6 +2090,7 @@ do
         {track,"BackgroundTransparency",0},
         {bar,"BackgroundTransparency",0}
     }
+    -- [JM-DOC] Anima a opacidade da notificação.
     local function setOpacity(visible,duration)
         for i,item in ipairs(fades) do
             local target=visible and item[3] or 1
@@ -1983,6 +2117,7 @@ do
         end)
     end
     connect(close.Activated,hide)
+    -- [JM-DOC] Exibe uma notificação de percurso, com mensagem e indicação de sucesso.
     function ui.notifyCourse(name,message,success,overrideColor)
         if closed then return end
         generation=generation+1
@@ -2011,14 +2146,25 @@ do
     end
     connect(gui.Destroying,function() if progressTween then progressTween:Cancel() end end)
 end
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-12] TAS: ESTADO E CAPTURA
+-- [JM-DOC] Conversões de dados, estado do personagem, captura de quadros e funções de edição.
+-- [JM-DOC] =============================================================
+-- [JM-DOC] Serializa Vector3 como uma lista de três números.
 local function vec(v) return {v.X, v.Y, v.Z} end
+-- [JM-DOC] Serializa CFrame como seus componentes numéricos.
 local function cf(c) return {c:GetComponents()} end
+-- [JM-DOC] Reconstrói Vector3 a partir de uma lista.
 local function v3(v) return Vector3.new(v[1], v[2], v[3]) end
+-- [JM-DOC] Reconstrói CFrame a partir dos componentes armazenados.
 local function cframe(v) return CFrame.new(table.unpack(v)) end
+-- [JM-DOC] Relógio monotônico utilizado para intervalos internos.
 local function now() return os.clock() end
+-- [JM-DOC] Atualiza o texto de estado.
 local function setStatus(s)
     if not closed then status.Text = s end
 end
+-- [JM-DOC] Retorna o tempo associado ao estado atual.
 local function elapsed()
     if mode == "step" then return clock end
     if mode == "record" then
@@ -2028,6 +2174,7 @@ local function elapsed()
     end
     return clock
 end
+-- [JM-DOC] Sincroniza os elementos de interface com o estado do TAS.
 local function update()
     if closed then return end
     local t = elapsed()
@@ -2045,6 +2192,7 @@ local function update()
     progress.Size = UDim2.fromScale(mode == "replay" and clock > 0 and math.clamp(t/clock, 0, 1) or (#frames > 0 and mode == "idle" and 1 or 0), 1)
 
 end
+-- [JM-DOC] Obtém as referências atuais do personagem.
 local function character()
     local char = player.Character
     if not char then return false end
@@ -2052,10 +2200,12 @@ local function character()
     hum = char:FindFirstChildOfClass("Humanoid")
     return root ~= nil and hum ~= nil and hum.Health > 0
 end
+-- [JM-DOC] Verifica a disponibilidade do personagem.
 local function validCharacter()
     return root and root.Parent and hum and hum.Parent and hum.Health > 0 and player.Character == root.Parent
 end
 local animSession
+-- [JM-DOC] Identificador de uma articulação no modelo.
 local function jointKey(joint, char)
     local names = {}
     local item = joint
@@ -2066,6 +2216,7 @@ local function jointKey(joint, char)
     if item ~= char then return nil end
     return table.concat(names,"/")
 end
+-- [JM-DOC] Reúne as articulações do personagem para os dados de pose.
 local function collectJoints(char)
     local joints = {}
     for _, item in ipairs(char:GetDescendants()) do
@@ -2076,6 +2227,7 @@ local function collectJoints(char)
     end
     return joints
 end
+-- [JM-DOC] Captura as informações de pose.
 local function capturePose()
     local pose = {}
     for key, joint in pairs(collectJoints(root.Parent)) do
@@ -2083,6 +2235,7 @@ local function capturePose()
     end
     return pose
 end
+-- [JM-DOC] Representação de um quadro da gravação.
 local function snapshot(t)
     local camera = workspace.CurrentCamera
     local pose = cf(root.CFrame)
@@ -2107,6 +2260,7 @@ local function snapshot(t)
         gravity=workspace.Gravity
     }
 end
+-- [JM-DOC] Adiciona um quadro à sequência de dados.
 local function appendFrame(t)
     if #frames >= maxFrames then return false end
     if #frames > 0 and t <= frames[#frames].t then return true end
@@ -2114,6 +2268,7 @@ local function appendFrame(t)
     clock = t
     return true
 end
+-- [JM-DOC] Coloca o estado da sessão em pausa física.
 local function freeze()
     if freezeRoot == root then return end
     freezeRoot = root
@@ -2122,6 +2277,7 @@ local function freeze()
     freezeAngular = root.AssemblyAngularVelocity
     root.Anchored = true
 end
+-- [JM-DOC] Restaura o estado físico após a pausa.
 local function unfreeze(velocity, angular)
     if freezeRoot and freezeRoot.Parent then
         freezeRoot.Anchored = freezeOriginal
@@ -2132,6 +2288,7 @@ local function unfreeze(velocity, angular)
     end
     freezeRoot, freezeOriginal, freezeVelocity, freezeAngular = nil, nil, nil, nil
 end
+-- [JM-DOC] Rotina que aplica um quadro armazenado.
 local function applyFrame(f)
     if not validCharacter() then return end
     root.CFrame = cframe(f.CCFrame)
@@ -2159,6 +2316,7 @@ local function applyFrame(f)
         end
     end
 end
+-- [JM-DOC] Marca uma gravação como editada e sinaliza atualização da biblioteca.
 function ui.tasMarkEdited(deferLibrary)
     if activeSaveId then
         activeSaveId=nil
@@ -2175,13 +2333,16 @@ function ui.tasMarkEdited(deferLibrary)
     ui.tasAuditCache=nil
 end
 ui.tasHistory={undo={},redo={},limit=12}
+-- [JM-DOC] Limpa as pilhas de histórico de edição.
 function ui.resetTasHistory()
     table.clear(ui.tasHistory.undo)
     table.clear(ui.tasHistory.redo)
 end
+-- [JM-DOC] Captura um estado para o histórico.
 function ui.captureTasHistory()
     return {frames=table.clone(frames),saves=table.clone(savestates),cursor=ui.tasCursor or #frames,saveId=activeSaveId,name=nameBox and nameBox.Text or ""}
 end
+-- [JM-DOC] Adiciona uma operação ao histórico de edição.
 function ui.pushTasHistory(label)
     if not ui.tasAdvanced or #frames==0 then return end
     local history=ui.tasHistory
@@ -2191,6 +2352,7 @@ function ui.pushTasHistory(label)
     if #history.undo>history.limit then table.remove(history.undo,1) end
     table.clear(history.redo)
 end
+-- [JM-DOC] Aplica uma operação de desfazer ou refazer.
 function ui.applyTasHistory(redo)
     if closed or not ui.tasAdvanced or mode~="paused" or exporting or ui.tasResume or #frames==0 then return end
     local history=ui.tasHistory
@@ -2218,6 +2380,7 @@ function ui.applyTasHistory(redo)
     setStatus((redo and "Redo | " or "Undo | ")..(entry.label or "Alteração"))
     update()
 end
+-- [JM-DOC] Cria uma nova ramificação da sequência de edição.
 function ui.tasBranch(deferLibrary)
     ui.pushTasHistory("Trecho da gravação")
     ui.tasMarkEdited(deferLibrary)
@@ -2230,6 +2393,7 @@ function ui.tasBranch(deferLibrary)
     savedElapsed=clock
     ui.tasCursor=index
 end
+-- [JM-DOC] Libera recursos temporários da sessão TAS.
 function ui.tasRelease(keepTransition)
     if not keepTransition and ui.clearResumeJumpGuard then ui.clearResumeJumpGuard() end
     if not keepTransition and ui.stopResumeAnimation then ui.stopResumeAnimation() end
@@ -2240,6 +2404,11 @@ function ui.tasRelease(keepTransition)
     ui.tasStepArmed=false
     ui.tasStepDelta=nil
 end
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-13] TAS: ANIMAÇÕES
+-- [JM-DOC] Gerenciamento dos dados de animação e limpeza do estado visual.
+-- [JM-DOC] =============================================================
+-- [JM-DOC] Extrai as chaves de animação associadas a um quadro.
 local function animationKeys(f)
     local counts = {}
     local entries = {}
@@ -2252,6 +2421,7 @@ local function animationKeys(f)
     end
     return entries
 end
+-- [JM-DOC] Encerra o estado de animação da retomada.
 function ui.stopResumeAnimation()
     local transition=ui.resumeAnimation
     if not transition then return end
@@ -2262,6 +2432,7 @@ function ui.stopResumeAnimation()
         if item.asset then item.asset:Destroy() end
     end
 end
+-- [JM-DOC] Prepara os dados de animação para a retomada.
 function ui.prepareResumeAnimation(frame)
     ui.stopResumeAnimation()
     if not validCharacter() then return end
@@ -2293,6 +2464,7 @@ function ui.prepareResumeAnimation(frame)
         end
     end
 end
+-- [JM-DOC] Inicia o estado visual de retomada.
 function ui.startResumeAnimation()
     local transition=ui.resumeAnimation
     if not transition then return end
@@ -2309,6 +2481,7 @@ function ui.startResumeAnimation()
         end)
     end
 end
+-- [JM-DOC] Atualiza a animação de retomada.
 function ui.updateResumeAnimation()
     local transition=ui.resumeAnimation
     if not transition then return end
@@ -2364,6 +2537,7 @@ function ui.updateResumeAnimation()
         end
     end
 end
+-- [JM-DOC] Inicializa o estado de animações da sessão.
 local function beginAnimations()
     local firstPose = frames[1] and frames[1].jointPose
     if firstPose and next(firstPose) then
@@ -2411,6 +2585,7 @@ local function beginAnimations()
     end
     animSession = session
 end
+-- [JM-DOC] Aplica o estado de animação associado ao quadro.
 local function applyAnimations(f)
     local session = animSession
     if not session then return 0, 0 end
@@ -2448,6 +2623,7 @@ local function applyAnimations(f)
     end
     return applied, missing
 end
+-- [JM-DOC] Atualiza as informações de pose das articulações.
 local function applyJointPose()
     local session = animSession
     if mode ~= "replay" or not session or session.kind ~= "joint_pose" or not session.target then return end
@@ -2469,6 +2645,7 @@ local function applyJointPose()
         currentTrial.poseMissingTotal = (currentTrial.poseMissingTotal or 0) + missing
     end
 end
+-- [JM-DOC] Libera os recursos de animação da sessão.
 local function endAnimations()
     local session = animSession
     animSession = nil
@@ -2499,6 +2676,11 @@ local function endAnimations()
     end
 end
 local showMarker, clearMarker
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-14] TAS: MARCADORES E CICLO DE VIDA
+-- [JM-DOC] Conclusão de sessões, marcadores e controles de gravação.
+-- [JM-DOC] =============================================================
+-- [JM-DOC] Finaliza a reprodução e registra seu resultado.
 local function finishReplay(reason, completed)
     endAnimations()
     if currentTrial then
@@ -2523,14 +2705,17 @@ local function finishReplay(reason, completed)
     setStatus(reason)
     update()
 end
+-- [JM-DOC] Remove o marcador existente.
 clearMarker = function()
     ui.markerInfo=nil
     ui.markerOwner=nil
     if marker then marker:Destroy() marker = nil end
 end
+-- [JM-DOC] Descarta o modelo utilizado como referência do marcador.
 local function clearMarkerTemplate()
     if markerTemplate then markerTemplate:Destroy() markerTemplate = nil end
 end
+-- [JM-DOC] Cria o avatar utilizado em uma prévia visual.
 function ui.newGhostAvatar(char,firstFrame)
     if not char then return end
     local modified = {}
@@ -2589,10 +2774,12 @@ function ui.newGhostAvatar(char,firstFrame)
     clone:Destroy()
     warn("TAS marker: " .. tostring(problem))
 end
+-- [JM-DOC] Atualiza a referência visual do marcador.
 local function captureMarkerTemplate()
     clearMarkerTemplate()
     markerTemplate=ui.newGhostAvatar(root and root.Parent,frames[1])
 end
+-- [JM-DOC] Sincroniza as informações exibidas pelo marcador.
 function ui.updateMarkerInfo()
     local info=ui.markerInfo
     if not info or not info.detail.Parent or not frames[1] then return end
@@ -2604,6 +2791,7 @@ function ui.updateMarkerInfo()
     info.detail.Text=ready and string.format("%.1f studs  |  PRONTO",distance) or string.format("%.1f studs",distance)
     info.detail.TextColor3=ready and Color3.fromRGB(166,246,190) or Color3.fromRGB(158,218,178)
 end
+-- [JM-DOC] Cria e exibe o marcador do percurso.
 showMarker = function()
     clearMarker()
     if not frames[1] then return end
@@ -2706,6 +2894,7 @@ showMarker = function()
     obj.Parent=marker
     badge(obj,3.5)
 end
+-- [JM-DOC] Finaliza o estado de retorno e comunica o resultado.
 local function finishReturn(reason, success, validation)
     local r = returnData
     returnData = nil
@@ -2740,6 +2929,7 @@ local function finishReturn(reason, success, validation)
     update()
     return r
 end
+-- [JM-DOC] Encerra a atividade TAS atual.
 local function stop()
     if mode == "align" then
         finishReturn("Retorno interrompido", false)
@@ -2766,6 +2956,7 @@ local function stop()
     update()
     if ui.tasLibraryPending then refreshLibrary() end
 end
+-- [JM-DOC] Descarta a gravação atual e atualiza a interface.
 function ui.tasDiscardRecording()
     if exporting or mode=="align" or mode=="replay" or ui.ghostActive or #frames==0 then return false end
     pendingStep=false
@@ -2790,6 +2981,11 @@ function ui.tasDiscardRecording()
     update()
     return true
 end
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-15] TAS: GRAVAÇÃO E LINHA DO TEMPO
+-- [JM-DOC] Início, pausa, retomada, edição, pontos salvos e navegação temporal.
+-- [JM-DOC] =============================================================
+-- [JM-DOC] Inicializa uma nova sessão de gravação.
 local function startRecord()
     if exporting or mode ~= "idle" then return end
     if ui.stopGhost then ui.stopGhost(true) end
@@ -2836,6 +3032,7 @@ local function startRecord()
     setStatus("Gravando")
     update()
 end
+-- [JM-DOC] Pausa a sessão de gravação.
 local function pauseRecord()
     if mode ~= "record" or not validCharacter() then return end
     appendFrame(elapsed())
@@ -2851,6 +3048,7 @@ local function pauseRecord()
     update()
     if ui.tasLibraryPending then refreshLibrary() end
 end
+-- [JM-DOC] Entra no modo de edição da gravação.
 function ui.tasEditRecording()
     if closed or not ui.tasAdvanced or exporting or ui.ghostActive or mode~="idle" or #frames<2 then return false end
     if not character() then setStatus("Personagem indisponivel"); return false end
@@ -2868,6 +3066,7 @@ function ui.tasEditRecording()
     update()
     return true
 end
+-- [JM-DOC] Retoma a sessão de gravação.
 local function resumeRecord()
     if mode ~= "paused" or not validCharacter() or #frames==0 then return end
     if ui.tasAdvanced then
@@ -2884,10 +3083,12 @@ local function resumeRecord()
     setStatus("Gravando")
     update()
 end
+-- [JM-DOC] Alterna entre pausa e retomada.
 local function togglePause()
     if mode == "record" then pauseRecord()
     elseif mode == "paused" then resumeRecord() end
 end
+-- [JM-DOC] Salva um ponto da linha do tempo.
 local function saveState()
     if mode~="paused" or ui.tasResume or #frames==0 then return end
     local index=ui.tasCursor or #frames
@@ -2900,6 +3101,7 @@ local function saveState()
     setStatus("Checkpoint salvo | Frame "..index)
     update()
 end
+-- [JM-DOC] Remove um ponto salvo.
 local function removeState()
     if mode~="paused" or ui.tasResume then return end
     if #savestates>0 then
@@ -2910,6 +3112,7 @@ local function removeState()
     setStatus("Último checkpoint removido")
     update()
 end
+-- [JM-DOC] Restaura a posição da linha do tempo pelo índice do quadro.
 local function restoreIndex(index,reposition)
     if mode~="paused" or ui.tasResume or not validCharacter() or not frames[index] then return end
     ui.tasCursor=index
@@ -2925,14 +3128,17 @@ local function restoreIndex(index,reposition)
     setStatus(ui.tasAdvanced and ("Prévia visual | Frame "..index) or (reposition and ("Posição restaurada | Frame "..index) or ("Tempo selecionado | Frame "..index)))
     update()
 end
+-- [JM-DOC] Volta na sequência de quadros.
 local function rewind()
     if mode=="paused" then restoreIndex(math.max(1,(ui.tasCursor or #frames)-1)) end
 end
+-- [JM-DOC] Avança na sequência de quadros.
 function ui.tasForward()
     if mode~="paused" then return end
     local index=ui.tasCursor or #frames
     if index<#frames then restoreIndex(index+1) end
 end
+-- [JM-DOC] Seleciona um instante da gravação.
 function ui.tasSeekTime(t,reposition)
     if mode~="paused" or ui.tasResume or #frames==0 then return end
     t=math.clamp(t,0,frames[#frames].t)
@@ -2944,11 +3150,13 @@ function ui.tasSeekTime(t,reposition)
     if lo>1 and math.abs(frames[lo-1].t-t)<math.abs(frames[lo].t-t) then lo=lo-1 end
     if lo~=(ui.tasCursor or #frames) or (reposition and ui.tasPositionIndex~=lo) then restoreIndex(lo,reposition) end
 end
+-- [JM-DOC] Desloca a seleção temporal em relação ao instante atual.
 function ui.tasSeekRelative(delta)
     if mode=="paused" and #frames>0 then
         ui.tasSeekTime(frames[ui.tasCursor or #frames].t+delta)
     end
 end
+-- [JM-DOC] Rotina de auditoria dos dados da gravação.
 function ui.tasAudit()
     local cache=ui.tasAuditCache
     if cache and cache.run==frames and cache.count==#frames then return cache end
@@ -2971,11 +3179,16 @@ function ui.tasAudit()
     ui.tasAuditCache=result
     return result
 end
+-- [JM-DOC] Controle de ponto de referência da sessão.
 function ui.tasCheckpoint()
     if mode~="paused" then return end
     local index=savestates[#savestates]
     if type(index)=="number" and frames[index] then restoreIndex(index) end
 end
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-16] TAS: PERCURSOS
+-- [JM-DOC] Rotinas associadas ao estado de percurso, alinhamento e reprodução.
+-- [JM-DOC] =============================================================
 local function flat(v) return Vector3.new(v.X,0,v.Z) end
 local function grounded()
     if mode=="align" and returnData and returnData.courseApproach then return ui.courseGroundContact(root,hum) end
@@ -2989,6 +3202,7 @@ end
 local RETURN_POSITION = 0.12
 local MAX_FINAL_ADJUST = 0.25
 local RETURN_STABLE = 0.035
+-- [JM-DOC] Inicializa o estado de reprodução.
 local function beginReplay(trial, startedAt)
     clearMarker()
     clock = frames[#frames].t
@@ -3352,6 +3566,7 @@ function ui.tickTasResume(t)
     setStatus(state.replay and "Preparando reprodução | 3 segundos" or "Preparando retomada | 3 segundos")
     update()
 end
+-- [JM-DOC] Atualização do estado de alinhamento do percurso.
 local function align(t)
     local r = returnData
     if not r or not validCharacter() or root.Anchored then finishReturn("Personagem alterado",false) return end
@@ -3521,6 +3736,7 @@ local function align(t)
     r.stages[#r.stages+1]={stage="pulse",t=t-r.started,position=vec(root.Position),walkSpeed=ws,distance=m.positionError,pulse=r.pulses}
     hum:Move(delta.Unit,false)
 end
+-- [JM-DOC] Prepara o estado de retorno.
 local function prepareReturn(playAfter)
     if mode ~= "idle" or exporting then return end
     if #frames == 0 or (playAfter and #frames < 2) then setStatus("Grave um percurso primeiro") return end
@@ -3567,14 +3783,21 @@ local function prepareReturn(playAfter)
     setStatus(courseApproach and "Correndo até a largada" or "Alinhando inicio")
     update()
 end
+-- [JM-DOC] Solicita retorno ao início.
 local function returnStart() prepareReturn(false) end
+-- [JM-DOC] Solicita reprodução da gravação.
 local function play()
     if exporting or #frames<2 or mode~="idle" then return end
     if ui.stopGhost then ui.stopGhost(true) end
     prepareReturn(true)
 end
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-17] TAS: FANTASMA
+-- [JM-DOC] Prévia visual independente e descarte dos recursos temporários.
+-- [JM-DOC] =============================================================
 do
     local state
+    -- [JM-DOC] Encerra a prévia e destrói seus recursos.
     function ui.stopGhost(quiet)
         local old=state
         state=nil
@@ -3586,9 +3809,11 @@ do
             if not quiet and not closed then ui.notifyCourse("Fantasma","Prévia encerrada.",true) end
         end
     end
+    -- [JM-DOC] Remove a prévia da linha do tempo.
     function ui.stopTimelinePreview()
         if state and state.preview then ui.stopGhost(true) end
     end
+    -- [JM-DOC] Mostra a prévia do quadro selecionado.
     function ui.showTimelinePreview(index)
         if closed or mode~="paused" or not ui.tasAdvanced or not frames[index] then return false end
         if state and state.preview and state.run==frames and state.model.Parent then
@@ -3601,6 +3826,7 @@ do
         end
         return ui.startGhost(1,index)
     end
+    -- [JM-DOC] Constrói a rotina de renderização da prévia.
     function ui.ghostRenderer(ghost,gr,partPose)
         ghost.Name="JamersonTASGhost"
         local graph,parts,bones={}, {}, {}
@@ -3675,6 +3901,7 @@ do
         end
         return draw
     end
+    -- [JM-DOC] Inicia a prévia visual da gravação.
     function ui.startGhost(speed,previewIndex)
         speed=math.clamp(tonumber(speed) or 1,0.25,1)
         if closed or exporting or #frames<1 or (previewIndex and (mode~="paused" or not frames[previewIndex]) or not previewIndex and ((mode~="idle" and not (mode=="paused" and ui.tasAdvanced and not ui.tasResume)) or #frames<2)) then return false,"Carregue ou grave um percurso." end
@@ -3733,28 +3960,39 @@ do
 end
 
 local STORE = "EB_Gravacoes"
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-18] TAS: ARMAZENAMENTO
+-- [JM-DOC] Leitura e escrita de gravações, validação de esquema, identificação e biblioteca local.
+-- [JM-DOC] =============================================================
+-- [JM-DOC] Verifica se as funções necessárias ao armazenamento estão disponíveis.
 local function storageAvailable()
     return type(isfolder)=="function" and type(makefolder)=="function" and type(listfiles)=="function" and type(writefile)=="function" and type(readfile)=="function" and type(delfile)=="function"
 end
+-- [JM-DOC] Garante a existência da pasta de gravações.
 local function ensureStore()
     if not storageAvailable() then error("Armazenamento local indisponivel neste ambiente") end
     if not isfolder(STORE) then makefolder(STORE) end
 end
+-- [JM-DOC] Valida o formato do identificador de gravação.
 local function validId(id)
     return type(id)=="string" and #id==36 and id:match("^%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x$")~=nil
 end
+-- [JM-DOC] Constrói o caminho do arquivo a partir de um identificador válido.
 local function savePath(id)
     assert(validId(id), "ID invalido")
     return STORE .. "/" .. id .. ".json"
 end
+-- [JM-DOC] Aceita apenas números finitos.
 local function finite(x)
     return type(x)=="number" and x==x and math.abs(x)<math.huge
 end
+-- [JM-DOC] Verifica quantidade e validade dos valores de uma lista numérica.
 local function numericArray(x,n)
     if type(x)~="table" or #x~=n then return false end
     for i=1,n do if not finite(x[i]) then return false end end
     return true
 end
+-- [JM-DOC] Valida o esquema da gravação e a consistência de seus quadros.
 local function validateRun(data,id)
     if type(data)~="table" or data.schema~="EBRecording1" or data.id~=id or not validId(id) or type(data.name)~="string" or not finite(data.duration) or not finite(data.createdAt) or not finite(data.placeId) or type(data.frames)~="table" or #data.frames<2 or #data.frames>maxFrames or data.count~=#data.frames then return false end
     local prev=-1
@@ -3769,11 +4007,13 @@ local function validateRun(data,id)
     end
     return data.frames[1].t==0 and math.abs(data.duration-prev)<0.001
 end
+-- [JM-DOC] Lê, decodifica e valida um arquivo de gravação.
 local function readRun(id)
     local data=HttpService:JSONDecode(readfile(savePath(id)))
     assert(validateRun(data,id), "Gravacao invalida")
     return data
 end
+-- [JM-DOC] Renomeia uma gravação com verificação do arquivo salvo.
 function ui.renameRecording(id,newName)
     if closed or exporting or mode~="idle" or not validId(id) then return false,"Finalize a atividade primeiro." end
     newName=type(newName)=="string" and newName:match("^%s*(.-)%s*$") or ""
@@ -3815,6 +4055,7 @@ function ui.renameRecording(id,newName)
     refreshLibrary()
     return true,"Nome atualizado."
 end
+-- [JM-DOC] Serializa a sessão atual e atualiza a biblioteca após salvar.
 local function saveRecording()
     if exporting or mode~="idle" or #frames<2 then return end
     exporting=true
@@ -3837,6 +4078,7 @@ local function saveRecording()
     update()
     return ok
 end
+-- [JM-DOC] Carrega uma gravação válida, verificando o mapa e o estado da sessão.
 local function loadRecording(id,courseName,isCurrent)
     if closed or exporting or mode~="idle" then return end
     if not courseName and ui.cancelCourseSelection then ui.cancelCourseSelection() end
@@ -3868,6 +4110,11 @@ local function loadRecording(id,courseName,isCurrent)
     if not courseName then refreshLibrary() end
     return true
 end
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-19] ENCERRAMENTO E COMPONENTES
+-- [JM-DOC] Liberação de recursos, desconexão de eventos e elementos reutilizáveis da interface.
+-- [JM-DOC] =============================================================
+-- [JM-DOC] Encerramento central: libera módulos, desconecta eventos e remove a interface.
 local function cleanup(animated)
     if ui.stopGhost then ui.stopGhost(true) end
     if closed then
@@ -3982,6 +4229,7 @@ local hook = Instance.new("BindableFunction")
 hook.Name = "TASCleanup"
 hook.OnInvoke = function() cleanup(false) end
 hook.Parent = gui
+-- [JM-DOC] Fábrica de botões: posição, dimensões, função de clique e estilo.
 local function button(text, x, y, w, h, fn, emphasis, parent)
     local b = Instance.new("TextButton")
     b.Size = UDim2.fromOffset(w, h)
@@ -4000,6 +4248,7 @@ local function button(text, x, y, w, h, fn, emphasis, parent)
     connect(b.Activated, fn)
     return b
 end
+-- [JM-DOC] Cria um controle de arraste reutilizável para janelas.
 function ui.makeWindowDraggable(window,handle,channel,canDrag,onMove)
     local inputService=game:GetService("UserInputService")
     local drag=nil
@@ -4044,8 +4293,13 @@ end
 local activeTab = "Home"
 local parkourTab, exerciseTab, collapseButton
 ui.openMotion={nav={},header={},sections={},wasOpen=false}
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-20] INTERFACE: TRANSIÇÕES
+-- [JM-DOC] Organização das páginas em seções, animação de abertura, navegação e minimização.
+-- [JM-DOC] =============================================================
 do
     local m=ui.openMotion
+    -- [JM-DOC] Anima uma transição identificada por canal.
     function m.play(obj,duration,props,channel,delay,style)
         if ui.tweens[channel] then ui.tweens[channel]:Cancel() end
         local tween=ui.tweenService:Create(obj,TweenInfo.new(duration,style or Enum.EasingStyle.Quart,Enum.EasingDirection.Out,0,false,delay or 0),props)
@@ -4053,6 +4307,7 @@ do
         tween:Play()
         return tween
     end
+    -- [JM-DOC] Localiza a página e organiza seus elementos em seções.
     function m.preparePage(page,key)
         if m.sections[key] then return m.sections[key] end
         local split=key=="Optimization" and 80 or key=="Exercicios" and 164 or key=="Parkour" and 68 or key=="Others" and 242 or key=="Parkours" and 240 or (key=="Settings" or key=="Combat" or key=="Volvers") and 286 or 126
@@ -4180,6 +4435,7 @@ do
         tween:Play()
     end
 end
+-- [JM-DOC] Sincroniza a aba ativa e a visibilidade dos componentes.
 local function refreshTabs()
     if ui.minimizing then return end
     if ui.mainWindowDrag then ui.mainWindowDrag.stop() end
@@ -4228,6 +4484,7 @@ local function refreshTabs()
     panel.Visible=not collapsed
     if ui.miniSet then ui.miniSet(collapsed) end
 end
+-- [JM-DOC] Minimiza o painel e inicia a transição correspondente.
 function ui.minimize()
     if collapsed or ui.minimizing or closed then return end
     if ui.mainWindowDrag then ui.mainWindowDrag.stop() end
@@ -4300,6 +4557,10 @@ do
         connect(b.MouseLeave,function() ui.tween(b,0.13,{BackgroundColor3=Color3.fromRGB(34,34,36)},"window_"..b.Text) end)
     end
 end
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-21] INTERFACE: MODO MINIMIZADO
+-- [JM-DOC] Layout compacto, indicadores de sessão e transições visuais.
+-- [JM-DOC] =============================================================
 do
     local mini=Instance.new("Frame")
     mini.Name="JamersonMini"
@@ -4914,6 +5175,11 @@ do
     end)
 end
 ui.loading.stage(0.58,"Preparando controles...")
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-22] MENU LATERAL
+-- [JM-DOC] Criação dos itens de navegação e vínculo entre rótulos e chaves internas das abas.
+-- [JM-DOC] =============================================================
+-- [JM-DOC] Cria o botão lateral associado à chave interna da página.
 local function nav(text,y,key)
     local group=Instance.new("CanvasGroup",ui.sidebar)
     group.Name="Nav_"..key
@@ -4964,6 +5230,10 @@ ui.combatTab=nav("Combate",198,"Combat")
 ui.volversTab=nav("Volver's",239,"Volvers")
 ui.optimizationTab=nav("Otimização",280,"Optimization")
 ui.othersTab=nav("Outros",321,"Others")
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-23] OUTROS: CHAT LOGS
+-- [JM-DOC] Histórico local de mensagens públicas, cópia individual e integral, limpeza e controle de assinatura.
+-- [JM-DOC] =============================================================
 do
     local page=ui.othersPage
     local active=false
@@ -5010,12 +5280,14 @@ do
     local sequence=0
     local empty=label("Ative para receber novas mensagens públicas.",0,0,410,25,11,muted,list)
     empty.LayoutOrder=-1
+    -- [JM-DOC] Atualiza o texto de estado do histórico de chat.
     local function updateStatus()
         status.Text=active and "Ativo" or "Desativado"
         empty.Visible=#rows==0
         empty.Text=active and "Aguardando mensagens públicas..." or "Ative para receber novas mensagens públicas."
     end
     local feedbackId=0
+    -- [JM-DOC] Apresenta confirmação visual de uma ação.
     local function feedback(value)
         feedbackId+=1
         local id=feedbackId
@@ -5051,6 +5323,7 @@ do
     copyText.TextSize=12
     copyText.TextColor3=Color3.fromRGB(231,231,235)
     copyText.Text=""
+    -- [JM-DOC] Fecha a interface auxiliar de cópia.
     local function closeCopy()
         copyText:ReleaseFocus()
         copyText.Text=""
@@ -5058,6 +5331,7 @@ do
         list.Visible=true
     end
     button("Voltar",337,100,90,24,closeCopy,false,copyPanel)
+    -- [JM-DOC] Copia o texto recebido ou apresenta a alternativa manual.
     local function copy(value,notice)
         if value=="" then feedback("Sem mensagens"); return end
         local clipboard=type(setclipboard)=="function" and setclipboard or type(toclipboard)=="function" and toclipboard or nil
@@ -5077,6 +5351,7 @@ do
             end
         end)
     end
+    -- [JM-DOC] Limpa as linhas registradas no histórico.
     local function clearLogs()
         closeCopy()
         for _,entry in ipairs(rows) do entry.row:Destroy() end
@@ -5091,6 +5366,7 @@ do
         copy(table.concat(values,"\n"),"Histórico copiado")
     end,false,page)
     button("Limpar",371,56,79,24,clearLogs,false,page)
+    -- [JM-DOC] Adiciona uma mensagem pública ao histórico local.
     local function append(message)
         if not active or closed then return end
         if message.Status~=Enum.TextChatMessageStatus.Success or not message.TextSource then return end
@@ -5139,12 +5415,14 @@ do
             end)
         end
     end
+    -- [JM-DOC] Encerra a assinatura do chat e atualiza o estado.
     local function stopLogs()
         active=false
         if subscription then subscription:Disconnect(); subscription=nil end
     end
     ui.stopPublicChatLogs=stopLogs
     gui.Destroying:Connect(stopLogs)
+    -- [JM-DOC] Alterna o registro de mensagens públicas.
     local function setEnabled(value)
         if value then
             local ok,signal=pcall(function() return game:GetService("TextChatService").MessageReceived end)
@@ -5164,6 +5442,10 @@ do
     connect(toggle.Activated,function() setEnabled(not active) end)
     updateStatus()
 end
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-24] OUTROS: FREECAM
+-- [JM-DOC] Controle da câmera livre e restauração da câmera original.
+-- [JM-DOC] =============================================================
 do
     local page=ui.othersPage
     local input=game:GetService("UserInputService")
@@ -5198,6 +5480,7 @@ do
     local scale=Instance.new("UIScale",back)
     scale.Scale=ui.scale.Scale
     connect(ui.scale:GetPropertyChangedSignal("Scale"),function() scale.Scale=ui.scale.Scale end)
+    -- [JM-DOC] Encerra o modo de câmera livre e restaura seu estado anterior.
     local function stopFreecam()
         local old=state
         if not old then return end
@@ -5235,6 +5518,7 @@ do
         end
     end)
     connect(back.Activated,stopFreecam)
+    -- [JM-DOC] Inicializa o modo de câmera livre.
     local function startFreecam()
         if state or closed or mode~="idle" then return end
         local camera=workspace.CurrentCamera
@@ -5329,6 +5613,10 @@ nameBox.Font = Enum.Font.GothamMedium
 nameBox.TextSize = 12
 nameBox.Parent = parkourPage
 nameBox.Visible=false
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-25] TAS: CONTROLES RÁPIDOS
+-- [JM-DOC] Painel flutuante, ações de edição e interface de linha do tempo.
+-- [JM-DOC] =============================================================
 do
     local dock=Instance.new("Frame",gui)
     dock.Name="TASQuickControls"
@@ -5375,6 +5663,7 @@ do
     local function isCapturing()
         return mode=="record" or mode=="paused" or mode=="step"
     end
+    -- [JM-DOC] Atualiza a mensagem temporária do painel rápido.
     local function setNote(value,seconds)
         note=value
         noteUntil=os.clock()+(seconds or 3)
@@ -5386,6 +5675,7 @@ do
         b.TextTransparency=value and 0 or 0.48
         b.BackgroundTransparency=value and 0.08 or 0.56
     end
+    -- [JM-DOC] Sincroniza os controles rápidos com a sessão TAS.
     local function sync(force)
         if not running or closed then return end
         local capture=isCapturing()
@@ -5594,6 +5884,7 @@ do
     timelineCursor.AnchorPoint=Vector2.new(0.5,0.5)
     timelineCursor.Position=UDim2.fromScale(0,0.5)
     local UIS=game:GetService("UserInputService")
+    -- [JM-DOC] Converte posição do ponteiro em seleção temporal.
     local function seekPointer(x)
         if not running or not ui.tasAdvanced or mode~="paused" or ui.tasResume or ui.ghostActive or #frames<2 then return end
         local ratio=math.clamp((x-timeline.AbsolutePosition.X)/math.max(1,timeline.AbsoluteSize.X),0,1)
@@ -5734,9 +6025,11 @@ do
         end)
     end
     ui.tasDock={}
+    -- [JM-DOC] Consulta se o painel de controles rápidos está aberto.
     function ui.tasDock.isOpen()
         return running
     end
+    -- [JM-DOC] Abre o painel de controles rápidos.
     function ui.tasDock.open(advanced)
         if closed then return end
         if mode=="idle" and not exporting and not ui.ghostActive then
@@ -5791,6 +6084,11 @@ libraryPadding.PaddingRight=UDim.new(0,2)
 local pendingDelete
 local rowConnections={}
 connect(gui.Destroying,function() for _,c in ipairs(rowConnections) do c:Disconnect() end end)
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-26] TAS: BIBLIOTECA
+-- [JM-DOC] Lista de gravações, elementos de cada linha e atualização dos metadados.
+-- [JM-DOC] =============================================================
+-- [JM-DOC] Cria o botão associado a uma linha da biblioteca.
 local function rowButton(parent,text,x,y,w,h,callback)
     local b=Instance.new("TextButton")
     b.Position=UDim2.fromOffset(x,y)
@@ -5808,6 +6106,7 @@ local function rowButton(parent,text,x,y,w,h,callback)
     rowConnections[#rowConnections+1]=b.Activated:Connect(callback)
     return b
 end
+-- [JM-DOC] Relê a biblioteca, valida gravações e atualiza as referências dos percursos.
 refreshLibrary = function()
     if closed then return end
     ui.tasLibraryPending=false
@@ -5919,9 +6218,11 @@ refreshLibrary = function()
             local pad=Instance.new("UIPadding",input)
             pad.PaddingLeft=UDim.new(0,4)
             pad.PaddingRight=UDim.new(0,4)
+            -- [JM-DOC] Mede a largura de um texto para o layout.
             local function textWidth(value)
                 return math.ceil(textService:GetTextSize(value,recordingTitle.TextSize,recordingTitle.Font,Vector2.new(100000,24)).X)
             end
+            -- [JM-DOC] Ajusta o campo de entrada ao texto.
             local function resizeInput()
                 input.Size=UDim2.fromOffset(math.clamp(textWidth(input.Text)+12,48,389),24)
             end
@@ -5937,6 +6238,7 @@ refreshLibrary = function()
                 stem.BackgroundTransparency=dot.BackgroundTransparency
                 hoverOutline.Enabled=nameOver and not editingName
             end
+            -- [JM-DOC] Alterna o estado de edição do nome.
             local function setEditing(value)
                 editingName=value
                 nameOver=false
@@ -6008,6 +6310,11 @@ refreshLibrary = function()
         end)
     end
 end
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-27] SWITCH PADRÃO
+-- [JM-DOC] Componente reutilizável com estado booleano e animação do botão deslizante.
+-- [JM-DOC] =============================================================
+-- [JM-DOC] Cria um switch inicialmente desativado; onChanged recebe true/false a cada alternância.
 function ui.parkourSwitch(page,name,y,onChanged)
     local enabled=false
     local off=Color3.fromRGB(36,36,40)
@@ -6030,6 +6337,10 @@ function ui.parkourSwitch(page,name,y,onChanged)
         onChanged(enabled)
     end)
 end
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-28] COMBATE: ASSISTÊNCIA PVP
+-- [JM-DOC] Painel e ciclo de vida dos indicadores existentes. A detecção atual não foi confirmada em jogo.
+-- [JM-DOC] =============================================================
 do
     local page=ui.combatPage
     local enabled=false
@@ -6037,6 +6348,7 @@ do
     local indicators={}
     label("Assistência PvP",14,10,365,24,15,nil,page).Font=Enum.Font.GothamBold
     label("Indica animações de recarga de jogadores visíveis.",14,39,436,20,11,muted,page)
+    -- [JM-DOC] Remove um indicador visual registrado.
     local function removeIndicator(target)
         local indicator=indicators[target]
         if indicator then
@@ -6044,6 +6356,7 @@ do
             indicators[target]=nil
         end
     end
+    -- [JM-DOC] Limpa os indicadores ativos.
     local function clearIndicators()
         for _,indicator in pairs(indicators) do indicator:Destroy() end
         table.clear(indicators)
@@ -6137,6 +6450,11 @@ do
         end
     end)
 end
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-29] PARKOUR: AUTO TIMER
+-- [JM-DOC] Controle existente associado ao temporizador visível e seu ciclo de vida.
+-- [JM-DOC] =============================================================
+-- [JM-DOC] Inicializa o controle Auto Timer e suas conexões.
 function ui.setupAutoTimer(page,onTimerStarted)
     -- Observa somente a contagem exibida ao jogador; não envia comandos administrativos.
     local autoTimer=false
@@ -6226,6 +6544,11 @@ function ui.setupAutoTimer(page,onTimerStarted)
     end
     connect(RunService.Heartbeat,checkTimer)
 end
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-30] PARKOUR: AUTO SELEÇÃO
+-- [JM-DOC] Controle existente da seleção por proximidade e seu estado.
+-- [JM-DOC] =============================================================
+-- [JM-DOC] Inicializa o controle Auto Seleção e suas conexões.
 function ui.setupAutoSelection(page,findNearest,selectNearest)
     local enabled=false
     local nextCheck=0
@@ -6251,11 +6574,16 @@ function ui.setupAutoSelection(page,findNearest,selectNearest)
         selectNearest(slot,id)
     end)
 end
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-31] PARKOUR E CONFIGURAÇÕES
+-- [JM-DOC] Grade dos percursos, variantes, vínculo com gravações e painel de automações.
+-- [JM-DOC] =============================================================
 do
     local page=ui.parkourPage
     local courses={"Parkour 1","Parkour 2","Parkour 3","Parkour 4","Torre 1","Torre 2"}
     local variants={"Normal","Sem burla","De costas","De lado"}
     local names,slots,courseOf,variantOf={},{},{},{}
+    -- [JM-DOC] Converte percurso e variante em um índice de vínculo.
     local function slotIndex(course,variant)
         return variant==1 and course or 6+(course-1)*3+variant-1
     end
@@ -6330,6 +6658,7 @@ do
     feedbackScale.Scale=ui.scale.Scale
     connect(ui.scale:GetPropertyChangedSignal("Scale"),function() feedbackScale.Scale=ui.scale.Scale end)
     local feedbackGeneration=0
+    -- [JM-DOC] Exibe a mensagem de feedback do percurso.
     local function showFeedback(reason)
         feedbackGeneration=feedbackGeneration+1
         local generation=feedbackGeneration
@@ -6341,6 +6670,7 @@ do
     end
     local actionState="hidden"
     local actionGeneration=0
+    -- [JM-DOC] Define a aparência do controle de ação conforme seu estado.
     local function setAction(state)
         if state==actionState and (state=="hidden" or (action.Visible and action.Active==(state~="waiting") and action.TextTransparency<0.99)) then return end
         local previous=actionState
@@ -6374,6 +6704,7 @@ do
         ui.tween(action,0.18,{BackgroundColor3=color},"parkourActionColor")
         ui.tween(actionStroke,0.18,{Color=border},"parkourActionStrokeColor")
     end
+    -- [JM-DOC] Limpa a seleção atual e, quando solicitado, seu marcador.
     local function clearSelection(removeMarker)
         selectionRequest=nil
         if removeMarker and ui.markerOwner=="course" then clearMarker() end
@@ -6388,6 +6719,7 @@ do
             if updateSlots then updateSlots() end
         end
     end
+    -- [JM-DOC] Atualiza a interface associada à seleção atual.
     local function syncSelectedCourse()
         if not selectedSlot or not selectedId then return end
         ui.markerCourse=names[selectedSlot]
@@ -6402,6 +6734,7 @@ do
         setAction(ready and "ready" or (why=="ground" or why=="height" or why=="anchored") and "waiting" or "hidden")
         message.Text=ready and "Clique em INICIAR." or (names[selectedSlot].." | "..reason)
     end
+    -- [JM-DOC] Processa a solicitação de seleção de percurso.
     local function requestCourse(i,id,automatic)
         if automatic and (selectionBusy or selectedSlot==i and selectedId==id) then return end
         if selectionRequest and selectionRequest.slot==i and selectionRequest.id==id or not selectionBusy and selectedSlot==i and selectedId==id then
@@ -6440,6 +6773,7 @@ do
         end
         selectionBusy=false
     end
+    -- [JM-DOC] Controle da ação de início ou encerramento do percurso.
     local function activateCourse(automatic)
         if closed or exporting or selectionBusy then return end
         if activeSlot and (mode=="align" or mode=="replay") then
@@ -6497,6 +6831,7 @@ do
     local displayedCourse=nil
     local courseLayoutBusy=false
     local courseLayoutGeneration=0
+    -- [JM-DOC] Reorganiza as linhas da grade conforme a variante expandida.
     local function layoutCourses(instant)
         courseLayoutGeneration=courseLayoutGeneration+1
         local generation=courseLayoutGeneration
@@ -6914,6 +7249,7 @@ do
     local variantCountLabel=label("",290,3,136,18,10,muted,grid)
     variantCountLabel.TextXAlignment=Enum.TextXAlignment.Right
     local settingsGeneration=0
+    -- [JM-DOC] Reorganiza as linhas da página de configurações.
     local function layoutSettings(instant)
         settingsGeneration=settingsGeneration+1
         local generation=settingsGeneration
@@ -7007,6 +7343,7 @@ do
     local arrows={}
     local dropdownGeneration=0
     local dropdownTween
+    -- [JM-DOC] Persiste a tabela de vínculos entre percursos e gravações.
     local function saveSlots()
         local ok=pcall(function()
             ensureStore()
@@ -7019,6 +7356,7 @@ do
     do
         local defaultIds={"14D78885-B3AC-4796-A38D-76A926F6440A","530A242E-C483-4BF2-8CE4-B35E3319CB7C","B172124D-ACEC-45F8-A922-78756BD03635","E45D9FA6-0A19-4543-89A2-B28568E51544","65F39A2F-884D-49A6-980A-FF417B33F142","089010FD-3FB9-440A-ABE7-594162938ED6","F4567267-D554-4AFF-97EC-B4E17C2EC6F0","B803E99D-975B-4BD5-93B0-921849910890","BB9BAA75-B828-47FE-A0B0-5E32E505CB8B","8C471705-25EA-4E58-A173-0D9BC9BC61D3","2545E069-9272-401F-B646-80655B271EF4","25442033-AC33-4B59-A965-E0682B64A9E0","6842A0FA-28FA-4A74-9D29-6A9CA53164F5","866423CA-2776-4CDC-B5CB-FD5F10A25D6D","51E50883-2FFD-481F-B80F-B005B2047890","7A26507E-8B38-4825-A264-CFFF998E69D2","57718DAC-1442-485E-BAA5-4E9D54A784AC","4E03AB6F-669B-45AC-AE8D-C994BD020B92","","0705E1C3-7C80-43E8-A265-730BF10B85CA","E2E44456-DB6C-4BB1-A4E3-56AA3AD3AA77","","98B69249-5F41-4ED2-9F92-00D88BFC8755","19510639-5B57-491B-95BC-1902661B1DDC"}
         local defaultPlace=game.PlaceId==73283852203739
+        -- [JM-DOC] Aplica a configuração de vínculos armazenada.
         local function applyConfig(raw)
             local ok,data=pcall(function() return HttpService:JSONDecode(raw) end)
             if not ok or type(data)~="table" or data.placeId~=game.PlaceId or type(data.slots)~="table" then return false end
@@ -7135,11 +7473,13 @@ do
         end
         linkedLabel.Text=tostring(linked).."/22 vinculados"
     end
+    -- [JM-DOC] Limpa as linhas da lista de seleção.
     local function clearRows()
         for _,c in ipairs(chooseConnections) do c:Disconnect() end
         table.clear(chooseConnections)
         for _,obj in ipairs(list:GetChildren()) do if obj~=order then obj:Destroy() end end
     end
+    -- [JM-DOC] Fecha a lista de escolha de gravação.
     local function closeChooser(instant)
         local previous=selecting
         selecting=nil
@@ -7167,6 +7507,7 @@ do
         dropdownTween:Play()
     end
     ui.closeCourseDropdown=function() closeChooser(true) end
+    -- [JM-DOC] Atualiza o vínculo do item selecionado.
     local function setSlot(id)
         if not selecting then return end
         local i=selecting
@@ -7178,6 +7519,7 @@ do
         configMessage.Text=saved and "Vínculo salvo." or "Configurado nesta sessão | Falha ao salvar."
         if saved then task.delay(2.5,function() if configMessage.Parent and configMessage.Text=="Vínculo salvo." then configMessage.Text="" end end) end
     end
+    -- [JM-DOC] Preenche a lista de gravações disponíveis para escolha.
     local function showChoices(i,refresh)
         if selecting==i and not refresh then closeChooser(false); return end
         closeChooser(true)
@@ -7400,6 +7742,10 @@ do
     layoutSettings(true)
     updateSlots()
 end
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-32] TAS: ORIENTAÇÃO
+-- [JM-DOC] Painel flutuante e estado dos controles de orientação.
+-- [JM-DOC] =============================================================
 do
     local dock=Instance.new("Frame",gui)
     dock.Name="TASOrientationControls"
@@ -7440,6 +7786,7 @@ do
     local open=false
     local generation=0
     local controls={}
+    -- [JM-DOC] Obtém as referências do personagem para o painel de orientação.
     local function getCharacter()
         local char=player.Character
         local h=char and char:FindFirstChildOfClass("Humanoid")
@@ -7447,6 +7794,7 @@ do
         if not h or not r or not r:IsA("BasePart") or h.Health<=0 then return nil,nil end
         return r,h
     end
+    -- [JM-DOC] Libera o estado associado ao personagem.
     local function releaseCharacter()
         for _,connection in ipairs(adjustment.guards) do connection:Disconnect() end
         table.clear(adjustment.guards)
@@ -7457,6 +7805,7 @@ do
         oldAutoRotate=nil
         oldRoot=nil
     end
+    -- [JM-DOC] Sincroniza os controles do painel.
     local function sync()
         for key,b in pairs(controls) do
             local active=selected==key
@@ -7598,6 +7947,7 @@ do
     controls.side=button("De lado",14,64,136,31,function() activate("side") end,false,dock)
     controls.back=button("De costas",156,64,136,31,function() activate("back") end,false,dock)
     button("Desativar",14,98,278,21,deactivate,false,dock)
+    -- [JM-DOC] Fecha o painel de orientação.
     local function closeDock()
         deactivate()
         generation+=1
@@ -7629,6 +7979,7 @@ do
         end)
     end
     ui.orientationDock={}
+    -- [JM-DOC] Abre o painel de orientação.
     function ui.orientationDock.open()
         if closed then return end
         generation+=1
@@ -7639,6 +7990,7 @@ do
         ui.tween(dock,0.29,{Position=ui.orientationDockPosition},"orientationDockSlide")
         ui.minimize()
     end
+    -- [JM-DOC] Fecha o painel de orientação pela interface pública.
     function ui.orientationDock.close()
         if open or selected then closeDock() else deactivate() end
     end
@@ -7649,11 +8001,16 @@ do
 end
 ui.loading.stage(0.76,"Carregando gravações...")
 refreshLibrary()
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-33] VOLVER'S
+-- [JM-DOC] Interface de verificação de comandos e histórico de resultados.
+-- [JM-DOC] =============================================================
 do
     local page=ui.volversPage
     local C={surface=Color3.fromRGB(36,36,40),line=Color3.fromRGB(65,65,70),text=Color3.fromRGB(235,235,239),bg=Color3.fromRGB(14,14,16),good=Color3.fromRGB(123,245,155),bad=Color3.fromRGB(238,104,114),warning=Color3.fromRGB(255,170,80)}
     local commands={"ESQUERDA VOLVER!","DIREITA VOLVER!","RETAGUARDA VOLVER!","VANGUARDA VOLVER!","CENTRAL FACE!"}
     local exact,patterns={},{}
+    -- [JM-DOC] Normaliza o texto para comparação de comandos.
     local function compact(text)
         return (string.upper(text):gsub("0","O"):gsub("1","I"):gsub("3","E"):gsub("4","A"):gsub("5","S"):gsub("7","T"):gsub("[^A-Z]",""))
     end
@@ -7661,6 +8018,7 @@ do
         exact[command]=true
         patterns[#patterns+1]=compact(command)
     end
+    -- [JM-DOC] Calcula a distância entre sequências de caracteres.
     local function distance(a,b)
         local prev={}
         for j=0,#b do prev[j]=j end
@@ -7673,6 +8031,7 @@ do
         end
         return prev[#b]
     end
+    -- [JM-DOC] Extrai o texto usado na análise do comando.
     local function commandText(raw)
         if type(raw)~="string" then return raw end
         local body=raw:match("^;[hH][A-Za-z]* (.*)$")
@@ -7685,9 +8044,11 @@ do
         ["Р"]="P",["Ѕ"]="S",["Т"]="T",["Х"]="X",["У"]="Y",
         ["Ѵ"]="V",["Ӏ"]="I",["Ԛ"]="Q",["Ԝ"]="W"
     }
+    -- [JM-DOC] Verifica correspondência exata com um comando conhecido.
     local function exactMatch(raw)
         return exact[raw]==true or (separated and raw:sub(-2)==" !" and exact[raw:sub(1,-3).."!"]==true)
     end
+    -- [JM-DOC] Normaliza caracteres visualmente semelhantes.
     local function normalizeConfusables(raw)
         if not raw:find("[\128-\255]") then return raw,false end
         local ok,normalized,changed=pcall(function()
@@ -7704,6 +8065,7 @@ do
         if ok then return normalized,changed end
         return raw,false
     end
+    -- [JM-DOC] Classifica o comando conforme os critérios do módulo.
     local function classify(raw)
         if type(raw)~="string" or #raw==0 or #raw>160 then return nil end
         if exactMatch(raw) then return true end
@@ -7719,6 +8081,7 @@ do
     end
     label("Verificar Volver's",14,7,380,25,15,nil,page)
     label("Exclamação separada",14,38,380,25,15,nil,page)
+    -- [JM-DOC] Cria o switch do verificador.
     local function makeToggle(name,y)
         local toggle=Instance.new("TextButton",page)
         toggle.Name=name
@@ -7735,6 +8098,7 @@ do
     end
     local toggle,knob=makeToggle("VerifyVolvers",9)
     local punctuationToggle,punctuationKnob=makeToggle("SeparatedExclamation",39)
+    -- [JM-DOC] Anima a aparência do switch.
     local function paintSwitch(button,handle,value,key)
         ui.tween(button,0.18,{BackgroundColor3=value and C.text or C.surface},key.."Toggle")
         ui.tween(handle,0.18,{Position=UDim2.fromOffset(value and 22 or 3,3),BackgroundColor3=value and C.bg or C.text},key.."Knob")
@@ -7768,6 +8132,7 @@ do
     local history,seen,seenOrder={},{},{}
     local HISTORY_LIMIT=30
     local sequence=0
+    -- [JM-DOC] Obtém o nome exibido do remetente.
     local function senderName(message)
         local source=message.TextSource
         if not source then return "Sistema" end
@@ -7776,6 +8141,7 @@ do
         if sender then return "@"..sender.Name end
         return "Usuário "..tostring(userId)
     end
+    -- [JM-DOC] Adiciona uma linha ao histórico de verificação.
     local function appendLog(raw,sender,valid)
         sequence+=1
         local atTop=list.CanvasPosition.Y<=3
@@ -7799,6 +8165,7 @@ do
         logCount.Text=tostring(#history).."/"..HISTORY_LIMIT
         if atTop then list.CanvasPosition=Vector2.zero end
     end
+    -- [JM-DOC] Altera o estado de funcionamento do verificador.
     local function setEnabled(value)
         enabled=value==true
         if enabled and not chatAvailable then ui.notifyCourse("Volver's","Chat indisponível",false) end
@@ -7843,6 +8210,10 @@ do
     end)
 end
 ui.loading.stage(0.88,"Preparando exercícios...")
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-34] EXERCÍCIOS
+-- [JM-DOC] Interface, preferências e estado do módulo de exercícios.
+-- [JM-DOC] =============================================================
 do
     local UIS = game:GetService("UserInputService")
     local GuiService = game:GetService("GuiService")
@@ -7857,12 +8228,14 @@ do
     local backend, held, screen
     local screenConnections, prompts = {}, {}
     local C = {bg=Color3.fromRGB(14,14,16),surface=Color3.fromRGB(36,36,40),line=Color3.fromRGB(65,65,70),text=Color3.fromRGB(235,235,239)}
+    -- [JM-DOC] Fábrica local de objetos de interface e propriedades.
     local function create(class,parent,props)
         local obj = Instance.new(class)
         for key,value in pairs(props) do obj[key]=value end
         obj.Parent=parent
         return obj
     end
+    -- [JM-DOC] Aplica arredondamento a um componente.
     local function corner(obj,n)
         create("UICorner",obj,{CornerRadius=UDim.new(0,n)})
     end
@@ -7914,9 +8287,11 @@ do
     local countLabel=label("",310,108,140,22,11,muted,exercisePage)
     countLabel.Visible=false
     countLabel.TextXAlignment=Enum.TextXAlignment.Right
+    -- [JM-DOC] Atualiza o texto de estado da interface de exercícios.
     local function setStatusQTE(text)
         if alive and qstatus.Text~=text then qstatus.Text=text end
     end
+    -- [JM-DOC] Sincroniza os controles de exercícios.
     local function refresh()
         local target=enabled and UDim2.fromOffset(22,3) or UDim2.fromOffset(3,3)
         if ui.qteState~=enabled then
@@ -7949,6 +8324,7 @@ do
         ui.art.navText.Exercicios.Text=enabled and "Exercícios •" or "Exercícios"
         toggle.Active=allowed
     end
+    -- [JM-DOC] Valida e atualiza o valor do atraso configurado.
     local function setDelay(value)
         if value and value==value then
             delayMs=math.clamp(math.floor(value+0.5),0,2000)
@@ -8149,6 +8525,7 @@ do
         if #plain==1 then return nil,"Contador numérico não identificado" end
         return nil,"Aguardando contador do jogo"
     end
+    -- [JM-DOC] Alterna o estado do módulo de exercícios.
     local function setEnabled(value)
         if value and (not allowed or mode~="idle" or exporting) then
             setStatusQTE(not allowed and "Disponivel apenas no mapa EB" or "Finalize o Parkour primeiro")
@@ -8168,6 +8545,7 @@ do
         setStatusQTE(enabled and "Aguardando exercício..." or "Desativado")
         refresh()
     end
+    -- [JM-DOC] Verifica o limite de exercícios configurado.
     local function checkExerciseLimit()
         if enabled and exerciseLimit>0 and actualCount~=nil and actualCount>=exerciseLimit then
             setEnabled(false)
@@ -8176,6 +8554,7 @@ do
         end
         return false
     end
+    -- [JM-DOC] Valida e atualiza o limite selecionado.
     local function setExerciseLimit(value)
         local empty=type(value)=="string" and value:match("^%s*$")~=nil
         local n=empty and 0 or tonumber(value)
@@ -8225,6 +8604,7 @@ do
     end
     connect(toggle.Activated,function() setEnabled(not enabled) end)
     local sliderDragging=false
+    -- [JM-DOC] Converte a posição do ponteiro em um valor do slider.
     local function updateSlider(x)
         local width=sliderTrack.AbsoluteSize.X
         if width<=0 then return end
@@ -8324,6 +8704,10 @@ do
 end
 
 -- Arraste independente do painel de exercícios, com área ampla no cabeçalho.
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-35] ARRASTE DA JANELA PRINCIPAL
+-- [JM-DOC] Entrada de mouse/toque, limites da tela e limpeza do estado de arraste.
+-- [JM-DOC] =============================================================
 do
     local input=game:GetService("UserInputService")
     local handle=Instance.new("Frame")
@@ -8337,6 +8721,7 @@ do
     handle.Parent=panel
     local drag
     local target
+    -- [JM-DOC] Mantém o painel dentro dos limites calculados para a tela.
     local function clampPosition(position)
         local viewport=gui.AbsoluteSize
         local size=panel.AbsoluteSize
@@ -8347,9 +8732,11 @@ do
         local top=math.clamp(y-size.Y*anchor.Y,0,math.max(0,viewport.Y-size.Y))
         return UDim2.new(position.X.Scale,left+size.X*anchor.X-position.X.Scale*viewport.X,position.Y.Scale,top+size.Y*anchor.Y-position.Y.Scale*viewport.Y)
     end
+    -- [JM-DOC] Verifica se o arraste está disponível no estado atual.
     local function canDrag()
         return not closed and not collapsed and not ui.minimizing and panel.Visible
     end
+    -- [JM-DOC] Encerra o estado de arraste.
     local function stop()
         drag=nil
         target=nil
@@ -8409,6 +8796,10 @@ RunService:BindToRenderStep(renderName, Enum.RenderPriority.Character.Value+1, f
     if not ok then warn(err) endAnimations() finishReturn("Erro no retorno",false) end
 end)
 
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-36] CICLO DE ATUALIZAÇÃO
+-- [JM-DOC] Eventos de atualização, estados ativos e finalização da inicialização.
+-- [JM-DOC] =============================================================
 connect(RunService.PreSimulation, function(dt)
     if ui.resumeJumpGuard then
         local ok,err=pcall(ui.updateResumeJumpGuard)
