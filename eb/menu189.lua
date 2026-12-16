@@ -6455,6 +6455,51 @@ end
 -- [JM-DOC] Controle existente associado ao temporizador visível e seu ciclo de vida.
 -- [JM-DOC] =============================================================
 -- [JM-DOC] Inicializa o controle Auto Timer e suas conexões.
+-- [JM-DOC] Interrompe o movimento automatizado quando o jogo sinaliza restrição.
+-- Não remove algemas, não modifica os atributos de restrição e não retoma sozinho.
+function ui.courseRestrained()
+    local char=player.Character
+    if not char then return false end
+    local humanoid=char:FindFirstChildOfClass("Humanoid")
+    local flags={"Cuffed","IsCuffed","Handcuffed","IsHandcuffed","Arrested","IsArrested","Restrained","IsRestrained","Algemado","Algemada","Detained","IsDetained"}
+    local function active(value)
+        return value==true or value==1 or type(value)=="string" and (value:lower()=="true" or value:lower()=="cuffed" or value:lower()=="handcuffed" or value:lower()=="arrested" or value:lower()=="restrained" or value:lower()=="algemado")
+    end
+    for _,obj in ipairs({player,char,humanoid}) do
+        for _,name in ipairs(flags) do
+            if active(obj:GetAttribute(name)) then return true end
+            local flag=obj:FindFirstChild(name)
+            if flag and (flag:IsA("BoolValue") or flag:IsA("StringValue") or flag:IsA("IntValue")) and active(flag.Value) then return true end
+        end
+    end
+    if not ui.restraintCache or ui.restraintCache.character~=char or os.clock()>=ui.restraintCache.nextCheck then
+        local found=false
+        for _,obj in ipairs(char:GetDescendants()) do
+            local name=obj.Name:lower():gsub("[^%w]","")
+            local named=name:find("handcuff",1,true) or name:find("algema",1,true) or name=="cuffweld" or name=="arrestweld" or name=="restrainweld" or name=="cuffed" or name=="iscuffed" or name=="arrested" or name=="restrained"
+            if named then
+                if (obj:IsA("BoolValue") or obj:IsA("StringValue") or obj:IsA("IntValue")) and active(obj.Value) then found=true; break end
+                if obj:IsA("WeldConstraint") and obj.Enabled and obj.Part0 and obj.Part1 then found=true; break end
+                if obj:IsA("Weld") and obj.Part0 and obj.Part1 then found=true; break end
+            end
+        end
+        ui.restraintCache={character=char,nextCheck=os.clock()+0.05,active=found}
+    end
+    return ui.restraintCache.active
+end
+function ui.cancelRestrainedCourse()
+    if not ui.markerCourse and not ui.courseRunning then return false end
+    if mode~="align" and mode~="replay" then return false end
+    if not ui.courseRestrained() then return false end
+    local reason="Parkour interrompido: personagem algemado."
+    if mode=="replay" then
+        finishReplay(reason,false)
+    else
+        finishReturn(reason,false)
+        ui.notifyCourse("Parkour",reason,false)
+    end
+    return true
+end
 function ui.setupAutoTimer(page,onTimerStarted)
     -- Observa somente a contagem exibida ao jogador; não envia comandos administrativos.
     local autoTimer=false
@@ -6471,13 +6516,15 @@ function ui.setupAutoTimer(page,onTimerStarted)
         local node=obj
         local admin=false
         local timer=false
+        local hint=false
         while node and node~=playerGui do
             local name=normalized(node.Name)
-            if name:find("hdadmin",1,true) then admin=true end
+            if name:find("hdadmin",1,true) or name=="hdgui" then admin=true end
             if name:find("countdown",1,true) or name:find("timer",1,true) then timer=true end
+            if name:find("hint",1,true) then hint=true end
             node=node.Parent
         end
-        return node==playerGui and admin and timer
+        return node==playerGui and admin and (timer or hint)
     end
     local function visibleTimer(obj)
         local node=obj
@@ -6493,7 +6540,12 @@ function ui.setupAutoTimer(page,onTimerStarted)
         local t=obj.Text:gsub("<[^>]+>",""):gsub("^%s+",""):gsub("%s+$","")
         local m,n=t:match("^(%d+):(%d%d)$")
         if m then return tonumber(m)*60+tonumber(n) end
-        local v=t:match("^(%d+)$") or string.lower(t):match("^(%d+)%s*s$") or string.lower(t):match("^(%d+)%s*seconds?$") or string.lower(t):match("^(%d+)%s*segundos?$")
+        local lower=string.lower(t)
+        local v=t:match("^(%d+)$") or lower:match("^(%d+)%s*s$") or lower:match("^(%d+)%s*seconds?$") or lower:match("^(%d+)%s*segundos?$")
+        if not v then
+            local prefix,number=lower:match("^([^%d]+)%s*(%d+)%s*[%a%s%.!]*$")
+            if prefix and (prefix:find("countdown",1,true) or prefix:find("timer",1,true) or prefix:find("contagem",1,true)) then v=number end
+        end
         return v and tonumber(v) or nil
     end
     local function sampleTimer()
@@ -6511,9 +6563,13 @@ function ui.setupAutoTimer(page,onTimerStarted)
         end
         return found,value
     end
-    label("Auto Timer",14,246,290,23,12,muted,page)
+    label("Auto Timer",14,246,120,23,12,muted,page)
+    local timerStatus=label("",140,246,255,23,10,muted,page)
+    local nextRescan=0
     ui.parkourSwitch(page,"AutoTimer",246,function(value)
         autoTimer=value
+        timerStatus.Text=value and "Aguardando timer..." or ""
+        nextRescan=0
         table.clear(candidates)
         timerActive=false
         timerValue=nil
@@ -6535,12 +6591,23 @@ function ui.setupAutoTimer(page,onTimerStarted)
     local function checkTimer()
         if not autoTimer or os.clock()<nextTimerCheck then return end
         nextTimerCheck=os.clock()+0.05
+        if os.clock()>=nextRescan then
+            nextRescan=os.clock()+1
+            for _,obj in ipairs(playerGui:GetDescendants()) do
+                if candidate(obj) then candidates[obj]=true end
+            end
+        end
         local obj,value=sampleTimer()
         local started=obj~=nil and (not timerActive or (obj==timerObject and timerValue and value>timerValue))
         timerActive=obj~=nil
         timerValue=value
         timerObject=obj
-        if started then onTimerStarted() end
+        if started then
+            local ok,reason=onTimerStarted()
+            timerStatus.Text=ok and ("Timer "..tostring(value).."s | Iniciado") or ("Timer "..tostring(value).."s | "..(reason or "Não iniciou"))
+        elseif not obj and timerStatus.Text:sub(1,5)=="Timer" then
+            timerStatus.Text="Aguardando novo timer..."
+        end
     end
     connect(RunService.Heartbeat,checkTimer)
 end
@@ -6553,7 +6620,17 @@ function ui.setupAutoSelection(page,findNearest,selectNearest)
     local enabled=false
     local nextCheck=0
     local lastSlot,lastId
-    label("Auto Seleção",14,283,290,23,12,muted,page)
+    local variants={"Normal","Sem burla","De costas","De lado"}
+    local selectedVariant=1
+    label("Auto Seleção",14,283,145,23,12,muted,page)
+    local variantButton
+    variantButton=button("Normal  ▾",187,283,203,23,function()
+        selectedVariant=selectedVariant%#variants+1
+        variantButton.Text=variants[selectedVariant].."  ▾"
+        lastSlot,lastId=nil,nil
+        nextCheck=0
+    end,false,page)
+    -- O filtro é exclusivo: somente a variante escolhida entra na busca.
     ui.parkourSwitch(page,"AutoSelection",283,function(value)
         enabled=value
         lastSlot,lastId=nil,nil
@@ -6563,7 +6640,7 @@ function ui.setupAutoSelection(page,findNearest,selectNearest)
         if not enabled or closed or os.clock()<nextCheck then return end
         nextCheck=os.clock()+0.15
         if mode~="idle" or exporting then return end
-        local slot,id,ready=findNearest()
+        local slot,id,ready=findNearest(selectedVariant)
         if not ready then return end
         if not slot then
             lastSlot,lastId=nil,nil
@@ -6776,6 +6853,11 @@ do
     -- [JM-DOC] Controle da ação de início ou encerramento do percurso.
     local function activateCourse(automatic)
         if closed or exporting or selectionBusy then return end
+        if ui.courseRestrained() then
+            ui.cancelRestrainedCourse()
+            message.Text="Personagem algemado."
+            return
+        end
         if activeSlot and (mode=="align" or mode=="replay") then
             if automatic then return end
             stop()
@@ -7663,13 +7745,16 @@ do
         if selecting then showChoices(selecting,true) end
     end
     ui.setupAutoTimer(page,function()
-        if selectedSlot and not activeSlot and mode=="idle" and not selectionBusy and not exporting then
-            syncSelectedCourse()
-            activateCourse(true)
-        end
+        if ui.courseRestrained() then return false,"Algemado" end
+        if not selectedSlot then return false,"Sem seleção" end
+        if activeSlot or mode~="idle" or selectionBusy or exporting then return false,"Ocupado" end
+        syncSelectedCourse()
+        if actionState~="ready" then return false,"Fora do início" end
+        activateCourse(true)
+        return activeSlot~=nil,activeSlot and nil or "Falha ao iniciar"
     end)
-    ui.setupAutoSelection(page,function()
-        if selectionBusy or selectionRequest or activeSlot or ui.tasResume then return nil,nil,false end
+    ui.setupAutoSelection(page,function(wantedVariant)
+        if selectionBusy or selectionRequest or activeSlot or ui.tasResume or ui.courseRestrained() then return nil,nil,false end
         local char=player.Character
         local root=char and char:FindFirstChild("HumanoidRootPart")
         local hum=char and char:FindFirstChildOfClass("Humanoid")
@@ -7677,7 +7762,7 @@ do
         local bestSlot,bestId
         local bestDistance=math.huge
         for i=1,#names do
-            if courseOf[i]>4 and variantOf[i]==2 then continue end
+            if variantOf[i]~=wantedVariant or courseOf[i]>4 and variantOf[i]==2 then continue end
             local id=slots[i]
             local entry=byId[id]
             if entry and entry.startPosition then
@@ -7687,7 +7772,7 @@ do
                 end
             end
         end
-        if bestSlot and selectedSlot and selectedId==slots[selectedSlot] then
+        if bestSlot and selectedSlot and variantOf[selectedSlot]==wantedVariant and selectedId==slots[selectedSlot] then
             local entry=byId[selectedId]
             if entry and entry.startPosition then
                 local distance=(root.Position-entry.startPosition).Magnitude
@@ -8786,6 +8871,7 @@ do
 end
 
 RunService:BindToRenderStep(renderName, Enum.RenderPriority.Character.Value+1, function()
+    if ui.cancelRestrainedCourse and ui.cancelRestrainedCourse() then return end
     if ui.tasResume then
         local ok,err=pcall(ui.tickTasResume,now())
         if not ok then warn("[TAS Resume] "..tostring(err)); ui.cancelTasResume("Erro ao retomar | Confira o console") end
@@ -8801,6 +8887,7 @@ end)
 -- [JM-DOC] Eventos de atualização, estados ativos e finalização da inicialização.
 -- [JM-DOC] =============================================================
 connect(RunService.PreSimulation, function(dt)
+    if ui.cancelRestrainedCourse and ui.cancelRestrainedCourse() then return end
     if ui.resumeJumpGuard then
         local ok,err=pcall(ui.updateResumeJumpGuard)
         if not ok then warn("[TAS Jump Guard] "..tostring(err)); ui.clearResumeJumpGuard() end
@@ -8828,6 +8915,7 @@ end)
 local nextIdleUpdate = 0
 local nextMarkerUpdate=0
 connect(RunService.Heartbeat, function()
+    if ui.cancelRestrainedCourse and ui.cancelRestrainedCourse() then return end
     if ui.markerInfo and now()>=nextMarkerUpdate then
         nextMarkerUpdate=now()+0.10
         ui.updateMarkerInfo()
