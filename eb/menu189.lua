@@ -5819,7 +5819,7 @@ refreshLibrary = function()
             if validId(id) then
                 local readOk,data=pcall(readRun,id)
                 if readOk and data.placeId==game.PlaceId then
-                    entries[#entries+1]={id=id,name=data.name,duration=data.duration,createdAt=data.createdAt,count=data.count}
+                    entries[#entries+1]={id=id,name=data.name,duration=data.duration,createdAt=data.createdAt,count=data.count,startPosition=recordedStartValid(data.frames[1]) and Vector3.new(table.unpack(data.frames[1].position)) or nil}
                 end
             end
         end
@@ -6062,8 +6062,8 @@ function ui.setupAutoTimer(page,onTimerStarted)
         return found,value
     end
     local timerButton
-    label("Auto Timer",14,225,290,26,11,muted,page)
-    timerButton=button("Desativado",337,225,113,26,function()
+    label("Auto Timer",14,221,290,22,11,muted,page)
+    timerButton=button("Desativado",337,221,113,22,function()
         autoTimer=not autoTimer
         timerButton.Text=autoTimer and "Ativado" or "Desativado"
         timerButton.TextColor3=autoTimer and Color3.fromRGB(132,220,153) or Color3.fromRGB(237,237,240)
@@ -6096,6 +6096,34 @@ function ui.setupAutoTimer(page,onTimerStarted)
         if started then onTimerStarted() end
     end
     connect(RunService.Heartbeat,checkTimer)
+end
+function ui.setupAutoSelection(page,findNearest,selectNearest)
+    local enabled=false
+    local nextCheck=0
+    local lastSlot,lastId
+    local toggle
+    label("Auto Seleção",14,245,290,22,11,muted,page)
+    toggle=button("Desativado",337,245,113,22,function()
+        enabled=not enabled
+        toggle.Text=enabled and "Ativado" or "Desativado"
+        toggle.TextColor3=enabled and Color3.fromRGB(132,220,153) or Color3.fromRGB(237,237,240)
+        lastSlot,lastId=nil,nil
+        nextCheck=0
+    end,false,page)
+    connect(RunService.Heartbeat,function()
+        if not enabled or closed or os.clock()<nextCheck then return end
+        nextCheck=os.clock()+0.15
+        if mode~="idle" or exporting then return end
+        local slot,id,ready=findNearest()
+        if not ready then return end
+        if not slot then
+            lastSlot,lastId=nil,nil
+            return
+        end
+        if slot==lastSlot and id==lastId then return end
+        lastSlot,lastId=slot,id
+        selectNearest(slot,id)
+    end)
 end
 do
     local page=ui.parkourPage
@@ -6133,7 +6161,7 @@ do
     local runButtons,slotButtons={},{}
     local slotViews={}
     local chooseConnections={}
-    local message=label("Selecione um percurso e sua variante.",14,258,436,18,10,muted,page)
+    local message=label("Selecione um percurso e sua variante.",14,269,436,15,10,muted,page)
     local configMessage=label("",14,262,436,16,10,muted,ui.settingsPage)
     local action=Instance.new("TextButton",gui)
     action.Name="ParkourAction"
@@ -6248,14 +6276,15 @@ do
         setAction(ready and "ready" or (why=="ground" or why=="height" or why=="anchored") and "waiting" or "hidden")
         message.Text=ready and "Clique em INICIAR." or (names[selectedSlot].." | "..reason)
     end
-    local function requestCourse(i,id)
+    local function requestCourse(i,id,automatic)
+        if automatic and (selectionBusy or selectedSlot==i and selectedId==id) then return end
         if selectionRequest and selectionRequest.slot==i and selectionRequest.id==id or not selectionBusy and selectedSlot==i and selectedId==id then
             clearSelection(true)
             message.Text="Seleção cancelada."
             updateSlots()
             return
         end
-        selectionRequest={slot=i,id=id}
+        selectionRequest={slot=i,id=id,automatic=automatic==true}
         setAction("hidden")
         feedbackGeneration=feedbackGeneration+1
         feedback.Visible=false
@@ -6274,7 +6303,7 @@ do
                     nextMarkerRepair=0
                     syncSelectedCourse()
                     updateSlots()
-                    ui.minimize()
+                    if not request.automatic then ui.minimize() end
                 else
                     if not ok then warn("[Parkour Selection] "..tostring(loaded)) end
                     clearSelection(true)
@@ -7169,6 +7198,40 @@ do
             syncSelectedCourse()
             activateCourse(true)
         end
+    end)
+    ui.setupAutoSelection(page,function()
+        if selectionBusy or selectionRequest or activeSlot or ui.tasResume then return nil,nil,false end
+        local char=player.Character
+        local root=char and char:FindFirstChild("HumanoidRootPart")
+        local hum=char and char:FindFirstChildOfClass("Humanoid")
+        if not root or not hum or hum.Health<=0 or root.Anchored then return nil,nil,false end
+        local bestSlot,bestId
+        local bestDistance=math.huge
+        for i=1,#names do
+            if courseOf[i]>4 and variantOf[i]==2 then continue end
+            local id=slots[i]
+            local entry=byId[id]
+            if entry and entry.startPosition then
+                local distance=(root.Position-entry.startPosition).Magnitude
+                if distance<=ui.courseApproachRadius and distance<bestDistance then
+                    bestSlot,bestId,bestDistance=i,id,distance
+                end
+            end
+        end
+        if bestSlot and selectedSlot and selectedId==slots[selectedSlot] then
+            local entry=byId[selectedId]
+            if entry and entry.startPosition then
+                local distance=(root.Position-entry.startPosition).Magnitude
+                if distance<=ui.courseApproachRadius and distance<=bestDistance+1 then
+                    return selectedSlot,selectedId,true
+                end
+            end
+        end
+        return bestSlot,bestId,true
+    end,function(slot,id)
+        if selectedSlot==slot and selectedId==id then return end
+        if selectionBusy or mode~="idle" or exporting or slots[slot]~=id or not byId[id] then return end
+        requestCourse(slot,id,true)
     end)
     local nextRefresh=0
     connect(RunService.Heartbeat,function()
