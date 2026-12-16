@@ -309,6 +309,8 @@ ui.art.alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+
 ui.art.live={}
 ui.art.nav={}
 ui.art.icons.Others="0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003bb3003bb3003bb30000bffb00bffb00bffb0000bffb00bffb00bffb00003bb3003bb3003bb3000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+-- [JM-DOC] Ícone de balão de chat, matriz de 20 x 20 pixels.
+ui.art.icons.Chat="0000000000000000000000000000000000000000000000000000000000000008effffffffffe8000008ffffffffffffff80000ef600000000006fe0000ff000000000000ff0000ff000000000000ff0000ff02b208802b20ff0000ff02b208802b20ff0000ff000000000000ff0000ff000000000000ff0000ef600000000006fe00008ffffffffffffff8000008fffffffffffe80000000ffc30000000000000000fb10000000000000000090000000000000000000000000000000000000000000000000000000"
 ui.art.navText={}
 -- [JM-DOC] Converte os dados de arte em pixels utilizados pela interface.
 function ui.art.pixels(data,side,logo)
@@ -717,6 +719,8 @@ ui.optimizationPage=makePage("Optimization")
 ui.combatPage=makePage("Combat")
 ui.volversPage=makePage("Volvers")
 ui.othersPage=makePage("Others")
+ui.chatPage=makePage("Chat")
+ui.surface(ui.chatPage,0,0,464,286,nil,10,true)
 ui.surface(ui.combatPage,0,0,464,286,nil,10,true)
 ui.surface(ui.volversPage,0,0,464,286,nil,10,true)
 ui.surface(ui.othersPage,0,0,464,232,nil,10,true)
@@ -4718,7 +4722,7 @@ do
         if m.sections[key] then return m.sections[key] end
         -- O módulo gerencia a própria hierarquia; reparentar a página interna
         -- encerraria os filtros e quebraria a lista de otimização.
-        if key=="Optimization" or key=="Combat" then
+        if key=="Optimization" or key=="Combat" or key=="Chat" then
             m.sections[key]={}
             return m.sections[key]
         end
@@ -4811,7 +4815,7 @@ do
         m.play(ui.pageHint,0.22,{TextTransparency=0},"openHeaderHint",0.075)
     end
     function m.showNav()
-        for i,key in ipairs({"Home","Parkour","Parkours","Exercicios","Combat","Volvers","Optimization","Others","Settings"}) do
+        for i,key in ipairs({"Home","Parkour","Parkours","Exercicios","Combat","Volvers","Optimization","Others","Chat","Settings"}) do
             local entry=m.nav[key]
             if entry then
                 local channel="openNav_"..key
@@ -4852,7 +4856,7 @@ local function refreshTabs()
     if ui.minimizing then return end
     if ui.mainWindowDrag then ui.mainWindowDrag.stop() end
     if ui.closeCourseDropdown and (collapsed or activeTab~="Settings") then ui.closeCourseDropdown() end
-    local pages={Home=ui.homePage,Parkour=parkourPage,Parkours=ui.parkourPage,Exercicios=exercisePage,Settings=ui.settingsPage,Optimization=ui.optimizationPage,Combat=ui.combatPage,Volvers=ui.volversPage,Others=ui.othersPage}
+    local pages={Home=ui.homePage,Parkour=parkourPage,Parkours=ui.parkourPage,Exercicios=exercisePage,Settings=ui.settingsPage,Optimization=ui.optimizationPage,Combat=ui.combatPage,Volvers=ui.volversPage,Others=ui.othersPage,Chat=ui.chatPage}
     local desired=not collapsed and pages[activeTab] or nil
     local reopening=not collapsed and not ui.openMotion.wasOpen
     local changed=desired~=nil and (ui.page~=desired or reopening)
@@ -4872,7 +4876,7 @@ local function refreshTabs()
     ui.pageHint.Visible=not collapsed
     ui.footer.Visible=not collapsed
     ui.footer.Position=UDim2.fromOffset(198,activeTab=="Parkours" and 496 or 486)
-    local tabInfo={{ui.homeTab,"Home"},{parkourTab,"Parkour"},{ui.parkoursTab,"Parkours"},{exerciseTab,"Exercicios"},{ui.combatTab,"Combat"},{ui.volversTab,"Volvers"},{ui.optimizationTab,"Optimization"},{ui.othersTab,"Others"},{ui.settingsTab,"Settings"}}
+    local tabInfo={{ui.homeTab,"Home"},{parkourTab,"Parkour"},{ui.parkoursTab,"Parkours"},{exerciseTab,"Exercicios"},{ui.combatTab,"Combat"},{ui.volversTab,"Volvers"},{ui.optimizationTab,"Optimization"},{ui.othersTab,"Others"},{ui.chatTab,"Chat"},{ui.settingsTab,"Settings"}}
     for _,entry in ipairs(tabInfo) do
         local selected=activeTab==entry[2]
         ui.tween(entry[1],0.18,{BackgroundColor3=selected and Color3.fromRGB(55,55,55) or Color3.fromRGB(18,18,18),BackgroundTransparency=selected and 0.28 or 1},entry[2])
@@ -4880,8 +4884,8 @@ local function refreshTabs()
     end
     local y=ui.openMotion.nav[activeTab].y
     ui.tween(ui.indicator,0.2,{Position=UDim2.fromOffset(5,y+8)},"indicator")
-    ui.pageTitle.Text=activeTab=="Home" and "Bem-vindo ao Jamerson's Menu!" or activeTab=="Parkour" and "TAS" or activeTab=="Parkours" and "Parkour" or activeTab=="Settings" and "Configurações" or activeTab=="Optimization" and "Otimização" or activeTab=="Combat" and "Combate" or activeTab=="Volvers" and "Volver's" or activeTab=="Others" and "Outros" or "Exercícios"
-    ui.pageHint.Text=activeTab=="Home" and "Estatísticas da sessão" or activeTab=="Parkour" and "Gravação e reprodução de percursos" or activeTab=="Parkours" and "Selecione os parkours e as torres" or activeTab=="Settings" and "Preferências e vínculos dos percursos" or activeTab=="Optimization" and "Desempenho e recursos do jogo" or activeTab=="Volvers" and "Verificação dos comandos de instrução" or (activeTab=="Combat" or activeTab=="Others") and "" or "Controle de exercícios e tempo de resposta"
+    ui.pageTitle.Text=activeTab=="Home" and "Bem-vindo ao Jamerson's Menu!" or activeTab=="Parkour" and "TAS" or activeTab=="Parkours" and "Parkour" or activeTab=="Settings" and "Configurações" or activeTab=="Optimization" and "Otimização" or activeTab=="Combat" and "Combate" or activeTab=="Volvers" and "Volver's" or activeTab=="Others" and "Outros" or activeTab=="Chat" and "Chat" or "Exercícios"
+    ui.pageHint.Text=activeTab=="Home" and "Estatísticas da sessão" or activeTab=="Parkour" and "Gravação e reprodução de percursos" or activeTab=="Parkours" and "Selecione os parkours e as torres" or activeTab=="Settings" and "Preferências e vínculos dos percursos" or activeTab=="Optimization" and "Desempenho e recursos do jogo" or activeTab=="Volvers" and "Verificação dos comandos de instrução" or activeTab=="Chat" and "Canal Jamerson deste servidor" or (activeTab=="Combat" or activeTab=="Others") and "" or "Controle de exercícios e tempo de resposta"
     if collapsed then
         for _,entry in pairs(ui.openMotion.header) do entry.group.Visible=false end
     else
@@ -5593,6 +5597,7 @@ ui.loading.stage()
 -- [JM-DOC] =============================================================
 -- [JM-DOC] Cria o botão lateral associado à chave interna da página.
 local function nav(text,y,key)
+    y=34+math.floor((y-34)/41)*37
     local group=Instance.new("CanvasGroup",ui.sidebar)
     group.Name="Nav_"..key
     group.Position=UDim2.fromOffset(10,y)
@@ -6001,7 +6006,110 @@ do
         if state then stopFreecam() else startFreecam() end
     end,false,page)
 end
-ui.settingsTab=nav("Configurações",362,"Settings")
+ui.chatTab=nav("Chat",362,"Chat")
+ui.settingsTab=nav("Configurações",403,"Settings")
+-- [JM-DOC] CHAT: janela nativa; o servidor autorizado controla a adesão ao canal.
+do
+    local page=ui.chatPage
+    local service=game:GetService("TextChatService")
+    local storage=game:GetService("ReplicatedStorage")
+    label("Chat Jamerson",14,9,280,24,15,nil,page).Font=Enum.Font.GothamBold
+    local status=label("Canal indisponível neste servidor.",14,35,436,19,11,muted,page)
+    local background=ui.surface(page,14,62,436,210,Color3.fromRGB(20,20,23),8)
+    local hint=label("Canal oficial do Roblox, quando instalado pelo criador.",12,12,412,44,11,muted,background)
+    hint.TextWrapped=true
+    hint.TextTruncate=Enum.TextTruncate.None
+    local window
+    local joined=false
+    local pending=false
+    local currentChannel
+    local currentRemote
+    local membershipButton
+    local channelConnections={}
+    local function disconnectChannel()
+        for _,c in ipairs(channelConnections) do c:Disconnect() end
+        table.clear(channelConnections)
+    end
+    local function refresh()
+        if closed or not page.Parent then return end
+        local channels=service:FindFirstChild("TextChannels")
+        local channel=channels and channels:FindFirstChild("Jamerson")
+        local remote=storage:FindFirstChild("JamersonChatMembership")
+        if not channel or not channel:IsA("TextChannel") or not remote or not remote:IsA("RemoteEvent") then
+            channel=nil
+            remote=nil
+        end
+        if currentChannel~=channel then
+            disconnectChannel()
+            currentChannel=channel
+            if channel then
+                table.insert(channelConnections,channel.ChildAdded:Connect(function() task.defer(refresh) end))
+                table.insert(channelConnections,channel.ChildRemoved:Connect(function() task.defer(refresh) end))
+            end
+        end
+        currentRemote=remote
+        joined=false
+        if channel then
+            for _,source in ipairs(channel:GetChildren()) do
+                if source:IsA("TextSource") and source.UserId==player.UserId then joined=true; break end
+            end
+        end
+        if joined and not window then
+            local ok,created=pcall(function()
+                local w=Instance.new("TextChannelWindow")
+                w.Name="JamersonNativeChat"
+                w.Position=UDim2.fromOffset(7,7)
+                w.Size=UDim2.fromOffset(422,196)
+                w.BackgroundColor3=Color3.fromRGB(20,20,23)
+                w.BackgroundTransparency=0.15
+                w.Target=channel
+                w.Parent=background
+                return w
+            end)
+            if ok then window=created end
+        end
+        if window then
+            window.Target=joined and channel or nil
+            window.Visible=joined
+        end
+        hint.Visible=not (joined and window)
+        membershipButton.Visible=channel~=nil
+        membershipButton.Text=joined and "Sair" or "Entrar"
+        if not channel then
+            status.Text="Canal indisponível neste servidor."
+            hint.Text="O criador da experiência precisa instalar o canal Jamerson."
+        elseif joined and window then
+            status.Text="Conectado ao chat deste servidor."
+        elseif joined then
+            status.Text="Janela nativa indisponível."
+            hint.Text="Use a janela oficial do Roblox. O chat integrado é necessário."
+        elseif pending then
+            status.Text="Verificando permissão de chat..."
+            hint.Text="As permissões e a moderação do Roblox são respeitadas."
+        else
+            status.Text="Você ainda não entrou no canal."
+            hint.Text="Clique em Entrar para participar voluntariamente."
+        end
+    end
+    membershipButton=button("Entrar",338,8,112,26,function()
+        refresh()
+        if pending or not currentRemote then return end
+        pending=true
+        local ok=pcall(function() currentRemote:FireServer(joined and "leave" or "join") end)
+        if not ok then pending=false; refresh(); return end
+        refresh()
+        task.delay(2.5,function()
+            if closed or not page.Parent then return end
+            pending=false
+            refresh()
+        end)
+    end,false,page)
+    connect(page:GetPropertyChangedSignal("Visible"),function()
+        if page.Visible then refresh() end
+    end)
+    connect(gui.Destroying,disconnectChannel)
+    refresh()
+end
 ui.indicator=ui.surface(ui.sidebar,5,42,3,19,Color3.fromRGB(237,237,241),2)
 primary = button("Iniciar TAS",14,13,216,32,function()
     if ui.tasDock and not exporting then ui.tasDock.open(false) end
