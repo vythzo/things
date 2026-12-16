@@ -4885,7 +4885,7 @@ local function refreshTabs()
     local y=ui.openMotion.nav[activeTab].y
     ui.tween(ui.indicator,0.2,{Position=UDim2.fromOffset(5,y+8)},"indicator")
     ui.pageTitle.Text=activeTab=="Home" and "Bem-vindo ao Jamerson's Menu!" or activeTab=="Parkour" and "TAS" or activeTab=="Parkours" and "Parkour" or activeTab=="Settings" and "Configurações" or activeTab=="Optimization" and "Otimização" or activeTab=="Combat" and "Combate" or activeTab=="Volvers" and "Volver's" or activeTab=="Others" and "Outros" or activeTab=="Chat" and "Chat" or "Exercícios"
-    ui.pageHint.Text=activeTab=="Home" and "Estatísticas da sessão" or activeTab=="Parkour" and "Gravação e reprodução de percursos" or activeTab=="Parkours" and "Selecione os parkours e as torres" or activeTab=="Settings" and "Preferências e vínculos dos percursos" or activeTab=="Optimization" and "Desempenho e recursos do jogo" or activeTab=="Volvers" and "Verificação dos comandos de instrução" or activeTab=="Chat" and "Canal Jamerson deste servidor" or (activeTab=="Combat" or activeTab=="Others") and "" or "Controle de exercícios e tempo de resposta"
+    ui.pageHint.Text=activeTab=="Home" and "Estatísticas da sessão" or activeTab=="Parkour" and "Gravação e reprodução de percursos" or activeTab=="Parkours" and "Selecione os parkours e as torres" or activeTab=="Settings" and "Preferências e vínculos dos percursos" or activeTab=="Optimization" and "Desempenho e recursos do jogo" or activeTab=="Volvers" and "Verificação dos comandos de instrução" or activeTab=="Chat" and "Chat público deste servidor" or (activeTab=="Combat" or activeTab=="Others") and "" or "Controle de exercícios e tempo de resposta"
     if collapsed then
         for _,entry in pairs(ui.openMotion.header) do entry.group.Visible=false end
     else
@@ -6008,107 +6008,54 @@ do
 end
 ui.chatTab=nav("Chat",362,"Chat")
 ui.settingsTab=nav("Configurações",403,"Settings")
--- [JM-DOC] CHAT: janela nativa; o servidor autorizado controla a adesão ao canal.
+-- [JM-DOC] CHAT: janela nativa do canal público existente; sem servidor adicional.
 do
     local page=ui.chatPage
     local service=game:GetService("TextChatService")
-    local storage=game:GetService("ReplicatedStorage")
-    label("Chat Jamerson",14,9,280,24,15,nil,page).Font=Enum.Font.GothamBold
-    local status=label("Canal indisponível neste servidor.",14,35,436,19,11,muted,page)
+    label("Chat do servidor",14,9,436,24,15,nil,page).Font=Enum.Font.GothamBold
+    local status=label("Mensagens públicas do Roblox.",14,35,436,19,11,muted,page)
     local background=ui.surface(page,14,62,436,210,Color3.fromRGB(20,20,23),8)
-    local hint=label("Canal oficial do Roblox, quando instalado pelo criador.",12,12,412,44,11,muted,background)
+    local hint=label("Verificando disponibilidade do chat oficial...",12,12,412,44,11,muted,background)
     hint.TextWrapped=true
     hint.TextTruncate=Enum.TextTruncate.None
     local window
-    local joined=false
-    local pending=false
-    local currentChannel
-    local currentRemote
-    local membershipButton
-    local channelConnections={}
-    local function disconnectChannel()
-        for _,c in ipairs(channelConnections) do c:Disconnect() end
-        table.clear(channelConnections)
-    end
     local function refresh()
-        if closed or not page.Parent then return end
+        if closed or not page.Parent or not page.Visible then return end
         local channels=service:FindFirstChild("TextChannels")
-        local channel=channels and channels:FindFirstChild("Jamerson")
-        local remote=storage:FindFirstChild("JamersonChatMembership")
-        if not channel or not channel:IsA("TextChannel") or not remote or not remote:IsA("RemoteEvent") then
-            channel=nil
-            remote=nil
+        local channel=channels and channels:FindFirstChild("RBXGeneral")
+        if not channel or not channel:IsA("TextChannel") then
+            if window then window:Destroy(); window=nil end
+            hint.Visible=true
+            hint.Text="O chat público não está disponível nesta experiência."
+            return
         end
-        if currentChannel~=channel then
-            disconnectChannel()
-            currentChannel=channel
-            if channel then
-                table.insert(channelConnections,channel.ChildAdded:Connect(function() task.defer(refresh) end))
-                table.insert(channelConnections,channel.ChildRemoved:Connect(function() task.defer(refresh) end))
-            end
-        end
-        currentRemote=remote
-        joined=false
-        if channel then
-            for _,source in ipairs(channel:GetChildren()) do
-                if source:IsA("TextSource") and source.UserId==player.UserId then joined=true; break end
-            end
-        end
-        if joined and not window then
-            local ok,created=pcall(function()
-                local w=Instance.new("TextChannelWindow")
-                w.Name="JamersonNativeChat"
-                w.Position=UDim2.fromOffset(7,7)
-                w.Size=UDim2.fromOffset(422,196)
-                w.BackgroundColor3=Color3.fromRGB(20,20,23)
-                w.BackgroundTransparency=0.15
-                w.Target=channel
-                w.Parent=background
-                return w
+        if not window then
+            local created
+            local ok=pcall(function()
+                created=Instance.new("TextChannelWindow")
+                created.Name="JamersonNativeChat"
+                created.Position=UDim2.fromOffset(7,7)
+                created.Size=UDim2.fromOffset(422,196)
+                created.BackgroundColor3=Color3.fromRGB(20,20,23)
+                created.BackgroundTransparency=0.15
+                created.Target=channel
+                created.Parent=background
             end)
-            if ok then window=created end
+            if ok then window=created elseif created then created:Destroy() end
         end
         if window then
-            window.Target=joined and channel or nil
-            window.Visible=joined
-        end
-        hint.Visible=not (joined and window)
-        membershipButton.Visible=channel~=nil
-        membershipButton.Text=joined and "Sair" or "Entrar"
-        if not channel then
-            status.Text="Canal indisponível neste servidor."
-            hint.Text="O criador da experiência precisa instalar o canal Jamerson."
-        elseif joined and window then
-            status.Text="Conectado ao chat deste servidor."
-        elseif joined then
-            status.Text="Janela nativa indisponível."
-            hint.Text="Use a janela oficial do Roblox. O chat integrado é necessário."
-        elseif pending then
-            status.Text="Verificando permissão de chat..."
-            hint.Text="As permissões e a moderação do Roblox são respeitadas."
+            window.Target=channel
+            hint.Visible=false
+            status.Text="Chat público • visível aos jogadores autorizados"
         else
-            status.Text="Você ainda não entrou no canal."
-            hint.Text="Clique em Entrar para participar voluntariamente."
+            hint.Visible=true
+            hint.Text="Janela integrada indisponível. Utilize o chat oficial do jogo."
         end
     end
-    membershipButton=button("Entrar",338,8,112,26,function()
-        refresh()
-        if pending or not currentRemote then return end
-        pending=true
-        local ok=pcall(function() currentRemote:FireServer(joined and "leave" or "join") end)
-        if not ok then pending=false; refresh(); return end
-        refresh()
-        task.delay(2.5,function()
-            if closed or not page.Parent then return end
-            pending=false
-            refresh()
-        end)
-    end,false,page)
-    connect(page:GetPropertyChangedSignal("Visible"),function()
-        if page.Visible then refresh() end
+    connect(page:GetPropertyChangedSignal("Visible"),refresh)
+    connect(service.DescendantAdded,function(obj)
+        if obj.Name=="RBXGeneral" then task.defer(refresh) end
     end)
-    connect(gui.Destroying,disconnectChannel)
-    refresh()
 end
 ui.indicator=ui.surface(ui.sidebar,5,42,3,19,Color3.fromRGB(237,237,241),2)
 primary = button("Iniciar TAS",14,13,216,32,function()
