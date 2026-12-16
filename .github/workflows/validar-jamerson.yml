@@ -17,19 +17,14 @@ jobs:
           curl -fL --retry 3 -o luau.zip "https://github.com/luau-lang/luau/releases/download/0.750/luau-ubuntu.zip"
           unzip -q luau.zip -d tools-luau
           chmod +x tools-luau/luau-compile
-      - name: Validar v193 v194 v195
+      - name: Compilar a última versão publicada
         shell: bash
         run: |
-          status=0
-          for ver in 193 194 195; do
-            file="eb/menu${ver}.lua"
-            echo "::group::Verificando ${file}"
-            if tools-luau/luau-compile --binary "${file}" > /dev/null; then
-              echo "PASSOU: ${file}"
-            else
-              echo "FALHOU: ${file}"
-              status=1
-            fi
-            echo "::endgroup::"
-          done
-          exit "${status}"
+          file="$(find eb -maxdepth 1 -regextype posix-extended -regex 'eb/menu[0-9]+[.]lua' | sort -V | tail -1)"
+          if [ -z "$file" ]; then
+            echo "Nenhum arquivo numerado encontrado."
+            exit 1
+          fi
+          echo "Compilando $file"
+          tools-luau/luau-compile --binary "$file" > /dev/null
+          echo "PASSOU: $file"
