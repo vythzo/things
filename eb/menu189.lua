@@ -5121,7 +5121,7 @@ do
         row.RichText=false
         row.Text=string.format("[%s] %s: %s",os.date("%H:%M:%S"),name,raw)
         row.Parent=list
-        row.Activated:Connect(function() copy(row.Text,"Mensagem copiada") end)
+        row.Activated:Connect(function() copy(raw,"Mensagem copiada") end)
         rows[#rows+1]={row=row,id=id}
         if id and id~="" then seen[id]=true end
         if #rows>LIMIT then
