@@ -28,7 +28,7 @@ gui.ResetOnSpawn = false
 gui.DisplayOrder = 100
 gui.Parent = playerGui
 local panel = Instance.new("Frame")
-local ui = {tweenService=game:GetService("TweenService"), full=Vector2.new(648,440), page=nil, tweens={}}
+local ui = {tweenService=game:GetService("TweenService"), full=Vector2.new(756,520), page=nil, tweens={}}
 ui.sessionStarted=os.clock()
 do
     local path="Jamerson_Menu_Preferences.json"
@@ -91,7 +91,7 @@ function ui.tween(obj, duration, props, channel)
     t:Play()
     return t
 end
-panel.Size = UDim2.fromOffset(648,440)
+panel.Size = UDim2.fromOffset(ui.full.X,ui.full.Y)
 panel.AnchorPoint=Vector2.new(0.5,0.5)
 panel.Position = UDim2.fromScale(0.5,0.5)
 panel.BackgroundColor3 = Color3.fromRGB(255,255,255)
@@ -128,7 +128,7 @@ function ui.fit()
     local camera=workspace.CurrentCamera
     if camera then
         local v=camera.ViewportSize
-        ui.scale.Scale=math.min(1,math.max(0.35,math.min((v.X-24)/648,(v.Y-32)/440)))
+        ui.scale.Scale=math.min(1,math.max(0.35,math.min((v.X-24)/ui.full.X,(v.Y-32)/ui.full.Y)))
     end
 end
 ui.fit()
@@ -175,9 +175,9 @@ local function label(text, x, y, w, h, size, color, parent)
     return l
 end
 local muted = Color3.fromRGB(157, 157, 165)
-ui.sidebar=ui.surface(panel,0,56,154,384,Color3.fromRGB(12,12,12),nil,false)
+ui.sidebar=ui.surface(panel,0,56,180,464,Color3.fromRGB(12,12,12),nil,false)
 ui.sidebar.BackgroundTransparency=0.48
-ui.divider=ui.surface(panel,153,56,1,384,Color3.fromRGB(43,43,47))
+ui.divider=ui.surface(panel,179,56,1,464,Color3.fromRGB(43,43,47))
 ui.art={}
 ui.art.palette="f3e9f6d3c3dfc9a1daa799afab84c8b770dc8d70ad6a6b7ebe4bf18352afb737f68d33da6f49986d34a9474b4a45325f9529e67424c96428b16320b65424a34b26834e1ca1481c8b3e227b3e1c7c3c197d34196a3223462f1955242328221a394b139e3714772f16632f116b2a155a2814522615442710542114411f11401d103f1c12321b10331a0f341d0d42190d361a0840151028101110120c27130b2d100b260e0b1e120a2b0f0a200d0a1e0b0a130e09200b09170f062809081107060b"
 ui.art.logo=[[
@@ -511,27 +511,27 @@ ui.title=label("JAMERSON'S MENU",52,12,230,16,12,Color3.fromRGB(245,245,248))
 ui.title.Font=Enum.Font.GothamBold
 ui.subtitle=label("Standard 3.167",52,28,230,13,9,Color3.fromRGB(144,144,151))
 ui.subtitle.Font=Enum.Font.Gotham
-ui.headerLine=ui.surface(panel,12,55,624,1,Color3.fromRGB(43,43,47))
-ui.navTitle=label("NAVEGAÇÃO",13,8,126,19,10,muted,ui.sidebar)
-ui.profile=ui.surface(ui.sidebar,9,325,136,48,Color3.fromRGB(28,28,28),9,true)
+ui.headerLine=ui.surface(panel,12,55,732,1,Color3.fromRGB(43,43,47))
+ui.navTitle=label("NAVEGAÇÃO",14,8,150,20,11,muted,ui.sidebar)
+ui.profile=ui.surface(ui.sidebar,10,405,160,48,Color3.fromRGB(28,28,28),9,true)
 ui.avatar=Instance.new("ImageLabel",ui.profile)
 ui.avatar.Position=UDim2.fromOffset(6,8)
 ui.avatar.Size=UDim2.fromOffset(32,32)
 ui.avatar.BackgroundColor3=Color3.fromRGB(42,42,46)
 ui.avatar.BorderSizePixel=0
 Instance.new("UICorner",ui.avatar).CornerRadius=UDim.new(0,8)
-label(player.DisplayName,45,5,85,20,11,nil,ui.profile)
-label("@"..player.Name,45,25,85,16,9,muted,ui.profile)
+label(player.DisplayName,45,5,109,20,12,nil,ui.profile)
+label("@"..player.Name,45,25,109,16,10,muted,ui.profile)
 task.spawn(function()
     local ok,thumbnail=pcall(function() return Players:GetUserThumbnailAsync(player.UserId,Enum.ThumbnailType.HeadShot,Enum.ThumbnailSize.Size100x100) end)
     if ok and ui.avatar.Parent then ui.avatar.Image=thumbnail end
 end)
-ui.pageTitle=label("Parkour",204,64,340,29,19)
+ui.pageTitle=label("Parkour",232,67,504,31,21)
 ui.pageTitle.Font=Enum.Font.GothamBold
-ui.pageHint=label("Gravação e reprodução de percursos",174,93,452,17,11,muted)
+ui.pageHint=label("Gravação e reprodução de percursos",198,99,538,19,12,muted)
 ui.footer=Instance.new("Frame",panel)
-ui.footer.Position=UDim2.fromOffset(174,414)
-ui.footer.Size=UDim2.fromOffset(450,16)
+ui.footer.Position=UDim2.fromOffset(198,486)
+ui.footer.Size=UDim2.fromOffset(538,18)
 ui.footer.BackgroundTransparency=1
 ui.footer.BorderSizePixel=0
 do
@@ -551,7 +551,7 @@ do
     dot.BackgroundColor3=compatible and Color3.fromRGB(105,211,132) or Color3.fromRGB(238,91,101)
     dot.BorderSizePixel=0
     Instance.new("UICorner",dot).CornerRadius=UDim.new(1,0)
-    local nameLabel=label(name or "Executor desconhecido",13,0,430,16,10,Color3.fromRGB(223,223,228),ui.footer)
+    local nameLabel=label(name or "Executor desconhecido",13,0,518,18,11,Color3.fromRGB(223,223,228),ui.footer)
     nameLabel.Font=Enum.Font.GothamBold
 end
 ui.loading.stage(0.28,"Carregando páginas...")
@@ -560,8 +560,10 @@ local function makePage(name)
     f.Name=name
     f:SetAttribute("JamersonContentPage",true)
     f.BackgroundTransparency=1
-    f.Position=UDim2.fromOffset(170,120)
+    f.Position=UDim2.fromOffset(198,128)
     f.Size=UDim2.fromOffset(464,286)
+    local contentScale=Instance.new("UIScale",f)
+    contentScale.Scale=1.16
     f.Visible=false
     return f
 end
@@ -4090,9 +4092,9 @@ do
         local sections=m.preparePage(page,key)
         local delay=reopening and 0.065 or 0
         if ui.tweens["page"] then ui.tweens["page"]:Cancel() end
-        page.Position=UDim2.fromOffset(170,126)
+        page.Position=UDim2.fromOffset(198,134)
         page.Visible=true
-        m.play(page,0.27,{Position=UDim2.fromOffset(170,120)},"openPage_"..key,0)
+        m.play(page,0.27,{Position=UDim2.fromOffset(198,128)},"openPage_"..key,0)
         for i,section in ipairs(sections) do
             local id=key..tostring(i)
             local offset=delay+(i-1)*0.065
@@ -4129,13 +4131,13 @@ do
         entry.group.GroupTransparency=1
         entry.scale.Scale=0.65
         entry.icon.Rotation=-12
-        ui.pageTitle.Position=UDim2.fromOffset(210,64)
+        ui.pageTitle.Position=UDim2.fromOffset(238,67)
         ui.pageTitle.TextTransparency=1
         ui.pageHint.TextTransparency=1
         m.play(entry.group,0.19,{GroupTransparency=0},"openHeaderIcon")
         m.play(entry.scale,0.27,{Scale=1},"openHeaderScale",0,Enum.EasingStyle.Back)
         m.play(entry.icon,0.27,{Rotation=0},"openHeaderRotation")
-        m.play(ui.pageTitle,0.23,{Position=UDim2.fromOffset(204,64),TextTransparency=0},"openHeaderText",0.025)
+        m.play(ui.pageTitle,0.23,{Position=UDim2.fromOffset(232,67),TextTransparency=0},"openHeaderText",0.025)
         m.play(ui.pageHint,0.22,{TextTransparency=0},"openHeaderHint",0.075)
     end
     function m.showNav()
@@ -4204,7 +4206,7 @@ local function refreshTabs()
         ui.tween(ui.art.navText[entry[2]],0.18,{TextColor3=selected and Color3.fromRGB(250,250,252) or muted},"navText_"..entry[2])
     end
     local y=ui.openMotion.nav[activeTab].y
-    ui.tween(ui.indicator,0.2,{Position=UDim2.fromOffset(5,y+7)},"indicator")
+    ui.tween(ui.indicator,0.2,{Position=UDim2.fromOffset(5,y+8)},"indicator")
     ui.pageTitle.Text=activeTab=="Home" and "Bem-vindo ao Jamerson's Menu!" or activeTab=="Parkour" and "TAS" or activeTab=="Parkours" and "Parkour" or activeTab=="Settings" and "Configurações" or activeTab=="Optimization" and "Otimização" or activeTab=="Combat" and "Combate" or activeTab=="Volvers" and "Volver's" or activeTab=="Others" and "Outros" or "Exercícios"
     ui.pageHint.Text=activeTab=="Home" and "Estatísticas da sessão" or activeTab=="Parkour" and "Gravação e reprodução de percursos" or activeTab=="Parkours" and "Selecione os parkours e as torres" or activeTab=="Settings" and "Preferências e vínculos dos percursos" or activeTab=="Optimization" and "Desempenho e recursos do jogo" or activeTab=="Volvers" and "Verificação dos comandos de instrução" or (activeTab=="Combat" or activeTab=="Others") and "" or "Controle de exercícios e tempo de resposta"
     if collapsed then
@@ -4214,10 +4216,10 @@ local function refreshTabs()
         if reopening then ui.openMotion.showNav() end
     end
     collapseButton.Text=collapsed and "+" or "–"
-    collapseButton.Position=UDim2.fromOffset(collapsed and 258 or 574,15)
-    ui.close.Position=UDim2.fromOffset(collapsed and 286 or 604,15)
+    collapseButton.Position=UDim2.fromOffset(collapsed and 258 or 682,15)
+    ui.close.Position=UDim2.fromOffset(collapsed and 286 or 712,15)
     local pos=collapsed and UDim2.new(0.5,0,0,40) or ui.expandedPos or UDim2.fromScale(0.5,0.5)
-    ui.tween(panel,0.26,{Size=UDim2.fromOffset(collapsed and 320 or 648,collapsed and 54 or 440),Position=pos},"panel")
+    ui.tween(panel,0.26,{Size=UDim2.fromOffset(collapsed and 320 or ui.full.X,collapsed and 54 or ui.full.Y),Position=pos},"panel")
     panel.Visible=not collapsed
     if ui.miniSet then ui.miniSet(collapsed) end
 end
@@ -4277,8 +4279,8 @@ function ui.minimize()
         end
     end)
 end
-collapseButton=button("–",574,15,26,25,ui.minimize)
-ui.close=button("×",604,15,26,25,function() cleanup(true) end)
+collapseButton=button("–",682,15,26,25,ui.minimize)
+ui.close=button("×",712,15,26,25,function() cleanup(true) end)
 do
     for _,b in ipairs({collapseButton,ui.close}) do
         b.Font=Enum.Font.GothamBold
@@ -4910,18 +4912,18 @@ local function nav(text,y,key)
     local group=Instance.new("CanvasGroup",ui.sidebar)
     group.Name="Nav_"..key
     group.Position=UDim2.fromOffset(10,y)
-    group.Size=UDim2.fromOffset(134,31)
+    group.Size=UDim2.fromOffset(160,35)
     group.BackgroundTransparency=1
     group.BorderSizePixel=0
     Instance.new("UICorner",group).CornerRadius=UDim.new(0,7)
-    local b=button("",0,0,134,31,function() activeTab=key; refreshTabs() end,false,group)
+    local b=button("",0,0,160,35,function() activeTab=key; refreshTabs() end,false,group)
     b.ClipsDescendants=true
     ui.openMotion.nav[key]={group=group,y=y}
     connect(b.InputBegan,function(input) ui.openMotion.ripple(b,input) end)
     local header=Instance.new("CanvasGroup",panel)
     header.Name="Header_"..key
-    header.Position=UDim2.fromOffset(174,65)
-    header.Size=UDim2.fromOffset(28,28)
+    header.Position=UDim2.fromOffset(198,68)
+    header.Size=UDim2.fromOffset(30,30)
     header.BackgroundTransparency=1
     header.Visible=false
     local headerIcon=Instance.new("Frame",header)
@@ -4935,13 +4937,13 @@ local function nav(text,y,key)
     ui.openMotion.header[key]={group=header,icon=headerIcon,scale=headerScale}
     local icon=Instance.new("Frame",b)
     icon.AnchorPoint=Vector2.new(0.5,0.5)
-    icon.Position=UDim2.new(0,17.5,0.5,0)
+    icon.Position=UDim2.new(0,20,0.5,0)
     icon.ZIndex=3
-    icon.Size=UDim2.fromOffset(17,17)
+    icon.Size=UDim2.fromOffset(19,19)
     icon.BackgroundTransparency=1
     ui.art.draw(icon,ui.art.icons[key],20,false,4)
     ui.art.nav[key]=icon
-    local title=label(text,36,0,94,31,12,muted,b)
+    local title=label(text,41,0,113,35,13,muted,b)
     title.ZIndex=3
     title.Active=false
     ui.art.navText[key]=title
@@ -4949,13 +4951,13 @@ local function nav(text,y,key)
     return b
 end
 ui.homeTab=nav("Início",34,"Home")
-parkourTab=nav("TAS",66,"Parkour")
-ui.parkoursTab=nav("Parkour",98,"Parkours")
-exerciseTab=nav("Exercícios",130,"Exercicios")
-ui.combatTab=nav("Combate",162,"Combat")
-ui.volversTab=nav("Volver's",194,"Volvers")
-ui.optimizationTab=nav("Otimização",226,"Optimization")
-ui.othersTab=nav("Outros",258,"Others")
+parkourTab=nav("TAS",75,"Parkour")
+ui.parkoursTab=nav("Parkour",116,"Parkours")
+exerciseTab=nav("Exercícios",157,"Exercicios")
+ui.combatTab=nav("Combate",198,"Combat")
+ui.volversTab=nav("Volver's",239,"Volvers")
+ui.optimizationTab=nav("Otimização",280,"Optimization")
+ui.othersTab=nav("Outros",321,"Others")
 do
     local page=ui.othersPage
     local active=false
@@ -5297,8 +5299,8 @@ do
         if state then stopFreecam() else startFreecam() end
     end,false,page)
 end
-ui.settingsTab=nav("Configurações",290,"Settings")
-ui.indicator=ui.surface(ui.sidebar,5,41,3,17,Color3.fromRGB(237,237,241),2)
+ui.settingsTab=nav("Configurações",362,"Settings")
+ui.indicator=ui.surface(ui.sidebar,5,42,3,19,Color3.fromRGB(237,237,241),2)
 primary = button("Iniciar TAS",14,13,216,32,function()
     if ui.tasDock and not exporting then ui.tasDock.open(false) end
 end,false,parkourPage)
@@ -6970,7 +6972,7 @@ do
         local factor=math.max(ui.scale.Scale,0.01)
         local b=slotButtons[i]
         local pos=(b.AbsolutePosition-panel.AbsolutePosition)/factor
-        local x=math.clamp(pos.X,4,648-220)
+        local x=math.clamp(pos.X,4,ui.full.X-220)
         local y=pos.Y
         chooser.AnchorPoint=Vector2.new(0,1)
         chooser.Position=UDim2.fromOffset(x,y-4)
