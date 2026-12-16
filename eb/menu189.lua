@@ -629,7 +629,7 @@ do
 end
 local parkourPage=makePage("TAS")
 ui.parkourPage=makePage("Parkours")
-ui.parkourPage.Size=UDim2.fromOffset(464,304)
+ui.parkourPage.Size=UDim2.fromOffset(464,312)
 ui.settingsPage=makePage("Settings")
 ui.optimizationPage=makePage("Optimization")
 ui.combatPage=makePage("Combat")
@@ -4058,7 +4058,7 @@ do
         local sections={}
         for i=1,2 do
             local y=i==1 and 0 or split
-            sections[i]={y=y,height=i==1 and split or (key=="Parkours" and 304 or 286)-split}
+            sections[i]={y=y,height=i==1 and split or (key=="Parkours" and 312 or 286)-split}
         end
         local children=page:GetChildren()
         for _,child in ipairs(children) do
@@ -4202,6 +4202,7 @@ local function refreshTabs()
     ui.pageTitle.Visible=not collapsed
     ui.pageHint.Visible=not collapsed
     ui.footer.Visible=not collapsed
+    ui.footer.Position=UDim2.fromOffset(198,activeTab=="Parkours" and 496 or 486)
     local tabInfo={{ui.homeTab,"Home"},{parkourTab,"Parkour"},{ui.parkoursTab,"Parkours"},{exerciseTab,"Exercicios"},{ui.combatTab,"Combat"},{ui.volversTab,"Volvers"},{ui.optimizationTab,"Optimization"},{ui.othersTab,"Others"},{ui.settingsTab,"Settings"}}
     for _,entry in ipairs(tabInfo) do
         local selected=activeTab==entry[2]
@@ -6084,8 +6085,8 @@ function ui.setupAutoTimer(page,onTimerStarted)
         end
         return found,value
     end
-    label("Auto Timer",14,244,290,23,12,muted,page)
-    ui.parkourSwitch(page,"AutoTimer",244,function(value)
+    label("Auto Timer",14,246,290,23,12,muted,page)
+    ui.parkourSwitch(page,"AutoTimer",246,function(value)
         autoTimer=value
         table.clear(candidates)
         timerActive=false
@@ -6121,8 +6122,8 @@ function ui.setupAutoSelection(page,findNearest,selectNearest)
     local enabled=false
     local nextCheck=0
     local lastSlot,lastId
-    label("Auto Seleção",14,276,290,23,12,muted,page)
-    ui.parkourSwitch(page,"AutoSelection",276,function(value)
+    label("Auto Seleção",14,283,290,23,12,muted,page)
+    ui.parkourSwitch(page,"AutoSelection",283,function(value)
         enabled=value
         lastSlot,lastId=nil,nil
         nextCheck=0
@@ -6375,8 +6376,7 @@ do
     connect(action.Activated,function() activateCourse(false) end)
     local bg=ui.surface(page,0,0,464,232,nil,10,true)
     bg.ZIndex=1
-    ui.surface(page,0,240,464,64,nil,10,true)
-    ui.surface(page,14,271,436,1,Color3.fromRGB(43,43,47))
+    ui.surface(page,0,240,464,72,nil,10,true)
     local courseGrid=Instance.new("Frame",page)
     courseGrid.Position=UDim2.fromOffset(14,26)
     courseGrid.Size=UDim2.fromOffset(436,190)
