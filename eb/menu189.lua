@@ -6005,6 +6005,28 @@ refreshLibrary = function()
         end)
     end
 end
+function ui.parkourSwitch(page,name,y,onChanged)
+    local enabled=false
+    local off=Color3.fromRGB(36,36,40)
+    local on=Color3.fromRGB(235,235,239)
+    local toggle=Instance.new("TextButton",page)
+    toggle.Name=name
+    toggle.Position=UDim2.fromOffset(408,y)
+    toggle.Size=UDim2.fromOffset(42,23)
+    toggle.BackgroundColor3=off
+    toggle.BorderSizePixel=0
+    toggle.Text=""
+    toggle.AutoButtonColor=false
+    toggle.Modal=false
+    Instance.new("UICorner",toggle).CornerRadius=UDim.new(0,12)
+    local knob=ui.surface(toggle,3,3,17,17,on,9)
+    connect(toggle.Activated,function()
+        enabled=not enabled
+        ui.tween(toggle,0.18,{BackgroundColor3=enabled and on or off},name.."Toggle")
+        ui.tween(knob,0.18,{Position=UDim2.fromOffset(enabled and 22 or 3,3),BackgroundColor3=enabled and Color3.fromRGB(14,14,16) or on},name.."Knob")
+        onChanged(enabled)
+    end)
+end
 function ui.setupAutoTimer(page,onTimerStarted)
     -- Observa somente a contagem exibida ao jogador; não envia comandos administrativos.
     local autoTimer=false
@@ -6061,12 +6083,9 @@ function ui.setupAutoTimer(page,onTimerStarted)
         end
         return found,value
     end
-    local timerButton
-    label("Auto Timer",14,221,290,22,11,muted,page)
-    timerButton=button("Desativado",337,221,113,22,function()
-        autoTimer=not autoTimer
-        timerButton.Text=autoTimer and "Ativado" or "Desativado"
-        timerButton.TextColor3=autoTimer and Color3.fromRGB(132,220,153) or Color3.fromRGB(237,237,240)
+    label("Auto Timer",14,221,290,23,11,muted,page)
+    ui.parkourSwitch(page,"AutoTimer",221,function(value)
+        autoTimer=value
         table.clear(candidates)
         timerActive=false
         timerValue=nil
@@ -6078,7 +6097,7 @@ function ui.setupAutoTimer(page,onTimerStarted)
             timerObject,timerValue=sampleTimer()
             timerActive=timerObject~=nil
         end
-    end,false,page)
+    end)
     connect(playerGui.DescendantAdded,function(obj)
         if autoTimer and candidate(obj) then candidates[obj]=true end
     end)
@@ -6101,15 +6120,12 @@ function ui.setupAutoSelection(page,findNearest,selectNearest)
     local enabled=false
     local nextCheck=0
     local lastSlot,lastId
-    local toggle
-    label("Auto Seleção",14,245,290,22,11,muted,page)
-    toggle=button("Desativado",337,245,113,22,function()
-        enabled=not enabled
-        toggle.Text=enabled and "Ativado" or "Desativado"
-        toggle.TextColor3=enabled and Color3.fromRGB(132,220,153) or Color3.fromRGB(237,237,240)
+    label("Auto Seleção",14,245,290,23,11,muted,page)
+    ui.parkourSwitch(page,"AutoSelection",245,function(value)
+        enabled=value
         lastSlot,lastId=nil,nil
         nextCheck=0
-    end,false,page)
+    end)
     connect(RunService.Heartbeat,function()
         if not enabled or closed or os.clock()<nextCheck then return end
         nextCheck=os.clock()+0.15
