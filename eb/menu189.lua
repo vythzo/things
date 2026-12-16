@@ -3873,6 +3873,7 @@ local function cleanup(animated)
         return
     end
     if ui.orientationDock then ui.orientationDock.close() end
+    if ui.stopGrammar then ui.stopGrammar() end
     if ui.stopFreecam then ui.stopFreecam() end
     if ui.stopPublicChatLogs then ui.stopPublicChatLogs() end
     if ui.flushPreferences then ui.flushPreferences() end
@@ -4184,7 +4185,6 @@ do
 end
 local function refreshTabs()
     if ui.minimizing then return end
-    if ui.closeGrammar and (collapsed or activeTab~="Others") then ui.closeGrammar() end
     if ui.closeCourseDropdown and (collapsed or activeTab~="Settings") then ui.closeCourseDropdown() end
     local pages={Home=ui.homePage,Parkour=parkourPage,Parkours=ui.parkourPage,Exercicios=exercisePage,Settings=ui.settingsPage,Optimization=ui.optimizationPage,Combat=ui.combatPage,Volvers=ui.volversPage,Others=ui.othersPage}
     local desired=not collapsed and pages[activeTab] or nil
@@ -5307,149 +5307,192 @@ do
 end
 do
     local page=ui.othersPage
-    local auto=true
-    local writing=false
+    local chat=game:GetService("TextChatService")
+    local starterGui=game:GetService("StarterGui")
+    local config=chat:FindFirstChildOfClass("ChatInputBarConfiguration")
+    local window=chat:FindFirstChildOfClass("ChatWindowConfiguration")
+    local enabled=false
+    local busy=false
+    local changing=false
+    local launch
+    local status=label("Português • chat",170,249,145,29,11,muted,page)
     label("Auto corretor",14,249,155,29,13,nil,page).Font=Enum.Font.GothamBold
-    label("Português",170,249,145,29,11,muted,page)
-    local editor=ui.surface(panel,170,120,464,286,Color3.fromRGB(23,23,26),10,true)
-    editor.Name="GrammarEditor"
-    editor.BackgroundTransparency=0
-    editor.ZIndex=40
-    editor.Visible=false
-    local function caption(value,x,y,w,h,size,color)
-        local l=label(value,x,y,w,h,size,color,editor)
-        l.ZIndex=41
-        return l
-    end
-    caption("Corretor de português",14,7,290,24,15,nil).Font=Enum.Font.GothamBold
-    caption("Texto original",14,35,436,16,11,muted)
-    caption("Sugestão corrigida",14,128,436,16,11,muted)
-    local function field(y,h,placeholder)
-        local frame=Instance.new("ScrollingFrame",editor)
-        frame.Position=UDim2.fromOffset(14,y)
-        frame.Size=UDim2.fromOffset(436,h)
-        frame.BackgroundColor3=Color3.fromRGB(35,35,39)
-        frame.BorderSizePixel=0
-        frame.ScrollBarThickness=4
-        frame.ScrollingDirection=Enum.ScrollingDirection.Y
-        frame.AutomaticCanvasSize=Enum.AutomaticSize.Y
-        frame.CanvasSize=UDim2.fromOffset(0,0)
-        frame.ZIndex=41
-        Instance.new("UICorner",frame).CornerRadius=UDim.new(0,7)
-        local box=Instance.new("TextBox",frame)
-        box.Position=UDim2.fromOffset(7,5)
-        box.Size=UDim2.new(1,-14,0,h-10)
-        box.AutomaticSize=Enum.AutomaticSize.Y
-        box.BackgroundTransparency=1
-        box.ClearTextOnFocus=false
-        box.MultiLine=true
-        box.TextWrapped=true
-        box.TextXAlignment=Enum.TextXAlignment.Left
-        box.TextYAlignment=Enum.TextYAlignment.Top
-        box.Font=Enum.Font.GothamMedium
-        box.TextSize=13
-        box.TextColor3=Color3.fromRGB(238,238,242)
-        box.PlaceholderColor3=muted
-        box.PlaceholderText=placeholder
-        box.Text=""
-        box.ZIndex=42
-        return box
-    end
-    local source=field(54,68,"Digite sua mensagem...")
-    local output=field(148,70,"A sugestão aparece aqui.")
-    local status=caption("Correção básica local • revise antes de enviar.",14,222,436,18,10,muted)
-    local map={voce="você",voces="vocês",nao="não",tambem="também",ninguem="ninguém",alguem="alguém",ja="já",ate="até",so="só",apos="após",otimo="ótimo",otima="ótima",facil="fácil",dificil="difícil",possivel="possível",necessario="necessário",necessaria="necessária",entao="então",irmao="irmão",irma="irmã",informacao="informação",informacoes="informações",atencao="atenção",situacao="situação",situacoes="situações",educacao="educação",comunicacao="comunicação",correcao="correção",gramatica="gramática",portugues="português",menssagem="mensagem",excessao="exceção",excessoes="exceções",concerteza="com certeza",derrepente="de repente",apartir="a partir",porisso="por isso",comigo="comigo"}
+    local overlay=Instance.new("ScreenGui",playerGui)
+    overlay.Name="JamersonGrammarChat"
+    overlay.ResetOnSpawn=false
+    overlay.IgnoreGuiInset=true
+    overlay.DisplayOrder=gui.DisplayOrder-1
+    overlay.Enabled=false
+    local bar=Instance.new("Frame",overlay)
+    bar.BackgroundColor3=Color3.fromRGB(26,26,30)
+    bar.BackgroundTransparency=0.12
+    bar.BorderSizePixel=0
+    Instance.new("UICorner",bar).CornerRadius=UDim.new(0,7)
+    local box=Instance.new("TextBox",bar)
+    box.Position=UDim2.fromOffset(8,3)
+    box.Size=UDim2.new(1,-78,1,-6)
+    box.BackgroundTransparency=1
+    box.ClearTextOnFocus=false
+    box.MultiLine=false
+    box.TextXAlignment=Enum.TextXAlignment.Left
+    box.Font=Enum.Font.GothamMedium
+    box.TextSize=13
+    box.TextColor3=Color3.fromRGB(245,245,248)
+    box.PlaceholderColor3=muted
+    box.PlaceholderText="Chat com autocorreção..."
+    box.Text=""
+    local send=Instance.new("TextButton",bar)
+    send.Position=UDim2.new(1,-64,0,3)
+    send.Size=UDim2.new(0,60,1,-6)
+    send.BackgroundColor3=Color3.fromRGB(52,52,57)
+    send.TextColor3=Color3.fromRGB(244,244,247)
+    send.Font=Enum.Font.GothamBold
+    send.TextSize=11
+    send.Text="Enviar"
+    send.BorderSizePixel=0
+    Instance.new("UICorner",send).CornerRadius=UDim.new(0,5)
+    local map={voce="você",voces="vocês",nao="não",tambem="também",ninguem="ninguém",alguem="alguém",ja="já",ate="até",apos="após",otimo="ótimo",otima="ótima",facil="fácil",dificil="difícil",possivel="possível",impossivel="impossível",necessario="necessário",necessaria="necessária",entao="então",irmao="irmão",irma="irmã",informacao="informação",informacoes="informações",atencao="atenção",situacao="situação",situacoes="situações",educacao="educação",comunicacao="comunicação",correcao="correção",gramatica="gramática",portugues="português",menssagem="mensagem",excessao="exceção",excessoes="exceções",concerteza="com certeza",derrepente="de repente",apartir="a partir",porisso="por isso",amanha="amanhã",horario="horário",horarios="horários",obrigatorio="obrigatório",obrigatoria="obrigatória",exercicio="exercício",exercicios="exercícios",pratica="prática",pratico="prático",duvida="dúvida",duvidas="dúvidas",inicio="início",instrucoes="instruções",instrucao="instrução",missao="missão"}
+    map.missoes="missões"
     local upper={["á"]="Á",["à"]="À",["â"]="Â",["ã"]="Ã",["é"]="É",["ê"]="Ê",["í"]="Í",["ó"]="Ó",["ô"]="Ô",["õ"]="Õ",["ú"]="Ú",["ç"]="Ç"}
-    local function capitalize(word)
-        local ok,nextByte=pcall(utf8.offset,word,2)
-        if not ok then return word end
-        local n=nextByte or #word+1
+    local function cap(word)
+        local n=utf8.offset(word,2) or #word+1
         local first=word:sub(1,n-1)
         return (upper[first] or string.upper(first))..word:sub(n)
     end
-    local function allUpper(word)
-        for low,high in pairs(upper) do word=word:gsub(low,high) end
-        return string.upper(word)
-    end
-    local function correct(value)
-        -- Não tenta reescrever links, comandos, identificadores ou texto em outro idioma.
-        if value=="" or value:match("^%s*[/!]") or value:find("://",1,true) or value:find("@",1,true) then return value end
-        local result=value:gsub("[%a\128-\255]+",function(word)
-            local fixed=map[string.lower(word)]
-            if not fixed then return word end
-            if word==string.upper(word) and #word>1 then return allUpper(fixed) end
-            if word:match("^%u") then return capitalize(fixed) end
-            return fixed
-        end)
-        result=result:gsub("[ \t]+([,;!?])","%1")
-        result=result:gsub("([,;])([%a\128-\255])","%1 %2")
-        result=result:gsub("[ \t][ \t]+"," ")
-        result=result:gsub("^%s+",""):gsub("%s+$","")
-        result=result:gsub("^([%a\128-\255]+)",capitalize)
-        result=result:gsub("([.!?]%s+)([%a\128-\255]+)",function(punctuation,word) return punctuation..capitalize(word) end)
-        if result:match("[%a\128-\255]$") then result=result.."." end
-        return result
-    end
-    local function refresh()
-        output.Text=correct(source.Text)
-        status.Text="Correção básica local • revise antes de enviar."
-    end
-    local function closeEditor()
-        source:ReleaseFocus()
-        output:ReleaseFocus()
-        editor.Visible=false
-    end
-    ui.closeGrammar=closeEditor
-    local function control(name,x,y,w,h,fn)
-        local b=button(name,x,y,w,h,fn,false,editor)
-        b.ZIndex=42
-        return b
-    end
-    local autoButton
-    autoButton=control("Auto: ON",14,247,96,27,function()
-        auto=not auto
-        autoButton.Text=auto and "Auto: ON" or "Auto: OFF"
-        if auto then refresh() end
-    end)
-    control("Corrigir",116,247,82,27,refresh)
-    control("Copiar",204,247,82,27,function()
-        if output.Text=="" then return end
-        local clipboard=type(setclipboard)=="function" and setclipboard or type(toclipboard)=="function" and toclipboard or nil
-        if clipboard then
-            local ok,result=pcall(clipboard,output.Text)
-            if ok and result~=false then status.Text="Texto copiado."; return end
+    local function preserveCase(original,fixed)
+        if #original>1 and original==string.upper(original) then
+            for low,high in pairs(upper) do fixed=fixed:gsub(low,high) end
+            return string.upper(fixed)
         end
-        output:CaptureFocus()
-        local ok,n=pcall(utf8.len,output.Text)
-        output.CursorPosition=(ok and n or #output.Text)+1
-        output.SelectionStart=1
-        status.Text="Texto selecionado • Ctrl+C para copiar."
+        return original:match("^%u") and cap(fixed) or fixed
+    end
+    local function skip(value)
+        return value:match("^%s*[/!]") or value:find("://",1,true) or value:find("@",1,true)
+    end
+    local function correct(value,final)
+        if value=="" or skip(value) then return value end
+        local ok,result=pcall(function()
+            local text=value
+            -- Ao digitar, só corrige palavras já terminadas; o último termo fica livre.
+            local tail=""
+            if not final then
+                tail=text:match("([%a\128-\255]+)$") or ""
+                if tail~="" then text=text:sub(1,#text-#tail) end
+            end
+            text=text:gsub("[%a\128-\255]+",function(word)
+                local fixed=map[string.lower(word)]
+                return fixed and preserveCase(word,fixed) or word
+            end)
+            -- Crase em expressões inequívocas de uso frequente.
+            local phrases={{"as vezes","às vezes"},{"a noite","à noite"},{"a tarde","à tarde"},{"a vontade","à vontade"},{"a medida que","à medida que"},{"a disposição","à disposição"},{"a direita","à direita"},{"a esquerda","à esquerda"},{"a procura de","à procura de"}}
+            -- Evita expressões ambíguas como "a noite" e "a tarde" sem contexto.
+            for _,pair in ipairs(phrases) do
+                if pair[1]~="a noite" and pair[1]~="a tarde" and pair[1]~="a direita" and pair[1]~="a esquerda" then
+                    text=text:gsub("%f[%w]"..pair[1].."%f[^%w]",pair[2])
+                end
+            end
+            text=text:gsub("(%f[%a]vou) a (escola%f[^%a])","%1 à %2")
+            text=text:gsub("(%f[%a]fui) a (escola%f[^%a])","%1 à %2")
+            text=text:gsub("(%f[%a]cheguei) a (escola%f[^%a])","%1 à %2")
+            text=text:gsub("(%f[%a]das%s+%d%d?) as (%d%d?%f[^%d])","%1 às %2")
+            text=text..tail
+            text=text:gsub("[ \t]+([,;.!?])","%1")
+            text=text:gsub("([,;])([%a\128-\255])","%1 %2")
+            text=text:gsub("[ \t][ \t]+"," ")
+            text=text:gsub("^([%a\128-\255]+)",cap)
+            text=text:gsub("([.!?]%s+)([%a\128-\255]+)",function(p,w) return p..cap(w) end)
+            if final then
+                text=text:gsub("^%s+",""):gsub("%s+$","")
+                -- Vírgula em saudações com vocativo explícito.
+                text=text:gsub("^(Bom dia) ([Ss]enhor[%a\128-\255]*%f[^%a])","%1, %2")
+                text=text:gsub("^(Boa tarde) ([Ss]enhor[%a\128-\255]*%f[^%a])","%1, %2")
+                text=text:gsub("^(Boa noite) ([Ss]enhor[%a\128-\255]*%f[^%a])","%1, %2")
+                if text:match("[%a\128-\255]$") then text=text.."." end
+            end
+            return text
+        end)
+        return ok and result or value
+    end
+    local function channel()
+        if not config or not config.Enabled or not window or not window.Enabled then return nil end
+        local target=config.TargetTextChannel
+        if not target or target.Name~="RBXGeneral" then return nil end
+        for _,child in ipairs(target:GetChildren()) do
+            if child:IsA("TextSource") and child.UserId==player.UserId and child.CanSend then return target end
+        end
+        return nil
+    end
+    local function stopGrammar()
+        enabled=false
+        box:ReleaseFocus()
+        overlay.Enabled=false
+        box.Text=""
+        if launch and launch.Parent then launch.Text="Ativar"; status.Text="Português • chat" end
+    end
+    ui.stopGrammar=stopGrammar
+    gui.Destroying:Connect(function() stopGrammar(); overlay:Destroy() end)
+    local function layout()
+        if not enabled then return end
+        local ok,visible=pcall(function() return starterGui:GetCore("ChatActive") end)
+        local camera=workspace.CurrentCamera
+        if not channel() or not camera or (ok and visible==false) then
+            overlay.Enabled=false
+            return
+        end
+        local p,z=config.AbsolutePosition,config.AbsoluteSize
+        if z.X<80 or z.Y<10 then overlay.Enabled=false; return end
+        local w=math.min(math.max(200,z.X),camera.ViewportSize.X-12)
+        bar.Position=UDim2.fromOffset(math.clamp(p.X,6,math.max(6,camera.ViewportSize.X-w-6)),math.clamp(p.Y+z.Y+4,6,math.max(6,camera.ViewportSize.Y-40)))
+        bar.Size=UDim2.fromOffset(w,34)
+        overlay.Enabled=true
+    end
+    local function activate()
+        if enabled then stopGrammar(); return end
+        if busy or closed or not channel() then status.Text="Chat indisponível"; return end
+        local ok,allowed=pcall(function() return chat:CanUserChatAsync(player.UserId) end)
+        if not ok or allowed~=true or closed or not channel() then status.Text="Chat indisponível"; return end
+        enabled=true
+        launch.Text="Desativar"
+        status.Text="Ativo no chat"
+        layout()
+    end
+    local function submit()
+        if not enabled or busy or not overlay.Enabled then return end
+        local target=channel()
+        local value=box.Text
+        if not target or not value:match("%S") or skip(value) then return end
+        value=correct(value,true)
+        if #value>200 then box.PlaceholderText="Mensagem muito longa"; return end
+        busy=true
+        local ok,allowed=pcall(function() return chat:CanUserChatAsync(player.UserId) end)
+        if not enabled or closed or not ok or allowed~=true or channel()~=target then busy=false; return end
+        local sent,message=pcall(function() return target:SendAsync(value) end)
+        busy=false
+        if closed or not enabled then return end
+        if sent and message and message.Status==Enum.TextChatMessageStatus.Success then
+            box.Text=""
+            box.PlaceholderText="Chat com autocorreção..."
+        else
+            box.PlaceholderText="Não foi possível enviar"
+        end
+    end
+    connect(box:GetPropertyChangedSignal("Text"),function()
+        if changing or not enabled or busy then return end
+        local before=box.Text
+        local cursor=box.CursorPosition
+        if cursor~=-1 and cursor~=#before+1 then return end
+        local after=correct(before,false)
+        if before~=after then
+            changing=true
+            box.Text=after
+            if cursor~=-1 then box.CursorPosition=#after+1 end
+            changing=false
+        end
     end)
-    local sendButton
-    sendButton=control("Enviar",292,247,78,27,function()
-        if writing or output.Text=="" then return end
-        local value=output.Text
-        local chat=game:GetService("TextChatService")
-        local channels=chat:FindFirstChild("TextChannels")
-        local channel=channels and channels:FindFirstChild("RBXGeneral")
-        if not channel then status.Text="Canal público padrão indisponível."; return end
-        writing=true
-        sendButton.Text="Enviando"
-        local ok=pcall(function() channel:SendAsync(value) end)
-        writing=false
-        if closed or not editor.Parent then return end
-        sendButton.Text="Enviar"
-        status.Text=ok and "Mensagem enviada ao chat público." or "Não foi possível enviar."
-    end)
-    control("Voltar",376,247,74,27,closeEditor)
-    connect(source:GetPropertyChangedSignal("Text"),function()
-        if auto then refresh() end
-    end)
-    button("Abrir",338,249,112,29,function()
-        editor.Visible=true
-        if auto then refresh() end
-        source:CaptureFocus()
-    end,false,page)
+    connect(box.FocusLost,function(enter) if enter then submit() end end)
+    connect(send.Activated,submit)
+    connect(RunService.RenderStepped,layout)
+    launch=button("Ativar",338,249,112,29,activate,false,page)
 end
 ui.settingsTab=nav("Configurações",290,"Settings")
 ui.indicator=ui.surface(ui.sidebar,5,41,3,17,Color3.fromRGB(237,237,241),2)
