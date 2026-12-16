@@ -309,6 +309,8 @@ ui.art.alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+
 ui.art.live={}
 ui.art.nav={}
 ui.art.icons.Others="0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003bb3003bb3003bb30000bffb00bffb00bffb0000bffb00bffb00bffb00003bb3003bb3003bb3000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+-- [JM-DOC] Ícone de cadeado da administração, no mesmo formato das demais abas.
+ui.art.icons.Administration="000000000000000000000000000000000000000000000008dffd80000000000000cffffffc000000000008fe4004ef80000000000df400004fd0000000000ff000000ff0000000000ff000000ff000000006effffffffffe6000000effffffffffffe000000ffffffccffffff000000fffffc00cfffff000000fffffc00cfffff000000ffffff44ffffff000000ffffff44ffffff000000ffffffffffffff000000effffffffffffe0000006effffffffffe60000000000000000000000000000000000000000000"
 ui.art.navText={}
 -- [JM-DOC] Converte os dados de arte em pixels utilizados pela interface.
 function ui.art.pixels(data,side,logo)
@@ -717,6 +719,14 @@ ui.optimizationPage=makePage("Optimization")
 ui.combatPage=makePage("Combat")
 ui.volversPage=makePage("Volvers")
 ui.othersPage=makePage("Others")
+-- [JM-DOC] Aba local de prévia exclusiva do nome de usuário autorizado.
+ui.isAdmin=player.Name:lower()=="https7_senhorpocket"
+if ui.isAdmin then
+    ui.adminPage=makePage("Administration")
+    ui.surface(ui.adminPage,0,0,464,286,nil,10,true)
+    label("Acesso exclusivo",14,12,436,25,15,nil,ui.adminPage).Font=Enum.Font.GothamBold
+    label("Área reservada ao administrador.",14,40,436,20,11,muted,ui.adminPage)
+end
 ui.surface(ui.combatPage,0,0,464,286,nil,10,true)
 ui.surface(ui.volversPage,0,0,464,286,nil,10,true)
 ui.surface(ui.othersPage,0,0,464,232,nil,10,true)
@@ -4722,7 +4732,7 @@ do
             m.sections[key]={}
             return m.sections[key]
         end
-        local split=key=="Optimization" and 80 or key=="Exercicios" and 164 or key=="Parkour" and 68 or key=="Others" and 242 or key=="Parkours" and 240 or (key=="Settings" or key=="Combat" or key=="Volvers") and 286 or 126
+        local split=key=="Optimization" and 80 or key=="Exercicios" and 164 or key=="Parkour" and 68 or key=="Others" and 242 or key=="Parkours" and 240 or (key=="Settings" or key=="Combat" or key=="Volvers" or key=="Administration") and 286 or 126
         local sections={}
         for i=1,2 do
             local y=i==1 and 0 or split
@@ -4811,7 +4821,7 @@ do
         m.play(ui.pageHint,0.22,{TextTransparency=0},"openHeaderHint",0.075)
     end
     function m.showNav()
-        for i,key in ipairs({"Home","Parkour","Parkours","Exercicios","Combat","Volvers","Optimization","Others","Settings"}) do
+        for i,key in ipairs({"Home","Parkour","Parkours","Exercicios","Combat","Volvers","Optimization","Others","Settings","Administration"}) do
             local entry=m.nav[key]
             if entry then
                 local channel="openNav_"..key
@@ -4853,6 +4863,8 @@ local function refreshTabs()
     if ui.mainWindowDrag then ui.mainWindowDrag.stop() end
     if ui.closeCourseDropdown and (collapsed or activeTab~="Settings") then ui.closeCourseDropdown() end
     local pages={Home=ui.homePage,Parkour=parkourPage,Parkours=ui.parkourPage,Exercicios=exercisePage,Settings=ui.settingsPage,Optimization=ui.optimizationPage,Combat=ui.combatPage,Volvers=ui.volversPage,Others=ui.othersPage}
+    if ui.isAdmin and ui.adminPage then pages.Administration=ui.adminPage end
+    if not pages[activeTab] then activeTab="Home" end
     local desired=not collapsed and pages[activeTab] or nil
     local reopening=not collapsed and not ui.openMotion.wasOpen
     local changed=desired~=nil and (ui.page~=desired or reopening)
@@ -4873,6 +4885,7 @@ local function refreshTabs()
     ui.footer.Visible=not collapsed
     ui.footer.Position=UDim2.fromOffset(198,activeTab=="Parkours" and 496 or 486)
     local tabInfo={{ui.homeTab,"Home"},{parkourTab,"Parkour"},{ui.parkoursTab,"Parkours"},{exerciseTab,"Exercicios"},{ui.combatTab,"Combat"},{ui.volversTab,"Volvers"},{ui.optimizationTab,"Optimization"},{ui.othersTab,"Others"},{ui.settingsTab,"Settings"}}
+    if ui.isAdmin and ui.adminTab then table.insert(tabInfo,{ui.adminTab,"Administration"}) end
     for _,entry in ipairs(tabInfo) do
         local selected=activeTab==entry[2]
         ui.tween(entry[1],0.18,{BackgroundColor3=selected and Color3.fromRGB(55,55,55) or Color3.fromRGB(18,18,18),BackgroundTransparency=selected and 0.28 or 1},entry[2])
@@ -4880,8 +4893,8 @@ local function refreshTabs()
     end
     local y=ui.openMotion.nav[activeTab].y
     ui.tween(ui.indicator,0.2,{Position=UDim2.fromOffset(5,y+8)},"indicator")
-    ui.pageTitle.Text=activeTab=="Home" and "Bem-vindo ao Jamerson's Menu!" or activeTab=="Parkour" and "TAS" or activeTab=="Parkours" and "Parkour" or activeTab=="Settings" and "Configurações" or activeTab=="Optimization" and "Otimização" or activeTab=="Combat" and "Combate" or activeTab=="Volvers" and "Volver's" or activeTab=="Others" and "Outros" or "Exercícios"
-    ui.pageHint.Text=activeTab=="Home" and "Estatísticas da sessão" or activeTab=="Parkour" and "Gravação e reprodução de percursos" or activeTab=="Parkours" and "Selecione os parkours e as torres" or activeTab=="Settings" and "Preferências e vínculos dos percursos" or activeTab=="Optimization" and "Desempenho e recursos do jogo" or activeTab=="Volvers" and "Verificação dos comandos de instrução" or (activeTab=="Combat" or activeTab=="Others") and "" or "Controle de exercícios e tempo de resposta"
+    ui.pageTitle.Text=activeTab=="Home" and "Bem-vindo ao Jamerson's Menu!" or activeTab=="Parkour" and "TAS" or activeTab=="Parkours" and "Parkour" or activeTab=="Settings" and "Configurações" or activeTab=="Optimization" and "Otimização" or activeTab=="Combat" and "Combate" or activeTab=="Volvers" and "Volver's" or activeTab=="Others" and "Outros" or activeTab=="Administration" and "Administração" or "Exercícios"
+    ui.pageHint.Text=activeTab=="Home" and "Estatísticas da sessão" or activeTab=="Parkour" and "Gravação e reprodução de percursos" or activeTab=="Parkours" and "Selecione os parkours e as torres" or activeTab=="Settings" and "Preferências e vínculos dos percursos" or activeTab=="Optimization" and "Desempenho e recursos do jogo" or activeTab=="Volvers" and "Verificação dos comandos de instrução" or activeTab=="Administration" and "Área exclusiva de administração" or (activeTab=="Combat" or activeTab=="Others") and "" or "Controle de exercícios e tempo de resposta"
     if collapsed then
         for _,entry in pairs(ui.openMotion.header) do entry.group.Visible=false end
     else
@@ -5593,6 +5606,8 @@ ui.loading.stage()
 -- [JM-DOC] =============================================================
 -- [JM-DOC] Cria o botão lateral associado à chave interna da página.
 local function nav(text,y,key)
+    -- Preserva o layout original para usuários comuns; dez abas cabem antes do perfil.
+    if ui.isAdmin then y=34+math.floor((y-34)/41)*37 end
     local group=Instance.new("CanvasGroup",ui.sidebar)
     group.Name="Nav_"..key
     group.Position=UDim2.fromOffset(10,y)
@@ -6002,6 +6017,9 @@ do
     end,false,page)
 end
 ui.settingsTab=nav("Configurações",362,"Settings")
+if ui.isAdmin then
+    ui.adminTab=nav("Administração",403,"Administration")
+end
 ui.indicator=ui.surface(ui.sidebar,5,42,3,19,Color3.fromRGB(237,237,241),2)
 primary = button("Iniciar TAS",14,13,216,32,function()
     if ui.tasDock and not exporting then ui.tasDock.open(false) end
