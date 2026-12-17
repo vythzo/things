@@ -309,8 +309,6 @@ ui.art.alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+
 ui.art.live={}
 ui.art.nav={}
 ui.art.icons.Others="0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003bb3003bb3003bb30000bffb00bffb00bffb0000bffb00bffb00bffb00003bb3003bb3003bb3000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
--- [JM-DOC] Ícone de balão de chat, matriz de 20 x 20 pixels.
-ui.art.icons.Chat="0000000000000000000000000000000000000000000000000000000000000008effffffffffe8000008ffffffffffffff80000ef600000000006fe0000ff000000000000ff0000ff000000000000ff0000ff02b208802b20ff0000ff02b208802b20ff0000ff000000000000ff0000ff000000000000ff0000ef600000000006fe00008ffffffffffffff8000008fffffffffffe80000000ffc30000000000000000fb10000000000000000090000000000000000000000000000000000000000000000000000000"
 ui.art.navText={}
 -- [JM-DOC] Converte os dados de arte em pixels utilizados pela interface.
 function ui.art.pixels(data,side,logo)
@@ -719,8 +717,6 @@ ui.optimizationPage=makePage("Optimization")
 ui.combatPage=makePage("Combat")
 ui.volversPage=makePage("Volvers")
 ui.othersPage=makePage("Others")
-ui.chatPage=makePage("Chat")
-ui.surface(ui.chatPage,0,0,464,286,nil,10,true)
 ui.surface(ui.combatPage,0,0,464,286,nil,10,true)
 ui.surface(ui.volversPage,0,0,464,286,nil,10,true)
 ui.surface(ui.othersPage,0,0,464,232,nil,10,true)
@@ -4722,7 +4718,7 @@ do
         if m.sections[key] then return m.sections[key] end
         -- O módulo gerencia a própria hierarquia; reparentar a página interna
         -- encerraria os filtros e quebraria a lista de otimização.
-        if key=="Optimization" or key=="Combat" or key=="Chat" then
+        if key=="Optimization" or key=="Combat" then
             m.sections[key]={}
             return m.sections[key]
         end
@@ -4815,7 +4811,7 @@ do
         m.play(ui.pageHint,0.22,{TextTransparency=0},"openHeaderHint",0.075)
     end
     function m.showNav()
-        for i,key in ipairs({"Home","Parkour","Parkours","Exercicios","Combat","Volvers","Optimization","Others","Chat","Settings"}) do
+        for i,key in ipairs({"Home","Parkour","Parkours","Exercicios","Combat","Volvers","Optimization","Others","Settings"}) do
             local entry=m.nav[key]
             if entry then
                 local channel="openNav_"..key
@@ -4856,7 +4852,7 @@ local function refreshTabs()
     if ui.minimizing then return end
     if ui.mainWindowDrag then ui.mainWindowDrag.stop() end
     if ui.closeCourseDropdown and (collapsed or activeTab~="Settings") then ui.closeCourseDropdown() end
-    local pages={Home=ui.homePage,Parkour=parkourPage,Parkours=ui.parkourPage,Exercicios=exercisePage,Settings=ui.settingsPage,Optimization=ui.optimizationPage,Combat=ui.combatPage,Volvers=ui.volversPage,Others=ui.othersPage,Chat=ui.chatPage}
+    local pages={Home=ui.homePage,Parkour=parkourPage,Parkours=ui.parkourPage,Exercicios=exercisePage,Settings=ui.settingsPage,Optimization=ui.optimizationPage,Combat=ui.combatPage,Volvers=ui.volversPage,Others=ui.othersPage}
     local desired=not collapsed and pages[activeTab] or nil
     local reopening=not collapsed and not ui.openMotion.wasOpen
     local changed=desired~=nil and (ui.page~=desired or reopening)
@@ -4876,7 +4872,7 @@ local function refreshTabs()
     ui.pageHint.Visible=not collapsed
     ui.footer.Visible=not collapsed
     ui.footer.Position=UDim2.fromOffset(198,activeTab=="Parkours" and 496 or 486)
-    local tabInfo={{ui.homeTab,"Home"},{parkourTab,"Parkour"},{ui.parkoursTab,"Parkours"},{exerciseTab,"Exercicios"},{ui.combatTab,"Combat"},{ui.volversTab,"Volvers"},{ui.optimizationTab,"Optimization"},{ui.othersTab,"Others"},{ui.chatTab,"Chat"},{ui.settingsTab,"Settings"}}
+    local tabInfo={{ui.homeTab,"Home"},{parkourTab,"Parkour"},{ui.parkoursTab,"Parkours"},{exerciseTab,"Exercicios"},{ui.combatTab,"Combat"},{ui.volversTab,"Volvers"},{ui.optimizationTab,"Optimization"},{ui.othersTab,"Others"},{ui.settingsTab,"Settings"}}
     for _,entry in ipairs(tabInfo) do
         local selected=activeTab==entry[2]
         ui.tween(entry[1],0.18,{BackgroundColor3=selected and Color3.fromRGB(55,55,55) or Color3.fromRGB(18,18,18),BackgroundTransparency=selected and 0.28 or 1},entry[2])
@@ -4884,8 +4880,8 @@ local function refreshTabs()
     end
     local y=ui.openMotion.nav[activeTab].y
     ui.tween(ui.indicator,0.2,{Position=UDim2.fromOffset(5,y+8)},"indicator")
-    ui.pageTitle.Text=activeTab=="Home" and "Bem-vindo ao Jamerson's Menu!" or activeTab=="Parkour" and "TAS" or activeTab=="Parkours" and "Parkour" or activeTab=="Settings" and "Configurações" or activeTab=="Optimization" and "Otimização" or activeTab=="Combat" and "Combate" or activeTab=="Volvers" and "Volver's" or activeTab=="Others" and "Outros" or activeTab=="Chat" and "Chat" or "Exercícios"
-    ui.pageHint.Text=activeTab=="Home" and "Estatísticas da sessão" or activeTab=="Parkour" and "Gravação e reprodução de percursos" or activeTab=="Parkours" and "Selecione os parkours e as torres" or activeTab=="Settings" and "Preferências e vínculos dos percursos" or activeTab=="Optimization" and "Desempenho e recursos do jogo" or activeTab=="Volvers" and "Verificação dos comandos de instrução" or activeTab=="Chat" and "Chat público deste servidor" or (activeTab=="Combat" or activeTab=="Others") and "" or "Controle de exercícios e tempo de resposta"
+    ui.pageTitle.Text=activeTab=="Home" and "Bem-vindo ao Jamerson's Menu!" or activeTab=="Parkour" and "TAS" or activeTab=="Parkours" and "Parkour" or activeTab=="Settings" and "Configurações" or activeTab=="Optimization" and "Otimização" or activeTab=="Combat" and "Combate" or activeTab=="Volvers" and "Volver's" or activeTab=="Others" and "Outros" or "Exercícios"
+    ui.pageHint.Text=activeTab=="Home" and "Estatísticas da sessão" or activeTab=="Parkour" and "Gravação e reprodução de percursos" or activeTab=="Parkours" and "Selecione os parkours e as torres" or activeTab=="Settings" and "Preferências e vínculos dos percursos" or activeTab=="Optimization" and "Desempenho e recursos do jogo" or activeTab=="Volvers" and "Verificação dos comandos de instrução" or (activeTab=="Combat" or activeTab=="Others") and "" or "Controle de exercícios e tempo de resposta"
     if collapsed then
         for _,entry in pairs(ui.openMotion.header) do entry.group.Visible=false end
     else
@@ -5597,7 +5593,6 @@ ui.loading.stage()
 -- [JM-DOC] =============================================================
 -- [JM-DOC] Cria o botão lateral associado à chave interna da página.
 local function nav(text,y,key)
-    y=34+math.floor((y-34)/41)*37
     local group=Instance.new("CanvasGroup",ui.sidebar)
     group.Name="Nav_"..key
     group.Position=UDim2.fromOffset(10,y)
@@ -6006,149 +6001,7 @@ do
         if state then stopFreecam() else startFreecam() end
     end,false,page)
 end
-ui.chatTab=nav("Chat",362,"Chat")
-ui.settingsTab=nav("Configurações",403,"Settings")
--- [JM-DOC] CHAT: somente o sistema oficial do Roblox; nenhuma mensagem é copiada ou retransmitida.
-do
-    local page=ui.chatPage
-    local service=game:GetService("TextChatService")
-    label("Chat do servidor",14,9,436,24,15,nil,page).Font=Enum.Font.GothamBold
-    local status=label("Verificando permissões do Roblox...",14,35,436,19,11,muted,page)
-    local background=ui.surface(page,14,62,436,210,Color3.fromRGB(20,20,23),8)
-    local hint=label("Verificando disponibilidade do chat oficial...",12,12,412,44,11,muted,background)
-    hint.TextWrapped=true
-    hint.TextTruncate=Enum.TextTruncate.None
-    local window
-    local input=Instance.new("TextBox")
-    input.Name="JamersonOfficialChatInput"
-    input.Position=UDim2.fromOffset(7,171)
-    input.Size=UDim2.fromOffset(422,32)
-    input.BackgroundColor3=Color3.fromRGB(36,36,40)
-    input.BorderSizePixel=0
-    input.Font=Enum.Font.GothamMedium
-    input.TextSize=12
-    input.TextColor3=Color3.fromRGB(237,237,240)
-    input.PlaceholderColor3=muted
-    input.PlaceholderText="Digite uma mensagem e pressione Enter..."
-    input.ClearTextOnFocus=false
-    input.Text=""
-    input.TextXAlignment=Enum.TextXAlignment.Left
-    input.Visible=false
-    input.Parent=background
-    Instance.new("UICorner",input).CornerRadius=UDim.new(0,7)
-    local pad=Instance.new("UIPadding",input)
-    pad.PaddingLeft=UDim.new(0,10)
-    local config=service:FindFirstChildOfClass("ChatInputBarConfiguration")
-    local previousBox,previousTarget
-    local attached=false
-    local generation=0
-    local function detach()
-        if attached and config then
-            pcall(function()
-                if config.TextBox==input then
-                    config.TextBox=previousBox
-                    config.TargetTextChannel=previousTarget
-                end
-            end)
-        end
-        attached=false
-        input.Visible=false
-    end
-    local function refresh()
-        generation+=1
-        local ticket=generation
-        if closed or not page.Parent or not page.Visible then
-            detach()
-            return
-        end
-        local channels=service:FindFirstChild("TextChannels")
-        local channel=channels and channels:FindFirstChild("RBXGeneral")
-        if not channel or not channel:IsA("TextChannel") then
-            detach()
-            if window then window:Destroy(); window=nil end
-            hint.Visible=true
-            status.Text="Chat público indisponível."
-            hint.Text="Esta experiência não disponibiliza o canal geral do Roblox."
-            return
-        end
-        if not window then
-            local created
-            local ok=pcall(function()
-                created=Instance.new("TextChannelWindow")
-                created.Name="JamersonNativeChat"
-                created.Position=UDim2.fromOffset(7,7)
-                created.Size=UDim2.fromOffset(422,196)
-                created.BackgroundColor3=Color3.fromRGB(20,20,23)
-                created.BackgroundTransparency=0.15
-                created.Target=channel
-                created.Parent=background
-            end)
-            if ok then window=created elseif created then created:Destroy() end
-        end
-        if window then window.Target=channel end
-        task.spawn(function()
-            local ok,allowed=pcall(function() return service:CanUserChatAsync(player.UserId) end)
-            if ticket~=generation or closed or not page.Parent or not page.Visible then return end
-            if not ok or not allowed then
-                detach()
-                if window then window.Visible=false end
-                status.Text="Chat indisponível para esta conta."
-                hint.Visible=true
-                hint.Text="As permissões de comunicação do Roblox precisam permitir o chat."
-                return
-            end
-            if window then window.Visible=true end
-            if not config or not config.Enabled then
-                detach()
-                status.Text="Entrada de chat indisponível."
-                hint.Visible=true
-                hint.Text="A barra oficial do jogo está desativada ou indisponível."
-                if window then window.Visible=false end
-                return
-            end
-            -- A janela integrada moderna gerencia sua própria entrada; não usar SendAsync como alternativa.
-            local integratedOk,integrated=pcall(function()
-                return service.PlatformIntegratedChat==Enum.RolloutState.Enabled
-            end)
-            if integratedOk and integrated then
-                detach()
-                if window then window.Size=UDim2.fromOffset(422,196) end
-                status.Text="Chat público • janela oficial do Roblox"
-                hint.Visible=not window
-                hint.Text="Use o chat oficial do jogo se a janela integrada não estiver disponível."
-                return
-            end
-            -- TextBox oficialmente vinculado ao ChatInputBarConfiguration; Enter é tratado pelo Roblox.
-            if not attached then
-                local linked=pcall(function()
-                    previousBox=config.TextBox
-                    previousTarget=config.TargetTextChannel
-                    config.TargetTextChannel=channel
-                    config.TextBox=input
-                    attached=config.TextBox==input
-                end)
-                if not linked or not attached then
-                    pcall(function()
-                        if config.TextBox==input then config.TextBox=previousBox end
-                        if config.TargetTextChannel==channel then config.TargetTextChannel=previousTarget end
-                    end)
-                    attached=false
-                end
-            end
-            input.Visible=attached
-            if window then window.Size=UDim2.fromOffset(422,attached and 158 or 196) end
-            hint.Visible=not window
-            status.Text=attached and "Chat público • Enter para enviar" or "Chat oficial • entrada integrada indisponível"
-            hint.Text="Use o chat oficial do jogo se a janela não exibir mensagens."
-        end)
-    end
-    connect(page:GetPropertyChangedSignal("Visible"),refresh)
-    connect(service.DescendantAdded,function(obj)
-        if obj.Name=="RBXGeneral" then task.defer(refresh) end
-    end)
-    if config then connect(config:GetPropertyChangedSignal("Enabled"),refresh) end
-    gui.Destroying:Connect(function() generation+=1; detach() end)
-end
+ui.settingsTab=nav("Configurações",362,"Settings")
 ui.indicator=ui.surface(ui.sidebar,5,42,3,19,Color3.fromRGB(237,237,241),2)
 primary = button("Iniciar TAS",14,13,216,32,function()
     if ui.tasDock and not exporting then ui.tasDock.open(false) end
