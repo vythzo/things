@@ -6838,7 +6838,7 @@ do
     local shortcuts={
         {id="AimAssist",title="Ativar / desativar Aim Assist",pref="combatAimToggleKey"},
         {id="PlayerOverlay",title="Ativar / desativar Overlay",pref="combatOverlayToggleKey"},
-        {id="Pick",title="Escolher Player (menu aberto)",pref="combatPickKey"}
+        {id="Pick",title="Escolher Player",pref="combatPickKey"}
     }
     local shortcutKeys={}
     local reservedKeys={G=true,Escape=true,Backspace=true,Unknown=true}
@@ -7597,10 +7597,6 @@ do
         end) end
     end)
 
-    local function combatUIOpen()
-        return (detached and floating.Visible and not floatingMinimized and not transitioning)
-            or (not detached and panel.Visible and page.Visible and not collapsed and not ui.minimizing)
-    end
     R.refresh=function()
         for _,entry in ipairs(shortcuts) do
             local key=shortcutKeys[entry.id]
@@ -8055,7 +8051,7 @@ do
             R.refresh()
             return
         end
-        if S.PickingPlayer and input.UserInputType==Enum.UserInputType.Keyboard and not processed and UIS:GetFocusedTextBox()==nil and shortcutKeys.Pick==input.KeyCode and combatUIOpen() then
+        if S.PickingPlayer and input.UserInputType==Enum.UserInputType.Keyboard and not processed and UIS:GetFocusedTextBox()==nil and S.WindowFocused and not S.MenuOpen and not GuiService.MenuIsOpen and shortcutKeys.Pick==input.KeyCode then
             R.cancelPick()
             return
         end
@@ -8101,7 +8097,7 @@ do
             local key=input.KeyCode
             if shortcutKeys.AimAssist==key then R.toggleFeature("AimAssist"); return end
             if shortcutKeys.PlayerOverlay==key then R.toggleFeature("PlayerOverlay"); return end
-            if shortcutKeys.Pick==key and combatUIOpen() then R.togglePick(); return end
+            if shortcutKeys.Pick==key then R.togglePick(); return end
         end
         if input.KeyCode==Enum.KeyCode.G then
             -- A tecla G da fonte opera o mesmo sistema de minimizar do Jamerson.
