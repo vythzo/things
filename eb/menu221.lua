@@ -5895,6 +5895,11 @@ do
     local actions=game:GetService("ContextActionService")
     local actionName="JamersonFreecamInput"
     local FREECAM_FOV=65
+    local BASE_SPEED=54
+    local FAST_SPEED=108
+    local ACCEL_PER_SECOND=0.4
+    local MAX_SPEED_MULTIPLIER=3
+    local DIRECTION_DOT_MIN=0.94
     local state
     local launch
     label("Freecam",14,249,92,29,13,nil,page).Font=Enum.Font.GothamBold
@@ -5958,6 +5963,8 @@ do
     connect(player.CharacterRemoving,stopFreecam)
     connect(input.WindowFocusReleased,function()
         if state then
+            state.moveTime=0
+            state.moveDirection=nil
             input.MouseBehavior=Enum.MouseBehavior.Default
             input.MouseIconEnabled=true
         end
@@ -5971,7 +5978,7 @@ do
         local pitch,yaw=camera.CFrame:ToOrientation()
         local old={camera=camera,cframe=camera.CFrame,focus=camera.Focus,cameraType=camera.CameraType,
             subject=camera.CameraSubject,fieldOfView=camera.FieldOfView,mouseBehavior=input.MouseBehavior,mouseIcon=input.MouseIconEnabled,
-            position=camera.CFrame.Position,pitch=pitch,yaw=yaw,looking=false}
+            position=camera.CFrame.Position,pitch=pitch,yaw=yaw,looking=false,moveTime=0,moveDirection=nil}
         state=old
         camera.CameraType=Enum.CameraType.Scriptable
         camera.FieldOfView=FREECAM_FOV
@@ -6018,9 +6025,21 @@ do
             local movement=rotation.LookVector*(forward-backward)+rotation.RightVector*(right-left)+Vector3.yAxis*(up-downwards)
             if movement.Magnitude>0.001 then
                 local fast=down(Enum.KeyCode.LeftShift) or down(Enum.KeyCode.RightShift)
-                local offset=movement.Unit*(fast and 72 or 36)*math.min(dt,0.05)
+                local direction=movement.Unit
+                local step=math.clamp(dt,0,0.05)
+                -- Acelera apenas enquanto o deslocamento permanece na mesma direção geral.
+                if not old.moveDirection or direction:Dot(old.moveDirection)<DIRECTION_DOT_MIN then
+                    old.moveDirection=direction
+                    old.moveTime=0
+                end
+                local multiplier=math.min(MAX_SPEED_MULTIPLIER,1+old.moveTime*ACCEL_PER_SECOND)
+                local offset=direction*(fast and FAST_SPEED or BASE_SPEED)*multiplier*step
+                old.moveTime=math.min(old.moveTime+step,(MAX_SPEED_MULTIPLIER-1)/ACCEL_PER_SECOND)
                 -- Somente a câmera livre se move; o personagem permanece no lugar.
                 old.position+=offset
+            else
+                old.moveTime=0
+                old.moveDirection=nil
             end
             camera.CFrame=CFrame.new(old.position)*rotation
             camera.Focus=camera.CFrame*CFrame.new(0,0,-12)
