@@ -7241,8 +7241,25 @@ do
     dragHandle.BackgroundTransparency=1
     dragHandle.ZIndex=54
     local dragControl=ui.makeWindowDraggable(floating,dragHandle,nil)
-    local originalZ=scroll.ZIndex
     local detached=false
+    -- Eleva todas as camadas do conteúdo junto com a janela, preservando a ordem relativa.
+    local originalLayers={}
+    local layerOffset=53-scroll.ZIndex
+    local function raiseLayer(obj)
+        if not obj:IsA("GuiObject") or originalLayers[obj]~=nil then return end
+        originalLayers[obj]=obj.ZIndex
+        obj.ZIndex=obj.ZIndex+layerOffset
+    end
+    local function restoreLayer(obj)
+        local original=originalLayers[obj]
+        if original==nil then return end
+        originalLayers[obj]=nil
+        pcall(function() obj.ZIndex=original end)
+    end
+    on(scroll.DescendantAdded,function(obj)
+        if detached then raiseLayer(obj) end
+    end)
+    on(scroll.DescendantRemoving,restoreLayer)
     local placeholder=ui.surface(page,2,2,452,90,cardBg,10,true)
     placeholder.Name="CombatDetachedNotice"
     placeholder.Visible=false
@@ -7251,16 +7268,17 @@ do
         if not detached then return end
         dragControl.stop()
         detached=false
+        for obj in pairs(originalLayers) do restoreLayer(obj) end
         scroll.Parent=page
-        scroll.ZIndex=originalZ
         floating.Visible=false
         placeholder.Visible=false
     end
     local function moveOut()
         if closed or detached then return end
         detached=true
+        raiseLayer(scroll)
+        for _,obj in ipairs(scroll:GetDescendants()) do raiseLayer(obj) end
         scroll.Parent=body
-        scroll.ZIndex=53
         placeholder.Visible=true
         floating.Visible=true
         floating.Position=dragControl.clamp(floating.Position)
