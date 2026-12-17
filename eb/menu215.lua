@@ -2002,49 +2002,29 @@ function Optimization.mount(host,saved,onPreference,onLiteMode,onCard)
         end
         function ui.restoreHiddenPlayers() ui.setPlayerVisibility(false,0) end
 
-        -- Clones podem ser identificados por nome, marcação, pasta própria ou nome de conta.
-        -- NPCs explícitos, personagens reais, ferramentas e o fantasma TAS ficam protegidos.
-        local cloneNames={clone=true,clones=true,playerclone=true,playerclones=true,avatarclone=true,avatarclones=true,characterclone=true,characterclones=true}
-        local cloneTags={"PlayerClone","AvatarClone","CharacterClone","Clone"}
-        local cloneAttributes={"IsClone","IsPlayerClone","IsAvatarClone","IsCharacterClone"}
-        local function normalized(name)
-            return name:lower():gsub("[%s_%-]","")
-        end
+        -- O nome de uma peça do corpo, sozinho, não distingue um clone de um NPC.
+        local cloneNames={PlayerClone=true,AvatarClone=true,CharacterClone=true}
         local function hasPart(model,key)
             local part=model:FindFirstChild(key)
             return part and part:IsA("BasePart")
         end
-        local function markedClone(obj)
-            local name=normalized(obj.Name)
-            if cloneNames[name] or name:match("^playerclone%d+$") or name:match("^avatarclone%d+$") or name:match("^characterclone%d+$") or name:match("^clone%d+$") then return true end
-            for _,key in ipairs(cloneAttributes) do
-                if obj:GetAttribute(key)==true then return true end
-            end
-            for _,tag in ipairs(cloneTags) do
-                if collection:HasTag(obj,tag) then return true end
-            end
-            return false
-        end
         local function isClone(model)
             if not model:IsDescendantOf(workspace) or not hasPart(model,"Head") then return false end
-            if not (hasPart(model,"HumanoidRootPart") or hasPart(model,"Torso") or hasPart(model,"UpperTorso") or hasPart(model,"LowerTorso")) then return false end
+            if not (hasPart(model,"HumanoidRootPart") or hasPart(model,"Torso") or hasPart(model,"UpperTorso")) then return false end
             if not (model:FindFirstChildOfClass("Humanoid") or model:FindFirstChildOfClass("AnimationController")) then return false end
-            local marked=false
+            if not (cloneNames[model.Name] or model:GetAttribute("IsClone")==true or collection:HasTag(model,"PlayerClone")) then return false end
             local node=model
             while node and node~=workspace do
-                if node:IsA("Camera") or node:IsA("Tool") or node.Name=="TASV8_StartPoint" or node.Name=="JamersonTASGhost" then return false end
-                local name=normalized(node.Name)
-                if name=="npc" or name=="npcs" or node:GetAttribute("IsNPC")==true or collection:HasTag(node,"NPC") then return false end
+                if node:IsA("Camera") or node:IsA("Tool") then return false end
+                if node.Name=="NPC" or node.Name=="NPCs" or node:GetAttribute("IsNPC")==true or collection:HasTag(node,"NPC") then return false end
                 if node:IsA("Model") and Players:GetPlayerFromCharacter(node) then return false end
-                if markedClone(node) then marked=true end
                 node=node.Parent
             end
-            for _,other in ipairs(Players:GetPlayers()) do
+            for other in pairs(bindings) do
                 local char=other.Character
                 if char and (char==model or char:IsDescendantOf(model) or model:IsDescendantOf(char)) then return false end
-                if model.Name:lower()==other.Name:lower() then marked=true end
             end
-            return marked
+            return true
         end
         local pending,watchers={},{}
         local generation,scheduled=0,false
@@ -2058,7 +2038,7 @@ function Optimization.mount(host,saved,onPreference,onLiteMode,onCard)
             local list=state.connections
             list[#list+1]=model:GetPropertyChangedSignal("Name"):Connect(recheck)
             list[#list+1]=model.AttributeChanged:Connect(function(key)
-                if key=="IsClone" or key=="IsPlayerClone" or key=="IsAvatarClone" or key=="IsCharacterClone" or key=="IsNPC" then recheck() end
+                if key=="IsClone" or key=="IsNPC" then recheck() end
             end)
             list[#list+1]=model.AncestryChanged:Connect(recheck)
             list[#list+1]=model.ChildRemoved:Connect(recheck)
@@ -2099,7 +2079,7 @@ function Optimization.mount(host,saved,onPreference,onLiteMode,onCard)
             local token=generation
             watchers[1]=workspace.DescendantAdded:Connect(function(obj)
                 if obj:IsA("Model") then queue(obj)
-                elseif obj:IsA("Humanoid") or obj:IsA("AnimationController") or obj.Name=="Head" or obj.Name=="HumanoidRootPart" or obj.Name=="Torso" or obj.Name=="UpperTorso" or obj.Name=="LowerTorso" then
+                elseif obj:IsA("Humanoid") or obj:IsA("AnimationController") or obj.Name=="Head" or obj.Name=="HumanoidRootPart" or obj.Name=="Torso" or obj.Name=="UpperTorso" then
                     queue(obj.Parent)
                 end
             end)
@@ -2107,18 +2087,9 @@ function Optimization.mount(host,saved,onPreference,onLiteMode,onCard)
                 pending[obj]=nil
                 if masks[obj] then reveal(obj,"clone") end
             end)
-            local function recheckTagged(obj)
-                if not clones or not obj:IsDescendantOf(workspace) then return end
-                if obj:IsA("Model") then queue(obj) end
-                if obj:IsA("Folder") or obj:IsA("Model") then
-                    for _,child in ipairs(obj:GetDescendants()) do
-                        if child:IsA("Model") and child:FindFirstChild("Head") then queue(child) end
-                    end
-                end
-            end
-            for _,tag in ipairs({"PlayerClone","AvatarClone","CharacterClone","Clone","NPC"}) do
-                watchers[#watchers+1]=collection:GetInstanceAddedSignal(tag):Connect(recheckTagged)
-                watchers[#watchers+1]=collection:GetInstanceRemovedSignal(tag):Connect(recheckTagged)
+            for _,tag in ipairs({"PlayerClone","NPC"}) do
+                watchers[#watchers+1]=collection:GetInstanceAddedSignal(tag):Connect(queue)
+                watchers[#watchers+1]=collection:GetInstanceRemovedSignal(tag):Connect(queue)
             end
             local initial=ui.mapSnapshot()
             task.defer(function()
