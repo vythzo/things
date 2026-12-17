@@ -7224,6 +7224,7 @@ do
     floatingScale.Scale=ui.scale.Scale
     local floatingTitle=label("COMBATE",14,8,390,24,12,ink,floating)
     floatingTitle.Font=Enum.Font.GothamBold
+    floatingTitle.Size=UDim2.new(1,-86,0,24)
     floatingTitle.ZIndex=53
     local separator=ui.surface(floating,10,36,444,1,Color3.fromRGB(47,47,51))
     separator.ZIndex=53
@@ -7236,11 +7237,26 @@ do
     local dragHandle=Instance.new("Frame",floating)
     dragHandle.Name="WindowDragHandle"
     dragHandle.Position=UDim2.fromOffset(8,3)
-    dragHandle.Size=UDim2.new(1,-51,0,32)
+    dragHandle.Size=UDim2.new(1,-79,0,32)
     dragHandle.BackgroundTransparency=1
     dragHandle.ZIndex=54
     local dragControl=ui.makeWindowDraggable(floating,dragHandle,nil)
     local detached=false
+    local floatingMinimized=false
+    local minimizeFloating
+    local function setFloatingMinimized(value)
+        floatingMinimized=value
+        dragControl.stop()
+        body.Visible=not value
+        separator.Visible=not value
+        floating.Size=value and UDim2.fromOffset(264,40) or UDim2.fromOffset(464,396)
+        if minimizeFloating then minimizeFloating.Text=value and "+" or "–" end
+        if floating.Visible then task.defer(function()
+            if not closed and floating.Parent and floating.Visible then
+                floating.Position=dragControl.clamp(floating.Position)
+            end
+        end) end
+    end
     -- Eleva todas as camadas do conteúdo junto com a janela, preservando a ordem relativa.
     local originalLayers={}
     local layerOffset=53-scroll.ZIndex
@@ -7270,6 +7286,7 @@ do
         for obj in pairs(originalLayers) do restoreLayer(obj) end
         scroll.Parent=page
         floating.Visible=false
+        setFloatingMinimized(false)
         placeholder.Visible=false
     end
     local function moveOut()
@@ -7293,6 +7310,15 @@ do
     closeFloating.TextSize=19
     closeFloating.ZIndex=55
     on(closeFloating.Activated,moveBack)
+    minimizeFloating=button(floating,"–",true)
+    minimizeFloating.Name="CombatFloatingMinimize"
+    minimizeFloating.Position=UDim2.new(1,-66,0,7)
+    minimizeFloating.Size=UDim2.fromOffset(26,26)
+    minimizeFloating.TextSize=18
+    minimizeFloating.ZIndex=55
+    on(minimizeFloating.Activated,function()
+        if detached then setFloatingMinimized(not floatingMinimized) end
+    end)
     local popout=button(mainHeading,"↗",true)
     popout.Name="CombatPopout"
     popout.AnchorPoint=Vector2.new(1,0.5)
