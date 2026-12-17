@@ -5894,6 +5894,7 @@ do
     local input=game:GetService("UserInputService")
     local actions=game:GetService("ContextActionService")
     local actionName="JamersonFreecamInput"
+    local FREECAM_FOV=65
     local state
     local launch
     label("Freecam",14,249,92,29,13,nil,page).Font=Enum.Font.GothamBold
@@ -5936,6 +5937,7 @@ do
                 camera.CameraType=Enum.CameraType.Scriptable
                 camera.CFrame=old.cframe
                 camera.Focus=old.focus
+                camera.FieldOfView=old.fieldOfView
                 local subject=old.subject
                 if not subject or not subject.Parent then
                     local char=player.Character
@@ -5968,10 +5970,11 @@ do
         if not camera or not player.Character then return end
         local pitch,yaw=camera.CFrame:ToOrientation()
         local old={camera=camera,cframe=camera.CFrame,focus=camera.Focus,cameraType=camera.CameraType,
-            subject=camera.CameraSubject,mouseBehavior=input.MouseBehavior,mouseIcon=input.MouseIconEnabled,
+            subject=camera.CameraSubject,fieldOfView=camera.FieldOfView,mouseBehavior=input.MouseBehavior,mouseIcon=input.MouseIconEnabled,
             position=camera.CFrame.Position,pitch=pitch,yaw=yaw,looking=false}
         state=old
         camera.CameraType=Enum.CameraType.Scriptable
+        camera.FieldOfView=FREECAM_FOV
         input.MouseBehavior=Enum.MouseBehavior.Default
         input.MouseIconEnabled=true
         actions:BindActionAtPriority(actionName,function()
@@ -6016,12 +6019,7 @@ do
             if movement.Magnitude>0.001 then
                 local fast=down(Enum.KeyCode.LeftShift) or down(Enum.KeyCode.RightShift)
                 local offset=movement.Unit*(fast and 72 or 36)*math.min(dt,0.05)
-                local params=RaycastParams.new()
-                params.FilterType=Enum.RaycastFilterType.Exclude
-                params.FilterDescendantsInstances={player.Character}
-                params.RespectCanCollide=true
-                local hit=workspace:Raycast(old.position,offset,params)
-                if hit then offset=offset.Unit*math.max(0,hit.Distance-0.35) end
+                -- Somente a câmera livre se move; o personagem permanece no lugar.
                 old.position+=offset
             end
             camera.CFrame=CFrame.new(old.position)*rotation
