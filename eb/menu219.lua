@@ -7257,12 +7257,29 @@ do
     dragHandle.BackgroundTransparency=1
     dragHandle.ZIndex=54
     local transitioning=false
-    local dragControl=ui.makeWindowDraggable(floating,dragHandle,nil,function() return not transitioning end)
+    local resizeState=nil
+    local dragControl=ui.makeWindowDraggable(floating,dragHandle,nil,function() return not transitioning and not resizeState end)
     local detached=false
     local floatingMinimized=false
     local minimizeFloating
     local expandedSize=UDim2.fromOffset(464,396)
     local compactSize=UDim2.fromOffset(264,40)
+    local resizeHandles={}
+    local function stopResize()
+        resizeState=nil
+    end
+    local function syncResizeHandles()
+        for _,handle in ipairs(resizeHandles) do
+            handle.Visible=detached and not floatingMinimized and not transitioning
+        end
+    end
+    local function fitExpandedSize()
+        local scale=math.max(floatingScale.Scale,0.01)
+        local viewport=gui.AbsoluteSize
+        if viewport.X>0 and viewport.Y>0 then
+            expandedSize=UDim2.fromOffset(math.min(expandedSize.X.Offset,viewport.X/scale),math.min(expandedSize.Y.Offset,viewport.Y/scale))
+        end
+    end
     local normalBodyPos=UDim2.fromOffset(10,44)
     local motionToken=0
     local function clampFloating()
@@ -7274,19 +7291,24 @@ do
         motionToken+=1
         local token=motionToken
         transitioning=true
+        stopResize()
+        syncResizeHandles()
         dragControl.stop()
         local t=ui.tween(floating,0.26,{Size=size},"combatFloatingSize")
         t.Completed:Once(function(state)
             if closed or token~=motionToken or state~=Enum.PlaybackState.Completed then return end
             transitioning=false
             if finish then finish() end
+            syncResizeHandles()
             clampFloating()
         end)
     end
     local function setFloatingMinimized(value,instant)
         if transitioning and not instant then return end
         floatingMinimized=value
+        stopResize()
         dragControl.stop()
+        if not value then fitExpandedSize() end
         if minimizeFloating then minimizeFloating.Text=value and "+" or "–" end
         if instant then
             motionToken+=1
@@ -7297,6 +7319,7 @@ do
             body.Position=normalBodyPos
             body.Visible=not value
             separator.Visible=not value
+            syncResizeHandles()
             return
         end
         if value then
@@ -7312,6 +7335,90 @@ do
             animateFloating(expandedSize)
             ui.tween(body,0.26,{Position=normalBodyPos},"combatFloatingBody")
         end
+    end
+    -- [JM-DOC] Redimensionamento pelos quatro cantos: mantém o canto oposto fixo.
+    -- As dimensões do usuário são reutilizadas ao minimizar, restaurar ou recolher.
+    do
+        local gripSize=14
+        local function makeGrip(x,y)
+            local grip=Instance.new("Frame",floating)
+            grip.Name="ResizeCorner_"..x.."_"..y
+            grip.AnchorPoint=Vector2.new(x,y)
+            grip.Position=UDim2.fromScale(x,y)
+            grip.Size=UDim2.fromOffset(gripSize,gripSize)
+            grip.BackgroundTransparency=1
+            grip.BorderSizePixel=0
+            grip.Active=true
+            grip.Visible=false
+            grip.ZIndex=72
+            resizeHandles[#resizeHandles+1]=grip
+            local accent={}
+            for _,horizontal in ipairs({true,false}) do
+                local line=Instance.new("Frame",grip)
+                line.AnchorPoint=Vector2.new(x,y)
+                line.Position=UDim2.new(x,x==0 and 3 or -3,y,y==0 and 3 or -3)
+                line.Size=horizontal and UDim2.fromOffset(8,1) or UDim2.fromOffset(1,8)
+                line.BackgroundColor3=Color3.fromRGB(190,190,198)
+                line.BackgroundTransparency=0.74
+                line.BorderSizePixel=0
+                line.ZIndex=73
+                accent[#accent+1]=line
+            end
+            local function highlight(value)
+                for i,line in ipairs(accent) do
+                    ui.tween(line,0.13,{BackgroundTransparency=value and 0.15 or 0.74},"combatGrip_"..x.."_"..y.."_"..i)
+                end
+            end
+            on(grip.MouseEnter,function() highlight(true) end)
+            on(grip.MouseLeave,function() highlight(false) end)
+            on(grip.InputBegan,function(input)
+                if closed or not detached or floatingMinimized or transitioning or resizeState then return end
+                local kind=input.UserInputType
+                if kind~=Enum.UserInputType.MouseButton1 and kind~=Enum.UserInputType.Touch then return end
+                dragControl.stop()
+                resizeState={
+                    input=input,kind=kind,x=x,y=y,
+                    start=Vector2.new(input.Position.X,input.Position.Y),
+                    size=floating.AbsoluteSize,
+                    topLeft=floating.AbsolutePosition-gui.AbsolutePosition,
+                    position=floating.Position,
+                    scale=math.max(floatingScale.Scale,0.01)
+                }
+            end)
+        end
+        for _,x in ipairs({0,1}) do
+            for _,y in ipairs({0,1}) do makeGrip(x,y) end
+        end
+        on(UIS.InputChanged,function(input)
+            local state=resizeState
+            if not state then return end
+            if closed or not floating.Visible or floatingMinimized or transitioning then stopResize(); return end
+            if state.kind==Enum.UserInputType.Touch then
+                if input~=state.input then return end
+            elseif input.UserInputType~=Enum.UserInputType.MouseMovement then return end
+            local delta=Vector2.new(input.Position.X,input.Position.Y)-state.start
+            local viewport=gui.AbsoluteSize
+            local left,top=state.topLeft.X,state.topLeft.Y
+            local right,bottom=left+state.size.X,top+state.size.Y
+            local maxW=math.max(1,state.x==0 and right or viewport.X-left)
+            local maxH=math.max(1,state.y==0 and bottom or viewport.Y-top)
+            local minW=math.min(320*state.scale,maxW)
+            local minH=math.min(210*state.scale,maxH)
+            local w=math.clamp(state.size.X+(state.x==0 and -delta.X or delta.X),minW,maxW)
+            local h=math.clamp(state.size.Y+(state.y==0 and -delta.Y or delta.Y),minH,maxH)
+            expandedSize=UDim2.fromOffset(w/state.scale,h/state.scale)
+            floating.Size=expandedSize
+            -- AnchorPoint=(1,0): a borda direita e o topo são a referência de Position.
+            floating.Position=state.position+UDim2.fromOffset(state.x==1 and w-state.size.X or 0,state.y==0 and state.size.Y-h or 0)
+        end)
+        on(UIS.InputEnded,function(input)
+            local state=resizeState
+            if state and (input==state.input or (state.kind==Enum.UserInputType.MouseButton1 and input.UserInputType==Enum.UserInputType.MouseButton1)) then
+                stopResize()
+                clampFloating()
+            end
+        end)
+        on(UIS.WindowFocusReleased,stopResize)
     end
     -- Eleva todas as camadas do conteúdo junto com a janela, preservando a ordem relativa.
     local originalLayers={}
@@ -7417,7 +7524,10 @@ do
         if detached then moveBack() else moveOut() end
     end)
     on(ui.scale:GetPropertyChangedSignal("Scale"),function()
+        stopResize()
         floatingScale.Scale=ui.scale.Scale
+        fitExpandedSize()
+        if detached and not floatingMinimized and not transitioning then floating.Size=expandedSize end
         if floating.Visible then task.defer(function()
             if not closed and floating.Parent and floating.Visible then floating.Position=dragControl.clamp(floating.Position) end
         end) end
