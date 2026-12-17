@@ -7320,19 +7320,29 @@ do
     end
     local normalBodyPos=UDim2.fromOffset(10,44)
     local motionToken=0
+    -- As transições da janela são pontuais e preservam a duração mesmo no modo leve.
+    -- Usam os mesmos canais de tween do menu para permitir a limpeza central.
+    local function windowTween(obj,duration,props,channel,style,direction)
+        local previous=ui.tweens[channel]
+        if previous then previous:Cancel() end
+        local tween=ui.tweenService:Create(obj,TweenInfo.new(duration,style or Enum.EasingStyle.Quint,direction or Enum.EasingDirection.Out),props)
+        ui.tweens[channel]=tween
+        tween:Play()
+        return tween
+    end
     local function clampFloating()
         if not closed and floating.Parent and floating.Visible then
             floating.Position=dragControl.clamp(floating.Position)
         end
     end
-    local function animateFloating(size,finish)
+    local function animateFloating(size,finish,duration,direction)
         motionToken+=1
         local token=motionToken
         transitioning=true
         stopResize()
         syncResizeHandles()
         dragControl.stop()
-        local t=ui.tween(floating,0.26,{Size=size},"combatFloatingSize")
+        local t=windowTween(floating,duration or 0.32,{Size=size},"combatFloatingSize",Enum.EasingStyle.Quart,direction)
         t.Completed:Once(function(state)
             if closed or token~=motionToken or state~=Enum.PlaybackState.Completed then return end
             transitioning=false
@@ -7351,8 +7361,12 @@ do
         if instant then
             motionToken+=1
             transitioning=false
-            if ui.tweens.combatFloatingSize then ui.tweens.combatFloatingSize:Cancel() end
-            if ui.tweens.combatFloatingBody then ui.tweens.combatFloatingBody:Cancel() end
+            for _,channel in ipairs({"combatFloatingSize","combatFloatingBody","combatFloatingFade","combatFloatingBorder","combatFloatingTitle"}) do
+                if ui.tweens[channel] then ui.tweens[channel]:Cancel() end
+            end
+            floating.BackgroundTransparency=0.17
+            floatingStroke.Transparency=0.12
+            floatingTitle.TextTransparency=0
             floating.Size=value and compactSize or expandedSize
             body.Position=normalBodyPos
             body.Visible=not value
@@ -7361,17 +7375,17 @@ do
             return
         end
         if value then
-            ui.tween(body,0.16,{Position=normalBodyPos+UDim2.fromOffset(0,7)},"combatFloatingBody")
+            windowTween(body,0.25,{Position=normalBodyPos+UDim2.fromOffset(0,12)},"combatFloatingBody")
             animateFloating(compactSize,function()
                 body.Visible=false
                 separator.Visible=false
-            end)
+            end,0.30,Enum.EasingDirection.InOut)
         else
-            body.Position=normalBodyPos+UDim2.fromOffset(0,7)
+            body.Position=normalBodyPos+UDim2.fromOffset(0,12)
             body.Visible=true
             separator.Visible=true
-            animateFloating(expandedSize)
-            ui.tween(body,0.26,{Position=normalBodyPos},"combatFloatingBody")
+            animateFloating(expandedSize,nil,0.34)
+            windowTween(body,0.34,{Position=normalBodyPos},"combatFloatingBody")
         end
     end
     -- [JM-DOC] Redimensionamento pelos quatro cantos: mantém o canto oposto fixo.
@@ -7492,8 +7506,11 @@ do
             setFloatingMinimized(false,true)
             placeholder.Visible=false
         end
-        ui.tween(body,0.16,{Position=normalBodyPos+UDim2.fromOffset(0,8)},"combatFloatingBody")
-        animateFloating(UDim2.fromOffset(264,0),finish)
+        windowTween(body,0.24,{Position=normalBodyPos+UDim2.fromOffset(0,14)},"combatFloatingBody")
+        windowTween(floating,0.24,{BackgroundTransparency=1},"combatFloatingFade")
+        windowTween(floatingStroke,0.24,{Transparency=1},"combatFloatingBorder")
+        windowTween(floatingTitle,0.20,{TextTransparency=1},"combatFloatingTitle")
+        animateFloating(UDim2.fromOffset(264,0),finish,0.28,Enum.EasingDirection.InOut)
     end
     local function moveOut()
         if closed or detached or transitioning then return end
@@ -7504,11 +7521,17 @@ do
         scroll.Parent=body
         placeholder.Visible=true
         floating.Size=compactSize
-        body.Position=normalBodyPos+UDim2.fromOffset(0,8)
+        body.Position=normalBodyPos+UDim2.fromOffset(0,14)
+        floating.BackgroundTransparency=1
+        floatingStroke.Transparency=1
+        floatingTitle.TextTransparency=1
         floating.Visible=true
         if edgeMotion then edgeMotion:Play() end
-        animateFloating(expandedSize)
-        ui.tween(body,0.26,{Position=normalBodyPos},"combatFloatingBody")
+        animateFloating(expandedSize,nil,0.36)
+        windowTween(body,0.36,{Position=normalBodyPos},"combatFloatingBody")
+        windowTween(floating,0.25,{BackgroundTransparency=0.17},"combatFloatingFade")
+        windowTween(floatingStroke,0.25,{Transparency=0.12},"combatFloatingBorder")
+        windowTween(floatingTitle,0.22,{TextTransparency=0},"combatFloatingTitle")
     end
     local restoreButton=button(placeholder,"Recolher janela",true)
     restoreButton.Position=UDim2.fromOffset(14,42)
