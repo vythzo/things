@@ -7215,10 +7215,25 @@ do
     floating.Name="JamersonCombatFloating"
     floating.AnchorPoint=Vector2.new(1,0)
     floating.Position=UDim2.new(1,-14,0,86)
-    floating.BackgroundTransparency=0.06
+    floating.BackgroundColor3=Color3.fromRGB(255,255,255)
+    floating.BackgroundTransparency=0.17
     floating.ClipsDescendants=true
     floating.Visible=false
     floating.ZIndex=52
+    local themeGradient=panel:FindFirstChildOfClass("UIGradient")
+    if themeGradient then themeGradient:Clone().Parent=floating end
+    local ownStroke=floating:FindFirstChildOfClass("UIStroke")
+    if ownStroke then ownStroke:Destroy() end
+    local mainStroke=panel:FindFirstChildOfClass("UIStroke")
+    local floatingStroke=mainStroke and mainStroke:Clone() or Instance.new("UIStroke")
+    floatingStroke.Parent=floating
+    local floatingEdge=floatingStroke:FindFirstChildOfClass("UIGradient")
+    local edgeMotion
+    if floatingEdge then
+        floatingEdge.Rotation=0
+        edgeMotion=ui.tweenService:Create(floatingEdge,TweenInfo.new(9,Enum.EasingStyle.Linear,Enum.EasingDirection.InOut,-1,false),{Rotation=360})
+        on(gui.Destroying,function() edgeMotion:Cancel() end)
+    end
     ui.combatFloatingWindow=floating
     local floatingScale=Instance.new("UIScale",floating)
     floatingScale.Scale=ui.scale.Scale
@@ -7226,7 +7241,8 @@ do
     floatingTitle.Font=Enum.Font.GothamBold
     floatingTitle.Size=UDim2.new(1,-86,0,24)
     floatingTitle.ZIndex=53
-    local separator=ui.surface(floating,10,36,444,1,Color3.fromRGB(47,47,51))
+    local separator=ui.surface(floating,10,36,444,1,Color3.fromRGB(43,43,47))
+    separator.Size=UDim2.new(1,-20,0,1)
     separator.ZIndex=53
     local body=Instance.new("Frame",floating)
     body.Name="CombatFloatingContent"
@@ -7240,22 +7256,62 @@ do
     dragHandle.Size=UDim2.new(1,-79,0,32)
     dragHandle.BackgroundTransparency=1
     dragHandle.ZIndex=54
-    local dragControl=ui.makeWindowDraggable(floating,dragHandle,nil)
+    local transitioning=false
+    local dragControl=ui.makeWindowDraggable(floating,dragHandle,nil,function() return not transitioning end)
     local detached=false
     local floatingMinimized=false
     local minimizeFloating
-    local function setFloatingMinimized(value)
+    local expandedSize=UDim2.fromOffset(464,396)
+    local compactSize=UDim2.fromOffset(264,40)
+    local normalBodyPos=UDim2.fromOffset(10,44)
+    local motionToken=0
+    local function clampFloating()
+        if not closed and floating.Parent and floating.Visible then
+            floating.Position=dragControl.clamp(floating.Position)
+        end
+    end
+    local function animateFloating(size,finish)
+        motionToken+=1
+        local token=motionToken
+        transitioning=true
+        dragControl.stop()
+        local t=ui.tween(floating,0.26,{Size=size},"combatFloatingSize")
+        t.Completed:Once(function(state)
+            if closed or token~=motionToken or state~=Enum.PlaybackState.Completed then return end
+            transitioning=false
+            if finish then finish() end
+            clampFloating()
+        end)
+    end
+    local function setFloatingMinimized(value,instant)
+        if transitioning and not instant then return end
         floatingMinimized=value
         dragControl.stop()
-        body.Visible=not value
-        separator.Visible=not value
-        floating.Size=value and UDim2.fromOffset(264,40) or UDim2.fromOffset(464,396)
         if minimizeFloating then minimizeFloating.Text=value and "+" or "–" end
-        if floating.Visible then task.defer(function()
-            if not closed and floating.Parent and floating.Visible then
-                floating.Position=dragControl.clamp(floating.Position)
-            end
-        end) end
+        if instant then
+            motionToken+=1
+            transitioning=false
+            if ui.tweens.combatFloatingSize then ui.tweens.combatFloatingSize:Cancel() end
+            if ui.tweens.combatFloatingBody then ui.tweens.combatFloatingBody:Cancel() end
+            floating.Size=value and compactSize or expandedSize
+            body.Position=normalBodyPos
+            body.Visible=not value
+            separator.Visible=not value
+            return
+        end
+        if value then
+            ui.tween(body,0.16,{Position=normalBodyPos+UDim2.fromOffset(0,7)},"combatFloatingBody")
+            animateFloating(compactSize,function()
+                body.Visible=false
+                separator.Visible=false
+            end)
+        else
+            body.Position=normalBodyPos+UDim2.fromOffset(0,7)
+            body.Visible=true
+            separator.Visible=true
+            animateFloating(expandedSize)
+            ui.tween(body,0.26,{Position=normalBodyPos},"combatFloatingBody")
+        end
     end
     -- Eleva todas as camadas do conteúdo junto com a janela, preservando a ordem relativa.
     local originalLayers={}
@@ -7280,24 +7336,34 @@ do
     placeholder.Visible=false
     label("Combate aberto em uma janela separada.",14,10,422,22,12,ink,placeholder)
     local function moveBack()
-        if not detached then return end
+        if not detached or transitioning then return end
         dragControl.stop()
-        detached=false
-        for obj in pairs(originalLayers) do restoreLayer(obj) end
-        scroll.Parent=page
-        floating.Visible=false
-        setFloatingMinimized(false)
-        placeholder.Visible=false
+        local function finish()
+            detached=false
+            for obj in pairs(originalLayers) do restoreLayer(obj) end
+            scroll.Parent=page
+            floating.Visible=false
+            if edgeMotion then edgeMotion:Pause() end
+            setFloatingMinimized(false,true)
+            placeholder.Visible=false
+        end
+        ui.tween(body,0.16,{Position=normalBodyPos+UDim2.fromOffset(0,8)},"combatFloatingBody")
+        animateFloating(UDim2.fromOffset(264,0),finish)
     end
     local function moveOut()
-        if closed or detached then return end
+        if closed or detached or transitioning then return end
         detached=true
+        setFloatingMinimized(false,true)
         raiseLayer(scroll)
         for _,obj in ipairs(scroll:GetDescendants()) do raiseLayer(obj) end
         scroll.Parent=body
         placeholder.Visible=true
+        floating.Size=compactSize
+        body.Position=normalBodyPos+UDim2.fromOffset(0,8)
         floating.Visible=true
-        floating.Position=dragControl.clamp(floating.Position)
+        if edgeMotion then edgeMotion:Play() end
+        animateFloating(expandedSize)
+        ui.tween(body,0.26,{Position=normalBodyPos},"combatFloatingBody")
     end
     local restoreButton=button(placeholder,"Recolher janela",true)
     restoreButton.Position=UDim2.fromOffset(14,42)
@@ -7319,14 +7385,34 @@ do
     on(minimizeFloating.Activated,function()
         if detached then setFloatingMinimized(not floatingMinimized) end
     end)
-    local popout=button(mainHeading,"↗",true)
+    local function styleWindowButton(b,channel)
+        b.BackgroundColor3=Color3.fromRGB(34,34,36)
+        b.BackgroundTransparency=0.18
+        b.Font=Enum.Font.GothamBold
+        b.AutoButtonColor=false
+        local c=b:FindFirstChildOfClass("UICorner")
+        if c then c.CornerRadius=UDim.new(0,8) end
+        on(b.MouseEnter,function() ui.tween(b,0.13,{BackgroundColor3=Color3.fromRGB(59,59,62)},channel) end)
+        on(b.MouseLeave,function() ui.tween(b,0.13,{BackgroundColor3=Color3.fromRGB(34,34,36)},channel) end)
+    end
+    styleWindowButton(closeFloating,"combatCloseHover")
+    styleWindowButton(minimizeFloating,"combatMinHover")
+    local popout=button(mainHeading,"",true)
     popout.Name="CombatPopout"
     popout.AnchorPoint=Vector2.new(1,0.5)
-    popout.Position=UDim2.new(1,0,0.5,0)
-    popout.Size=UDim2.fromOffset(20,20)
-    popout.BackgroundTransparency=0.28
-    popout.TextSize=14
+    popout.Position=UDim2.new(1,-1,0.5,0)
+    popout.Size=UDim2.fromOffset(24,20)
     popout.ZIndex=mainHeading.ZIndex+1
+    styleWindowButton(popout,"combatPopoutHover")
+    local glyph=Instance.new("Frame",popout)
+    glyph.Name="PopoutGlyph"
+    glyph.BackgroundTransparency=1
+    glyph.BorderSizePixel=0
+    glyph.AnchorPoint=Vector2.new(0.5,0.5)
+    glyph.Position=UDim2.fromScale(0.5,0.5)
+    glyph.Size=UDim2.fromOffset(16,16)
+    glyph.ZIndex=popout.ZIndex+1
+    ui.art.draw(glyph,"000000000000000000000000000000000000000000000000000000000000000000000affffffa000000000000afffffff0000000000000001cfff000000000000001cfcff0000008bbb8001cfc1ff000000bebb801cfc10ff000000bb0001cfc100ff000000bb001cfc1000aa000000bb00bfc1000000000000bb00ab10880000000000bb000000bb0000000000bb000000bb0000000000bebbbbbbeb00000000008bbbbbbbb80000000000000000000000000000000000000000000000000000000000000000000",20,false,glyph.ZIndex+1)
     on(popout.Activated,function()
         if detached then moveBack() else moveOut() end
     end)
