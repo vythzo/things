@@ -7350,8 +7350,12 @@ do
     end
     R.refresh()
 
-    -- [JM-DOC] Seleção manual pelo cursor; contorno local, temporário e sem atravessar paredes.
+    -- [JM-DOC] Seleção manual pelo cursor; considera personagens replicados, inclusive atrás do cenário.
     local mouse=player:GetMouse()
+    local pickParams=RaycastParams.new()
+    pickParams.FilterType=Enum.RaycastFilterType.Include
+    pickParams.IgnoreWater=true
+    pickParams.RespectCanCollide=false
     local hoverHighlight
     local hoverPlayer
     local function clearPickHighlight()
@@ -7373,18 +7377,23 @@ do
     end
     local function playerUnderMouse()
         if not S.PickingPlayer or closed or not S.WindowFocused or S.MenuOpen or GuiService.MenuIsOpen or UIS:GetFocusedTextBox() or overMenu() then return nil end
-        local node=mouse.Target
-        while node and node~=workspace do
-            if node:IsA("Model") then
-                local other=Players:GetPlayerFromCharacter(node)
-                if other then
-                    local hum=node:FindFirstChildOfClass("Humanoid")
-                    if other~=player and other.Parent==Players and other.Character==node and hum and hum.Health>0 then
-                        return other
-                    end
-                    return nil
-                end
+        -- O raio de seleção consulta apenas personagens vivos de outros jogadores.
+        local characters,owners={},{}
+        for _,other in ipairs(Players:GetPlayers()) do
+            local char=other.Character
+            local hum=char and char:FindFirstChildOfClass("Humanoid")
+            if other~=player and char and char:IsDescendantOf(workspace) and hum and hum.Health>0 then
+                characters[#characters+1]=char
+                owners[char]=other
             end
+        end
+        if #characters==0 then return nil end
+        pickParams.FilterDescendantsInstances=characters
+        local ray=mouse.UnitRay
+        local hit=workspace:Raycast(ray.Origin,ray.Direction*15000,pickParams)
+        local node=hit and hit.Instance
+        while node and node~=workspace do
+            if owners[node] then return owners[node] end
             node=node.Parent
         end
         return nil
@@ -7423,7 +7432,7 @@ do
         hoverHighlight=Instance.new("Highlight")
         hoverHighlight.Name="JamersonManualPlayerSelection"
         hoverHighlight.Adornee=other.Character
-        hoverHighlight.DepthMode=Enum.HighlightDepthMode.Occluded
+        hoverHighlight.DepthMode=Enum.HighlightDepthMode.AlwaysOnTop
         hoverHighlight.FillTransparency=1
         hoverHighlight.OutlineColor=Color3.fromRGB(255,50,50)
         hoverHighlight.OutlineTransparency=0
