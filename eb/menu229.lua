@@ -7389,7 +7389,7 @@ do
             if R.refresh then R.refresh() end
             if notify and ui.notifyCourse then
                 local enabled=S[key]
-                local name=key=="AimAssist" and "Aim Assist" or key=="ClearSight" and "Visão Limpa" or "Overlay"
+                local name=key=="AimAssist" and "Aim Assist" or key=="ClearSight" and "Wallcheck" or "Overlay"
                 local message=enabled and "Ativado" or "Desativado"
                 local color=enabled and Color3.fromRGB(123,245,155) or Color3.fromRGB(245,125,135)
                 ui.notifyCourse(name,message,enabled,color)
@@ -7599,7 +7599,7 @@ do
         table.insert(R.choices,choice)
     end
     local tracking=card(3,"RASTREAMENTO")
-    toggle(tracking,"ClearSight","Visão Limpa").Name="CombatClearSight"
+    toggle(tracking,"ClearSight","Wallcheck").Name="CombatClearSight"
     text(tracking,"Pausa a mira se houver um obstáculo entre a câmera e o alvo.",30,11,dim,false)
     slider(tracking,"Alcance máximo (studs)","MaxRange",50,2000,1,function(v)
         return tostring(v).." studs"
@@ -8479,7 +8479,7 @@ do
             S.LastTarget=nil
             if R.trackingState~="blocked" then
                 R.trackingState="blocked"
-                R.stateLabel.Text="Visão Limpa • Mira pausada por obstáculo"
+                R.stateLabel.Text="Wallcheck • Mira pausada por obstáculo"
             end
             return
         end
