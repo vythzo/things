@@ -9435,7 +9435,10 @@ do
         end
     end
     local expandedCourse=nil
-    local settingsCourse=1
+    local settingsCourse=nil
+    local displayedSettings=nil
+    local settingsBusy=false
+    local settingsArrows={}
     local courseButtons,settingsButtons,courseArrows={},{},{}
     local variantPanel,variantHeading
     local entries,byId={},{}
@@ -9452,6 +9455,7 @@ do
     local slotViews={}
     local chooseConnections={}
     local message=label("Selecione um percurso e sua variante.",14,217,436,13,10,muted,page)
+    local configMessage=label("",14,262,436,16,10,muted,ui.settingsPage)
     local action=Instance.new("TextButton",gui)
     action.Name="ParkourAction"
     action.AnchorPoint=Vector2.new(0.5,1)
@@ -10127,27 +10131,87 @@ do
         end
 
     end
-    -- [JM-DOC] Seletor de percurso à esquerda e gravações da variante à direita.
     ui.surface(ui.settingsPage,0,0,464,286,nil,10,true)
-    label("Vínculos de TAS",14,7,214,24,15,nil,ui.settingsPage).Font=Enum.Font.GothamBold
-    local linkedLabel=label("",336,7,114,24,11,muted,ui.settingsPage)
-    linkedLabel.Name="TASLinkedCount"
+    label("VÍNCULOS DE TAS",14,6,280,20,13,nil,ui.settingsPage)
+    local linkedLabel=label("0/22 vinculados",298,6,152,20,10,muted,ui.settingsPage)
     linkedLabel.TextXAlignment=Enum.TextXAlignment.Right
-    local progress=ui.surface(ui.settingsPage,242,18,94,4,Color3.fromRGB(58,58,63),2)
-    local linkedFill=ui.surface(progress,0,0,0,4,Color3.fromRGB(222,222,228),2)
-    linkedFill.Name="TASLinkedProgress"
-    ui.surface(ui.settingsPage,14,38,436,1,Color3.fromRGB(52,52,56))
-    label("PERCURSOS",15,44,126,17,10,muted,ui.settingsPage).Font=Enum.Font.GothamBold
-    label("VARIANTES",170,44,76,17,10,muted,ui.settingsPage).Font=Enum.Font.GothamBold
-    local configMessage=label("",248,44,202,17,10,muted,ui.settingsPage)
-    configMessage.TextXAlignment=Enum.TextXAlignment.Right
-    local settingsGrid=ui.surface(ui.settingsPage,14,66,436,206)
-    settingsGrid.Name="TASBindings"
+    local settingsGrid=Instance.new("Frame",ui.settingsPage)
+    settingsGrid.Position=UDim2.fromOffset(14,30)
+    settingsGrid.Size=UDim2.fromOffset(436,220)
     settingsGrid.BackgroundTransparency=1
-    ui.surface(settingsGrid,141,0,1,206,Color3.fromRGB(52,52,56))
-    local selectionBar=ui.surface(settingsGrid,0,7,3,17,Color3.fromRGB(236,236,240),2)
-    selectionBar.Name="TASCourseIndicator"
-    selectionBar.ZIndex=4
+    local grid=ui.surface(settingsGrid,0,0,436,110,Color3.fromRGB(38,38,38),8,true)
+    grid.Visible=false
+    grid.ClipsDescendants=true
+    grid.Size=UDim2.fromOffset(436,0)
+    local variantConfigTitle=label("",10,3,280,18,10,muted,grid)
+    local variantCountLabel=label("",290,3,136,18,10,muted,grid)
+    variantCountLabel.TextXAlignment=Enum.TextXAlignment.Right
+    local settingsGeneration=0
+    -- [JM-DOC] Reorganiza as linhas da página de configurações.
+    local function layoutSettings(instant)
+        settingsGeneration=settingsGeneration+1
+        local generation=settingsGeneration
+        local desired=settingsCourse
+        local function valid()
+            return not closed and generation==settingsGeneration and grid.Parent~=nil
+        end
+        local function moveRows(course,duration)
+            local expandedRow=course and math.floor((course-1)/2)
+            for i=1,#courses do
+                local row=math.floor((i-1)/2)
+                local target=UDim2.fromOffset(((i-1)%2)*220,row*32+(expandedRow and row>expandedRow and 116 or 0))
+                if instant then
+                    settingsButtons[i].Position=target
+                else
+                    ui.tween(settingsButtons[i],duration,{Position=target},"settingsRowMotion"..i)
+                end
+            end
+        end
+        local function finish()
+            if not valid() then return end
+            settingsBusy=false
+            if updateSlots then updateSlots() end
+        end
+        local function openDesired()
+            if not valid() then return end
+            displayedSettings=desired
+            if not desired then
+                grid.Visible=false
+                finish()
+                return
+            end
+            grid.Position=UDim2.fromOffset(0,math.floor((desired-1)/2)*32+31)
+            grid.Size=UDim2.fromOffset(436,0)
+            variantConfigTitle.Text="VARIANTES  •  "..string.upper(courses[desired])
+            grid.Visible=true
+            if updateSlots then updateSlots() end
+            moveRows(desired,0.24)
+            local tween=ui.tween(grid,0.24,{Size=UDim2.fromOffset(436,110)},"settingsVariantMotion")
+            tween.Completed:Once(function(state)
+                if state==Enum.PlaybackState.Completed then finish() end
+            end)
+        end
+        if instant then
+            moveRows(nil,0)
+            displayedSettings=nil
+            settingsBusy=false
+            grid.Visible=false
+            return
+        end
+        settingsBusy=true
+        if updateSlots then updateSlots() end
+        if grid.Visible then
+            moveRows(nil,0.16)
+            local tween=ui.tween(grid,0.16,{Size=UDim2.fromOffset(436,0)},"settingsVariantMotion")
+            tween.Completed:Once(function(state)
+                if state~=Enum.PlaybackState.Completed or not valid() then return end
+                grid.Visible=false
+                openDesired()
+            end)
+        else
+            openDesired()
+        end
+    end
     local chooser=Instance.new("CanvasGroup",panel)
     chooser.Name="CourseDropdown"
     chooser.BackgroundColor3=Color3.fromRGB(25,25,27)
@@ -10163,6 +10227,7 @@ do
     dropdownStroke.Transparency=0.35
     local list=Instance.new("ScrollingFrame",chooser)
     list.Position=UDim2.fromOffset(5,5)
+    list.Size=UDim2.fromOffset(206,112)
     list.BackgroundTransparency=1
     list.BorderSizePixel=0
     list.ScrollBarThickness=3
@@ -10252,23 +10317,25 @@ do
         if not ok then warn("[Jamerson] Falha ao carregar vinculos: "..tostring(problem)) end
     end
     updateSlots=function()
-        local linked,total=0,0
+        local linked=0
         for i=1,#names do
             if courseOf[i]>4 and variantOf[i]==2 then continue end
             local entry=byId[slots[i]]
             local view=slotViews[i]
-            total=total+1
             if entry then linked=linked+1 end
-            local missing=not entry and slots[i]~=""
-            view.record.Text=entry and entry.name or (missing and "Gravação indisponível" or "Vincular TAS")
-            view.record.TextColor3=missing and Color3.fromRGB(231,177,127) or muted
-            view.duration.Text=entry and type(entry.duration)=="number" and (string.format("%.1f s",entry.duration):gsub("%.",",")) or ""
-            slotButtons[i].Visible=courseOf[i]==settingsCourse
+            view.record.Text=entry and entry.name or (slots[i]~="" and "Gravação indisponível" or "")
+            view.record.TextColor3=entry and Color3.fromRGB(190,190,190) or muted
+            view.record.Visible=courseOf[i]==displayedSettings and slots[i]~=""
+            slotButtons[i].BackgroundColor3=Color3.fromRGB(48,48,48)
+            slotButtons[i].BackgroundTransparency=0.24
+            slotButtons[i].TextColor3=entry and Color3.fromRGB(238,238,240) or Color3.fromRGB(136,136,144)
             local title=variants[variantOf[i]]
             runButtons[i].Text=activeSlot==i and (mode=="align" or mode=="replay") and "Parar "..title or selectionRequest and selectionRequest.slot==i and "Carregando..." or selectedSlot==i and "Cancelar "..title or title
             runButtons[i].TextColor3=entry and Color3.fromRGB(238,238,240) or Color3.fromRGB(136,136,144)
             runButtons[i].Visible=courseOf[i]==displayedCourse
             runButtons[i].Active=not courseLayoutBusy and courseOf[i]==displayedCourse
+            slotButtons[i].Visible=courseOf[i]==displayedSettings
+            slotButtons[i].Active=not settingsBusy and courseOf[i]==displayedSettings
         end
         for course=1,#courses do
             local count=0
@@ -10288,22 +10355,21 @@ do
                 courseButtons[course]:SetAttribute("ExpandedVisual",highlighted)
                 ui.tween(courseButtons[course],0.18,{BackgroundColor3=highlighted and Color3.fromRGB(66,66,70) or Color3.fromRGB(48,48,48)},"courseHighlight"..course)
             end
-            local item=settingsButtons[course]
-            local chosen=settingsCourse==course
-            item.count.Text=tostring(count).."/"..(course<=4 and "4" or "3")
-            if item.selected~=chosen then
-                item.selected=chosen
-                item.title.Font=chosen and Enum.Font.GothamBold or Enum.Font.GothamMedium
-                item.title.TextColor3=chosen and Color3.fromRGB(247,247,250) or Color3.fromRGB(195,195,202)
-                item.count.TextColor3=chosen and Color3.fromRGB(226,226,232) or muted
-                ui.tween(item.tab,0.15,{BackgroundTransparency=chosen and 0.12 or 0.84},"settingsHighlight"..course)
+            settingsButtons[course].Text=courses[course]
+            local settingHighlighted=settingsCourse==course
+            local settingArrow=settingsArrows[course]
+            local settingRotation=settingHighlighted and 180 or 0
+            if settingArrow:GetAttribute("TargetRotation")~=settingRotation then
+                settingArrow:SetAttribute("TargetRotation",settingRotation)
+                ui.tween(settingArrow,0.18,{Rotation=settingRotation},"settingsExpandArrow"..course)
             end
+            if settingsButtons[course]:GetAttribute("ExpandedVisual")~=settingHighlighted then
+                settingsButtons[course]:SetAttribute("ExpandedVisual",settingHighlighted)
+                ui.tween(settingsButtons[course],0.18,{BackgroundColor3=settingHighlighted and Color3.fromRGB(66,66,70) or Color3.fromRGB(48,48,48)},"settingsHighlight"..course)
+            end
+            if displayedSettings==course then variantCountLabel.Text=tostring(count).."/"..(course<=4 and "4" or "3").." vinculados" end
         end
-        local caption=tostring(linked).."/"..total.." vinculados"
-        if linkedLabel.Text~=caption then
-            linkedLabel.Text=caption
-            ui.tween(linkedFill,0.22,{Size=UDim2.new(linked/total,0,1,0)},"tasLinkedProgress")
-        end
+        linkedLabel.Text=tostring(linked).."/22 vinculados"
     end
     -- [JM-DOC] Limpa as linhas da lista de seleção.
     local function clearRows()
@@ -10329,7 +10395,7 @@ do
             clearRows()
             return
         end
-        dropdownTween=ui.tweenService:Create(chooser,TweenInfo.new(0.16,Enum.EasingStyle.Quad,Enum.EasingDirection.InOut),{Size=UDim2.fromOffset(chooser.Size.X.Offset,0),GroupTransparency=1})
+        dropdownTween=ui.tweenService:Create(chooser,TweenInfo.new(0.16,Enum.EasingStyle.Quad,Enum.EasingDirection.InOut),{Size=UDim2.fromOffset(216,0),GroupTransparency=1})
         dropdownTween.Completed:Once(function(state)
             if not closed and generation==dropdownGeneration and state==Enum.PlaybackState.Completed then
                 chooser.Visible=false
@@ -10348,8 +10414,7 @@ do
         local saved=saveSlots()
         closeChooser(false)
         updateSlots()
-        configMessage.TextColor3=saved and muted or Color3.fromRGB(241,146,135)
-        configMessage.Text=saved and "Vínculo salvo." or "Falha ao salvar • Só nesta sessão"
+        configMessage.Text=saved and "Vínculo salvo." or "Configurado nesta sessão | Falha ao salvar."
         if saved then task.delay(2.5,function() if configMessage.Parent and configMessage.Text=="Vínculo salvo." then configMessage.Text="" end end) end
     end
     -- [JM-DOC] Preenche a lista de gravações disponíveis para escolha.
@@ -10400,58 +10465,62 @@ do
         local factor=math.max(ui.scale.Scale,0.01)
         local b=slotButtons[i]
         local pos=(b.AbsolutePosition-panel.AbsolutePosition)/factor
-        local width=math.round(b.AbsoluteSize.X/factor)
-        local x=math.clamp(pos.X,4,ui.full.X-width-4)
-        local bottom=pos.Y+b.AbsoluteSize.Y/factor+4
-        local below=bottom+height<=ui.full.Y-8
-        chooser.AnchorPoint=Vector2.new(0,below and 0 or 1)
-        chooser.Position=UDim2.fromOffset(x,below and bottom or pos.Y-4)
-        chooser.Size=UDim2.fromOffset(width,0)
-        list.Size=UDim2.fromOffset(width-10,height-10)
+        local x=math.clamp(pos.X,4,ui.full.X-220)
+        local y=pos.Y
+        chooser.AnchorPoint=Vector2.new(0,1)
+        chooser.Position=UDim2.fromOffset(x,y-4)
+        chooser.Size=UDim2.fromOffset(216,0)
+        list.Size=UDim2.fromOffset(206,height-10)
         chooser.GroupTransparency=1
         chooser.Visible=true
         ui.tween(arrows[i],0.19,{Rotation=180},"courseArrow"..i)
-        dropdownTween=ui.tweenService:Create(chooser,TweenInfo.new(0.23,Enum.EasingStyle.Quart,Enum.EasingDirection.Out),{Size=UDim2.fromOffset(width,height),GroupTransparency=0})
+        dropdownTween=ui.tweenService:Create(chooser,TweenInfo.new(0.23,Enum.EasingStyle.Quart,Enum.EasingDirection.Out),{Size=UDim2.fromOffset(216,height),GroupTransparency=0})
         dropdownTween:Play()
     end
     for course=1,#courses do
-        local y=(course-1)*35
-        local tab=button("",0,y,128,31,function()
+        settingsButtons[course]=button(courses[course],((course-1)%2)*220,math.floor((course-1)/2)*32,216,27,function()
             closeChooser(true)
-            if settingsCourse==course then return end
-            settingsCourse=course
-            ui.tween(selectionBar,0.18,{Position=UDim2.fromOffset(0,y+7)},"tasBindingSelection")
-            updateSlots()
+            if settingsCourse==course then settingsCourse=nil else settingsCourse=course end
+            layoutSettings()
         end,false,settingsGrid)
-        tab.Name="TASCourse"..course
-        tab.BackgroundColor3=Color3.fromRGB(58,58,63)
-        tab.BackgroundTransparency=course==settingsCourse and 0.12 or 0.84
-        local title=label(courses[course],11,0,77,31,12,nil,tab)
-        local count=label("",88,0,30,31,10,muted,tab)
-        count.TextXAlignment=Enum.TextXAlignment.Right
-        settingsButtons[course]={tab=tab,title=title,count=count}
+        settingsButtons[course].Font=Enum.Font.GothamBold
+        local arrow=Instance.new("Frame",settingsButtons[course])
+        arrow.Name="ExpandIcon"
+        arrow.AnchorPoint=Vector2.new(0.5,0.5)
+        arrow.Position=UDim2.new(1,-16,0.5,0)
+        arrow.Size=UDim2.fromOffset(16,16)
+        arrow.BackgroundTransparency=1
+        arrow.ZIndex=settingsButtons[course].ZIndex+1
+        for j=1,2 do
+            local line=Instance.new("Frame",arrow)
+            line.AnchorPoint=Vector2.new(0.5,0.5)
+            line.Position=UDim2.fromOffset(j==1 and 5.5 or 10.5,8)
+            line.Size=UDim2.fromOffset(8,3)
+            line.BackgroundColor3=Color3.fromRGB(156,156,163)
+            line.BorderSizePixel=0
+            line.Rotation=j==1 and 45 or -45
+            line.ZIndex=arrow.ZIndex+1
+            Instance.new("UICorner",line).CornerRadius=UDim.new(0.5,0)
+        end
+        settingsArrows[course]=arrow
     end
     for i=1,#names do
-        local tower=courseOf[i]>4
+        if courseOf[i]>4 and variantOf[i]==2 then continue end
         local v=variantOf[i]
-        if tower and v==2 then continue end
-        local orderIndex=tower and v>2 and v-1 or v
-        local h=tower and 64 or 47
-        local y=(orderIndex-1)*(tower and 71 or 53)
-        local card=button("",156,y,280,h,function() showChoices(i) end,false,settingsGrid)
-        card.Name="TASBinding"..i
-        card.Visible=false
-        card.BackgroundColor3=Color3.fromRGB(46,46,50)
-        card.BackgroundTransparency=0.22
-        slotButtons[i]=card
-        local top=math.floor((h-34)/2)
-        label(variants[v],12,top,167,18,12,nil,card).Font=Enum.Font.GothamBold
-        local record=label("",12,top+18,228,16,11,muted,card)
-        record.Name="Recording"
-        local duration=label("",181,top,63,18,10,muted,card)
-        duration.TextXAlignment=Enum.TextXAlignment.Right
-        duration.Name="Duration"
-        slotViews[i]={record=record,duration=duration}
+        local x=10+(((courseOf[i]>4 and v>2 and v-1 or v)-1)%2)*210
+        local y=23+math.floor(((courseOf[i]>4 and v>2 and v-1 or v)-1)/2)*42
+        slotButtons[i]=button(variants[v],x,y,206,27,function() if not settingsBusy then showChoices(i) end end,false,grid)
+        local card=slotButtons[i]
+        card.BackgroundColor3=Color3.fromRGB(48,48,48)
+        card.BackgroundTransparency=0.24
+        card.Font=Enum.Font.GothamBold
+        card.TextColor3=muted
+        card.ClipsDescendants=true
+        local record=label("",x+4,y+27,198,12,9,muted,grid)
+        record.Visible=false
+        record.TextXAlignment=Enum.TextXAlignment.Center
+        record.Active=false
+        slotViews[i]={record=record}
         local arrow=Instance.new("Frame",slotButtons[i])
         arrow.AnchorPoint=Vector2.new(0.5,0.5)
         arrow.Position=UDim2.new(1,-15,0.5,0)
@@ -10591,6 +10660,7 @@ do
         for _,c in ipairs(chooseConnections) do c:Disconnect() end
     end)
     layoutCourses(true)
+    layoutSettings(true)
     updateSlots()
 end
 -- [JM-DOC] =============================================================
