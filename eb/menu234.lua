@@ -1876,7 +1876,7 @@ function Optimization.mount(host,saved,onPreference,onLiteMode,onCard)
     do
         -- Uma máscara por personagem. Clones podem ser ocultos ou simplificados.
         local collection=game:GetService("CollectionService")
-        local masks,bindings={},{}
+        local masks,bindings,playerNames={},{},{}
         local hideAll,radius,clones=false,0,false
         local joined,leaving,pulse
         local function restore(state,obj)
@@ -2000,8 +2000,9 @@ function Optimization.mount(host,saved,onPreference,onLiteMode,onCard)
         end
         local function bind(other)
             if bindings[other] then return end
-            local b={}
+            local b={name=other.Name:lower()}
             bindings[other]=b
+            playerNames[b.name]=other
             local function spawned(character)
                 if bindings[other]~=b then return end
                 if b.character~=character then reveal(b.character,"player") end
@@ -2025,6 +2026,7 @@ function Optimization.mount(host,saved,onPreference,onLiteMode,onCard)
             local b=bindings[other]
             if not b then return end
             bindings[other]=nil
+            if playerNames[b.name]==other then playerNames[b.name]=nil end
             b.spawn:Disconnect()
             b.despawn:Disconnect()
             reveal(b.character,"player")
@@ -2072,8 +2074,7 @@ function Optimization.mount(host,saved,onPreference,onLiteMode,onCard)
             local part=model:FindFirstChild(key)
             return part and part:IsA("BasePart")
         end
-        local function markedClone(obj)
-            local name=normalized(obj.Name)
+        local function markedClone(obj,name)
             if cloneNames[name] or name:match("^playerclone%d+$") or name:match("^avatarclone%d+$") or name:match("^characterclone%d+$") or name:match("^clone%d+$") then return true end
             for _,key in ipairs(cloneAttributes) do
                 if obj:GetAttribute(key)==true then return true end
@@ -2087,25 +2088,29 @@ function Optimization.mount(host,saved,onPreference,onLiteMode,onCard)
             if not model:IsDescendantOf(workspace) or not hasPart(model,"Head") then return false end
             if not (hasPart(model,"HumanoidRootPart") or hasPart(model,"Torso") or hasPart(model,"UpperTorso") or hasPart(model,"LowerTorso")) then return false end
             if not (model:FindFirstChildOfClass("Humanoid") or model:FindFirstChildOfClass("AnimationController")) then return false end
-            local marked=false
+            local marked=playerNames[model.Name:lower()]~=nil
             local node=model
             while node and node~=workspace do
                 if node:IsA("Camera") or node:IsA("Tool") or node.Name=="TASV8_StartPoint" or node.Name=="JamersonTASGhost" then return false end
                 local name=normalized(node.Name)
                 if name=="npc" or name=="npcs" or node:GetAttribute("IsNPC")==true or collection:HasTag(node,"NPC") then return false end
                 if node:IsA("Model") and Players:GetPlayerFromCharacter(node) then return false end
-                if markedClone(node) then marked=true end
+                if not marked and markedClone(node,name) then marked=true end
                 node=node.Parent
             end
-            for _,other in ipairs(Players:GetPlayers()) do
+            if not marked then return false end
+            -- Reutiliza os jogadores já observados, sem recriar a lista por clone.
+            for other in pairs(bindings) do
                 local char=other.Character
                 if char and (char==model or char:IsDescendantOf(model) or model:IsDescendantOf(char)) then return false end
-                if model.Name:lower()==other.Name:lower() then marked=true end
             end
-            return marked
+            return true
         end
-        local pending,watchers={},{}
+        local watchers,pending,jobs={},{},{}
+        local first,last=1,0
+        local initial,cursor=nil,1
         local generation,scheduled=0,false
+        local CLONE_SLICE=0.0025
         local queue
         local function refresh(model)
             if not isClone(model) then reveal(model,"clone"); return end
@@ -2125,25 +2130,53 @@ function Optimization.mount(host,saved,onPreference,onLiteMode,onCard)
             list[#list+1]=model.AncestryChanged:Connect(recheck)
             list[#list+1]=model.ChildRemoved:Connect(recheck)
         end
-        queue=function(model)
-            if not clones or not model or not model:IsA("Model") then return end
-            pending[model]=true
+        -- Agrupa os eventos do mesmo rig no ciclo atual. Novos clones têm
+        -- prioridade sobre a varredura inicial, sem espera fixa ou loop ocioso.
+        local function processClones(token)
+            while clones and generation==token do
+                local deadline=os.clock()+CLONE_SLICE
+                repeat
+                    if first<=last then
+                        local index=first
+                        local model=jobs[index]
+                        jobs[index]=nil
+                        first=index+1
+                        if pending[model]==index then
+                            pending[model]=nil
+                            refresh(model)
+                        end
+                    elseif initial then
+                        local limit=math.min(cursor+127,#initial)
+                        while cursor<=limit do
+                            local obj=initial[cursor]
+                            cursor+=1
+                            if obj:IsA("Model") and not masks[obj] and obj:FindFirstChild("Head") then
+                                refresh(obj)
+                                if os.clock()>=deadline then break end
+                            end
+                        end
+                        if cursor>#initial then initial=nil end
+                    end
+                    if first>last and not initial then
+                        first,last=1,0
+                        scheduled=false
+                        return
+                    end
+                until os.clock()>=deadline
+                RunService.Heartbeat:Wait()
+            end
+        end
+        local function scheduleClones()
             if scheduled then return end
             scheduled=true
-            local token=generation
-            task.delay(0.1,function()
-                local since=os.clock()
-                while clones and token==generation do
-                    local item=next(pending)
-                    if not item then scheduled=false; return end
-                    pending[item]=nil
-                    refresh(item)
-                    if os.clock()-since>=0.0007 then
-                        RunService.Heartbeat:Wait()
-                        since=os.clock()
-                    end
-                end
-            end)
+            task.defer(processClones,generation)
+        end
+        queue=function(model)
+            if not clones or not model or pending[model] or not model:IsA("Model") then return end
+            last+=1
+            jobs[last]=model
+            pending[model]=last
+            scheduleClones()
         end
         function ui.setCloneMode(value)
             if value==clones then return end
@@ -2162,11 +2195,13 @@ function Optimization.mount(host,saved,onPreference,onLiteMode,onCard)
                 for _,c in ipairs(watchers) do c:Disconnect() end
                 table.clear(watchers)
                 table.clear(pending)
+                table.clear(jobs)
+                first,last=1,0
+                initial=nil
                 scheduled=false
                 for model,state in pairs(masks) do if state.kind=="clone" then reveal(model,"clone") end end
                 return
             end
-            local token=generation
             watchers[1]=workspace.DescendantAdded:Connect(function(obj)
                 if obj:IsA("Model") then queue(obj)
                 elseif obj:IsA("Humanoid") or obj:IsA("AnimationController") or obj.Name=="Head" or obj.Name=="HumanoidRootPart" or obj.Name=="Torso" or obj.Name=="UpperTorso" or obj.Name=="LowerTorso" then
@@ -2190,19 +2225,8 @@ function Optimization.mount(host,saved,onPreference,onLiteMode,onCard)
                 watchers[#watchers+1]=collection:GetInstanceAddedSignal(tag):Connect(recheckTagged)
                 watchers[#watchers+1]=collection:GetInstanceRemovedSignal(tag):Connect(recheckTagged)
             end
-            local initial=ui.mapSnapshot()
-            task.defer(function()
-                if not clones or generation~=token then return end
-                local since=os.clock()
-                for i,obj in ipairs(initial) do
-                    if obj:IsA("Model") and obj:FindFirstChild("Head") then queue(obj) end
-                    if i%128==0 and os.clock()-since>=0.0006 then
-                        RunService.Heartbeat:Wait()
-                        if not clones or generation~=token then return end
-                        since=os.clock()
-                    end
-                end
-            end)
+            initial,cursor=ui.mapSnapshot(),1
+            scheduleClones()
         end
         function ui.restoreClones() ui.setCloneMode(false) end
     end
