@@ -607,9 +607,8 @@ task.spawn(function()
     local ok,thumbnail=pcall(function() return Players:GetUserThumbnailAsync(player.UserId,Enum.ThumbnailType.HeadShot,Enum.ThumbnailSize.Size100x100) end)
     if ok and ui.avatar.Parent then ui.avatar.Image=thumbnail end
 end)
-ui.pageTitle=label("Parkour",232,67,504,31,21)
+ui.pageTitle=label("Parkour",232,76,504,31,21)
 ui.pageTitle.Font=Enum.Font.GothamBold
-ui.pageHint=label("Gravação e reprodução de percursos",198,99,538,19,12,muted)
 ui.footer=Instance.new("Frame",panel)
 ui.footer.Position=UDim2.fromOffset(198,486)
 ui.footer.Size=UDim2.fromOffset(538,18)
@@ -1091,7 +1090,7 @@ function Optimization.mount(host,saved,onPreference,onLiteMode,onCard)
         list.ScrollBarThickness=3
         list.ScrollBarImageColor3=muted
         list.ScrollingEnabled=true
-        list.CanvasSize=UDim2.fromOffset(0,552)
+        list.CanvasSize=UDim2.fromOffset(0,530)
         list.Parent=page
         cfg.list=list
         local function section(title,y,width)
@@ -1141,8 +1140,7 @@ function Optimization.mount(host,saved,onPreference,onLiteMode,onCard)
         option("postFX","Remover pós-processamento",374)
         section("SISTEMA",417,56)
         option("liteMode","Modo leve do menu",439)
-        label("Verifica as distâncias com menos frequência para poupar CPU.",8,469,430,20,11,muted,list)
-        cfg.reset=buttonAt(list,"ResetOptimization","Restaurar gráficos originais",8,504,431,34)
+        cfg.reset=buttonAt(list,"ResetOptimization","Restaurar gráficos originais",8,482,431,34)
     end
 
     -- Distância, ambiente e clones compartilham a mesma lista, sem reter o mapa em repouso.
@@ -3498,7 +3496,7 @@ local function pauseRecord()
     if ui.clearResumeJumpGuard then ui.clearResumeJumpGuard() end
     ui.stopResumeAnimation()
     if ui.tasAdvanced and ui.showTimelinePreview then ui.showTimelinePreview(#frames) end
-    setStatus(ui.tasAdvanced and "Pausado | Prévia visual, personagem livre" or "Pausado | Retome quando estiver pronto.")
+    setStatus(ui.tasAdvanced and "Pausado | Prévia visual, personagem livre" or "Pausado.")
     update()
     if ui.tasLibraryPending then refreshLibrary() end
 end
@@ -4970,20 +4968,18 @@ do
         end
         local entry=m.header[key]
         if not entry then return end
-        for _,channel in ipairs({"openHeaderIcon","openHeaderScale","openHeaderRotation","openHeaderText","openHeaderHint"}) do
+        for _,channel in ipairs({"openHeaderIcon","openHeaderScale","openHeaderRotation","openHeaderText"}) do
             if ui.tweens[channel] then ui.tweens[channel]:Cancel() end
         end
         entry.group.GroupTransparency=1
         entry.scale.Scale=0.65
         entry.icon.Rotation=-12
-        ui.pageTitle.Position=UDim2.fromOffset(238,67)
+        ui.pageTitle.Position=UDim2.fromOffset(238,76)
         ui.pageTitle.TextTransparency=1
-        ui.pageHint.TextTransparency=1
         m.play(entry.group,0.19,{GroupTransparency=0},"openHeaderIcon")
         m.play(entry.scale,0.27,{Scale=1},"openHeaderScale",0,Enum.EasingStyle.Back)
         m.play(entry.icon,0.27,{Rotation=0},"openHeaderRotation")
-        m.play(ui.pageTitle,0.23,{Position=UDim2.fromOffset(232,67),TextTransparency=0},"openHeaderText",0.025)
-        m.play(ui.pageHint,0.22,{TextTransparency=0},"openHeaderHint",0.075)
+        m.play(ui.pageTitle,0.23,{Position=UDim2.fromOffset(232,76),TextTransparency=0},"openHeaderText",0.025)
     end
     function m.showNav()
         for i,key in ipairs({"Home","Parkour","Parkours","Exercicios","Combat","Volvers","Optimization","Others","Settings"}) do
@@ -5044,7 +5040,6 @@ local function refreshTabs()
     ui.headerLine.Visible=not collapsed
     ui.subtitle.Visible=not collapsed
     ui.pageTitle.Visible=not collapsed
-    ui.pageHint.Visible=not collapsed
     ui.footer.Visible=not collapsed
     ui.footer.Position=UDim2.fromOffset(198,activeTab=="Parkours" and 496 or 486)
     local tabInfo={{ui.homeTab,"Home"},{parkourTab,"Parkour"},{ui.parkoursTab,"Parkours"},{exerciseTab,"Exercicios"},{ui.combatTab,"Combat"},{ui.volversTab,"Volvers"},{ui.optimizationTab,"Optimization"},{ui.othersTab,"Others"},{ui.settingsTab,"Settings"}}
@@ -5056,7 +5051,6 @@ local function refreshTabs()
     local y=ui.openMotion.nav[activeTab].y
     ui.tween(ui.indicator,0.2,{Position=UDim2.fromOffset(5,y+8)},"indicator")
     ui.pageTitle.Text=activeTab=="Home" and "Bem-vindo ao Jamerson's Menu!" or activeTab=="Parkour" and "TAS" or activeTab=="Parkours" and "Parkour" or activeTab=="Settings" and "Configurações" or activeTab=="Optimization" and "Otimização" or activeTab=="Combat" and "Combate" or activeTab=="Volvers" and "Volver's" or activeTab=="Others" and "Outros" or "Exercícios"
-    ui.pageHint.Text=activeTab=="Home" and "Estatísticas da sessão" or activeTab=="Parkour" and "Gravação e reprodução de percursos" or activeTab=="Parkours" and "Selecione os parkours e as torres" or activeTab=="Settings" and "Preferências e vínculos dos percursos" or activeTab=="Optimization" and "Desempenho e recursos do jogo" or activeTab=="Volvers" and "Verificação dos comandos de instrução" or (activeTab=="Combat" or activeTab=="Others") and "" or "Controle de exercícios e tempo de resposta"
     if collapsed then
         for _,entry in pairs(ui.openMotion.header) do entry.group.Visible=false end
     else
@@ -5210,7 +5204,7 @@ do
     for i=1,4 do
         signalBars[i]=ui.surface(capsule,247+(i-1)*5,28-i*4,3,i*4,Color3.fromRGB(65,65,65),1)
     end
-    local card=group(356,226)
+    local card=group(356,206)
     card.Visible=false
     local avatarGroup=Instance.new("Frame",card)
     avatarGroup.Name="AvatarEntrance"
@@ -5297,7 +5291,6 @@ do
     local gameLabel=label("Jogo: ...",26,0,148,28,11,bright,gameCard)
     gameLabel.RichText=true
     local activeLabel=label("●  Nenhuma atividade",16,172,324,20,12,secondaryText,card)
-    local openHint=label("Clique para abrir o menu",16,198,324,17,11,Color3.fromRGB(148,148,155),card)
     local hit=Instance.new("TextButton",mini)
     hit.Name="OpenMenu"
     hit.Size=UDim2.fromScale(1,1)
@@ -5570,7 +5563,7 @@ do
         local widthExpansion=softExpand(p/0.36)
         local heightExpansion=softExpand(p/0.46)
         local compactOpacity=1-ease(p/0.20)
-        local w,h=282+74*widthExpansion,38+188*heightExpansion
+        local w,h=282+74*widthExpansion,38+168*heightExpansion
         mini.Size=UDim2.fromOffset(w,h)
         placeMini(w,h)
         mini.BackgroundTransparency=0.12-0.085*heightExpansion
@@ -5795,7 +5788,7 @@ local function nav(text,y,key)
     connect(b.InputBegan,function(input) ui.openMotion.ripple(b,input) end)
     local header=Instance.new("CanvasGroup",panel)
     header.Name="Header_"..key
-    header.Position=UDim2.fromOffset(198,68)
+    header.Position=UDim2.fromOffset(198,77)
     header.Size=UDim2.fromOffset(30,30)
     header.BackgroundTransparency=1
     header.Visible=false
@@ -5875,8 +5868,7 @@ do
     local seen={}
     local LIMIT=100
     local C={off=Color3.fromRGB(36,36,40),on=Color3.fromRGB(235,235,239),red=Color3.fromRGB(233,113,113)}
-    label("Chat Logs",14,9,94,24,15,nil,page).Font=Enum.Font.GothamBold
-    label("Clique em uma mensagem para copiar",14,38,246,24,10,muted,page)
+    label("Chat Logs",14,10,94,24,15,nil,page).Font=Enum.Font.GothamBold
     local toggle=Instance.new("TextButton",page)
     toggle.Name="PublicChatLogsToggle"
     toggle.Position=UDim2.fromOffset(408,11)
@@ -5888,11 +5880,11 @@ do
     toggle.Modal=false
     Instance.new("UICorner",toggle).CornerRadius=UDim.new(0,12)
     local knob=ui.surface(toggle,3,3,17,17,C.on,9)
-    local status=label("Desativado",111,9,281,24,11,muted,page)
+    local status=label("",108,10,110,24,10,muted,page)
     local list=Instance.new("ScrollingFrame",page)
     list.Name="PublicChatLogs"
-    list.Position=UDim2.fromOffset(14,70)
-    list.Size=UDim2.fromOffset(436,94)
+    list.Position=UDim2.fromOffset(14,46)
+    list.Size=UDim2.fromOffset(436,118)
     list.BackgroundColor3=Color3.fromRGB(20,20,23)
     list.BackgroundTransparency=0.2
     list.BorderSizePixel=0
@@ -5911,13 +5903,10 @@ do
     layout.SortOrder=Enum.SortOrder.LayoutOrder
     layout.Padding=UDim.new(0,5)
     local sequence=0
-    local empty=label("Ative para receber novas mensagens públicas.",0,0,410,25,11,muted,list)
+    local empty=label("Nenhuma mensagem",0,0,410,25,11,muted,list)
     empty.LayoutOrder=-1
-    -- [JM-DOC] Atualiza o texto de estado do histórico de chat.
     local function updateStatus()
-        status.Text=active and "Ativo" or "Desativado"
         empty.Visible=#rows==0
-        empty.Text=active and "Aguardando mensagens públicas..." or "Ative para receber novas mensagens públicas."
     end
     local feedbackId=0
     -- [JM-DOC] Apresenta confirmação visual de uma ação.
@@ -5926,16 +5915,16 @@ do
         local id=feedbackId
         status.Text=value
         task.delay(1.8,function()
-            if id==feedbackId and status.Parent and not closed then updateStatus() end
+            if id==feedbackId and status.Parent and not closed then status.Text="" end
         end)
     end
     -- Alternativa local para ambientes que não disponibilizam a área de transferência.
-    local copyPanel=ui.surface(page,14,70,436,94,Color3.fromRGB(20,20,23),7)
+    local copyPanel=ui.surface(page,14,46,436,118,Color3.fromRGB(20,20,23),7)
     copyPanel.Visible=false
     label("Selecione o texto e copie (Ctrl+C).",9,4,318,23,11,muted,copyPanel)
     local copyScroll=Instance.new("ScrollingFrame",copyPanel)
     copyScroll.Position=UDim2.fromOffset(9,32)
-    copyScroll.Size=UDim2.fromOffset(418,54)
+    copyScroll.Size=UDim2.fromOffset(418,78)
     copyScroll.BackgroundColor3=Color3.fromRGB(33,33,37)
     copyScroll.BorderSizePixel=0
     copyScroll.ScrollBarThickness=4
@@ -5944,7 +5933,7 @@ do
     copyScroll.CanvasSize=UDim2.fromOffset(0,0)
     local copyText=Instance.new("TextBox",copyScroll)
     copyText.Position=UDim2.fromOffset(5,4)
-    copyText.Size=UDim2.new(1,-12,0,46)
+    copyText.Size=UDim2.new(1,-12,0,70)
     copyText.AutomaticSize=Enum.AutomaticSize.Y
     copyText.BackgroundTransparency=1
     copyText.ClearTextOnFocus=false
@@ -5993,12 +5982,12 @@ do
         list.CanvasPosition=Vector2.zero
         updateStatus()
     end
-    button("Copiar tudo",267,38,99,24,function()
+    button("Copiar tudo",222,10,96,24,function()
         local values={}
         for _,entry in ipairs(rows) do values[#values+1]=entry.row.Text end
         copy(table.concat(values,"\n"),"Histórico copiado")
     end,false,page)
-    button("Limpar",371,38,79,24,clearLogs,false,page)
+    button("Limpar",324,10,70,24,clearLogs,false,page)
     -- [JM-DOC] Adiciona uma mensagem pública ao histórico local.
     local function append(message)
         if not active or closed then return end
@@ -6060,7 +6049,7 @@ do
         if value then
             local ok,signal=pcall(function() return game:GetService("TextChatService").MessageReceived end)
             if not ok or not signal then
-                status.Text="Chat público indisponível"
+                feedback("Chat indisponível")
                 return
             end
             active=true
@@ -6420,7 +6409,7 @@ do
     timer.Font=Enum.Font.GothamBold
     local count=label("0 frames",192,32,98,19,10,muted,dock)
     count.TextXAlignment=Enum.TextXAlignment.Right
-    local hint=label("Posicione-se e clique em Novo.",14,135,278,26,10,Color3.fromRGB(185,185,194),dock)
+    local hint=label("Pronto para gravar.",14,135,278,26,10,Color3.fromRGB(185,185,194),dock)
     hint.TextWrapped=true
     hint.TextTruncate=Enum.TextTruncate.None
     local running=false
@@ -6602,12 +6591,12 @@ do
         elseif os.clock()<noteUntil then hint.Text=note
         elseif record then hint.Text="Gravando seu percurso..."
         elseif ui.ghostActive then hint.Text="Fantasma reproduzindo | Personagem livre."
-        elseif paused then hint.Text=ui.tasAdvanced and "Timeline visual | Vá até o fantasma para retomar." or "Pausado | Retome quando estiver pronto."
+        elseif paused then hint.Text=ui.tasAdvanced and "Timeline visual | Vá até o fantasma para retomar." or "Pausado."
         elseif mode=="align" or mode=="replay" then hint.Text=status.Text
         elseif #frames>=2 and not ready then hint.Text=reason
-        elseif review then hint.Text=ui.tasAdvanced and "Gravação pronta | Edite ou salve." or "Gravação pronta. Dê um nome e salve."
-        elseif activeSaveId then hint.Text=ui.tasAdvanced and "Gravação salva | Editar preserva o original." or "Gravação salva ou carregada."
-        else hint.Text="Posicione-se e clique em Novo." end
+        elseif review then hint.Text=ui.tasAdvanced and "Gravação pronta | Edite ou salve." or "Gravação pronta."
+        elseif activeSaveId then hint.Text=ui.tasAdvanced and "Gravação salva | Editar preserva o original." or "Gravação carregada."
+        else hint.Text="Pronto para gravar." end
     end
     local function hide()
         if not running or transitioning then return end
@@ -6669,7 +6658,7 @@ do
             draggingTimeline=false
             if ui.tasDiscardRecording() then
                 field.Text=""
-                setNote("Gravação descartada. Clique em Novo para gravar.",3)
+                setNote("Gravação descartada.",3)
             end
             sync(true)
             return
@@ -7907,8 +7896,8 @@ do
         local keysCard=card(5,"TECLAS")
         local hitboxKeys=card(2,"TECLAS",nil,hitboxPage)
         hitboxKeys.Name="HitboxKeys"
-        local help="Clique para configurar • Esc cancela • Backspace limpa"
-        local aimHint=text(keysCard,help,34,10,dim,false)
+        local help="Esc cancela • Backspace limpa"
+        local aimHint=text(keysCard,help,22,10,dim,false)
         local hitboxHint=text(hitboxKeys,help,22,10,dim,false)
         R.shortcutHints={}
         for _,entry in ipairs(shortcuts) do
@@ -8356,7 +8345,7 @@ do
             stateLabel.Text="Mira pronta: segure "..S.AimKey.Name.."."
         end
         if S.AimAssist and not S.SelectedPlayer then
-            stateLabel.Text="Escolha um jogador pelo mouse ou pela lista."
+            stateLabel.Text="Nenhum jogador selecionado."
         end
     end
     R.refresh=function()
@@ -8835,7 +8824,7 @@ do
             if R.trackingState~="waiting" then
                 R.trackingState="waiting"
                 R.stateLabel.Text=selected and ("Aguardando "..selected.Name.." ficar disponível.")
-                    or "Selecione um jogador para fixar a mira."
+                    or "Nenhum jogador selecionado."
             end
             return
         end
@@ -8949,7 +8938,7 @@ do
                 if entry.id==id then ui.savePreference(entry.pref,shortcutKeys[id] and shortcutKeys[id].Name or ""); break end
             end
             S.BindingShortcut=nil
-            shortcutHint.Text="Atalho salvo • Esc cancela • Backspace limpa"
+            shortcutHint.Text="Atalho salvo."
             R.refresh()
             return
         end
@@ -9389,10 +9378,7 @@ do
         end
     end
     local expandedCourse=nil
-    local settingsCourse=nil
-    local displayedSettings=nil
-    local settingsBusy=false
-    local settingsArrows={}
+    local settingsCourse=1
     local courseButtons,settingsButtons,courseArrows={},{},{}
     local variantPanel,variantHeading
     local entries,byId={},{}
@@ -9409,7 +9395,6 @@ do
     local slotViews={}
     local chooseConnections={}
     local message=label("Selecione um percurso e sua variante.",14,217,436,13,10,muted,page)
-    local configMessage=label("",14,262,436,16,10,muted,ui.settingsPage)
     local action=Instance.new("TextButton",gui)
     action.Name="ParkourAction"
     action.AnchorPoint=Vector2.new(0.5,1)
@@ -10085,87 +10070,27 @@ do
         end
 
     end
+    -- [JM-DOC] Seletor de percurso à esquerda e gravações da variante à direita.
     ui.surface(ui.settingsPage,0,0,464,286,nil,10,true)
-    label("VÍNCULOS DE TAS",14,6,280,20,13,nil,ui.settingsPage)
-    local linkedLabel=label("0/22 vinculados",298,6,152,20,10,muted,ui.settingsPage)
+    label("Vínculos de TAS",14,7,214,24,15,nil,ui.settingsPage).Font=Enum.Font.GothamBold
+    local linkedLabel=label("",336,7,114,24,11,muted,ui.settingsPage)
+    linkedLabel.Name="TASLinkedCount"
     linkedLabel.TextXAlignment=Enum.TextXAlignment.Right
-    local settingsGrid=Instance.new("Frame",ui.settingsPage)
-    settingsGrid.Position=UDim2.fromOffset(14,30)
-    settingsGrid.Size=UDim2.fromOffset(436,220)
+    local progress=ui.surface(ui.settingsPage,242,18,94,4,Color3.fromRGB(58,58,63),2)
+    local linkedFill=ui.surface(progress,0,0,0,4,Color3.fromRGB(222,222,228),2)
+    linkedFill.Name="TASLinkedProgress"
+    ui.surface(ui.settingsPage,14,38,436,1,Color3.fromRGB(52,52,56))
+    label("PERCURSOS",15,44,126,17,10,muted,ui.settingsPage).Font=Enum.Font.GothamBold
+    label("VARIANTES",170,44,76,17,10,muted,ui.settingsPage).Font=Enum.Font.GothamBold
+    local configMessage=label("",248,44,202,17,10,muted,ui.settingsPage)
+    configMessage.TextXAlignment=Enum.TextXAlignment.Right
+    local settingsGrid=ui.surface(ui.settingsPage,14,66,436,206)
+    settingsGrid.Name="TASBindings"
     settingsGrid.BackgroundTransparency=1
-    local grid=ui.surface(settingsGrid,0,0,436,110,Color3.fromRGB(38,38,38),8,true)
-    grid.Visible=false
-    grid.ClipsDescendants=true
-    grid.Size=UDim2.fromOffset(436,0)
-    local variantConfigTitle=label("",10,3,280,18,10,muted,grid)
-    local variantCountLabel=label("",290,3,136,18,10,muted,grid)
-    variantCountLabel.TextXAlignment=Enum.TextXAlignment.Right
-    local settingsGeneration=0
-    -- [JM-DOC] Reorganiza as linhas da página de configurações.
-    local function layoutSettings(instant)
-        settingsGeneration=settingsGeneration+1
-        local generation=settingsGeneration
-        local desired=settingsCourse
-        local function valid()
-            return not closed and generation==settingsGeneration and grid.Parent~=nil
-        end
-        local function moveRows(course,duration)
-            local expandedRow=course and math.floor((course-1)/2)
-            for i=1,#courses do
-                local row=math.floor((i-1)/2)
-                local target=UDim2.fromOffset(((i-1)%2)*220,row*32+(expandedRow and row>expandedRow and 116 or 0))
-                if instant then
-                    settingsButtons[i].Position=target
-                else
-                    ui.tween(settingsButtons[i],duration,{Position=target},"settingsRowMotion"..i)
-                end
-            end
-        end
-        local function finish()
-            if not valid() then return end
-            settingsBusy=false
-            if updateSlots then updateSlots() end
-        end
-        local function openDesired()
-            if not valid() then return end
-            displayedSettings=desired
-            if not desired then
-                grid.Visible=false
-                finish()
-                return
-            end
-            grid.Position=UDim2.fromOffset(0,math.floor((desired-1)/2)*32+31)
-            grid.Size=UDim2.fromOffset(436,0)
-            variantConfigTitle.Text="VARIANTES  •  "..string.upper(courses[desired])
-            grid.Visible=true
-            if updateSlots then updateSlots() end
-            moveRows(desired,0.24)
-            local tween=ui.tween(grid,0.24,{Size=UDim2.fromOffset(436,110)},"settingsVariantMotion")
-            tween.Completed:Once(function(state)
-                if state==Enum.PlaybackState.Completed then finish() end
-            end)
-        end
-        if instant then
-            moveRows(nil,0)
-            displayedSettings=nil
-            settingsBusy=false
-            grid.Visible=false
-            return
-        end
-        settingsBusy=true
-        if updateSlots then updateSlots() end
-        if grid.Visible then
-            moveRows(nil,0.16)
-            local tween=ui.tween(grid,0.16,{Size=UDim2.fromOffset(436,0)},"settingsVariantMotion")
-            tween.Completed:Once(function(state)
-                if state~=Enum.PlaybackState.Completed or not valid() then return end
-                grid.Visible=false
-                openDesired()
-            end)
-        else
-            openDesired()
-        end
-    end
+    ui.surface(settingsGrid,141,0,1,206,Color3.fromRGB(52,52,56))
+    local selectionBar=ui.surface(settingsGrid,0,7,3,17,Color3.fromRGB(236,236,240),2)
+    selectionBar.Name="TASCourseIndicator"
+    selectionBar.ZIndex=4
     local chooser=Instance.new("CanvasGroup",panel)
     chooser.Name="CourseDropdown"
     chooser.BackgroundColor3=Color3.fromRGB(25,25,27)
@@ -10181,7 +10106,6 @@ do
     dropdownStroke.Transparency=0.35
     local list=Instance.new("ScrollingFrame",chooser)
     list.Position=UDim2.fromOffset(5,5)
-    list.Size=UDim2.fromOffset(206,112)
     list.BackgroundTransparency=1
     list.BorderSizePixel=0
     list.ScrollBarThickness=3
@@ -10271,25 +10195,23 @@ do
         if not ok then warn("[Jamerson] Falha ao carregar vinculos: "..tostring(problem)) end
     end
     updateSlots=function()
-        local linked=0
+        local linked,total=0,0
         for i=1,#names do
             if courseOf[i]>4 and variantOf[i]==2 then continue end
             local entry=byId[slots[i]]
             local view=slotViews[i]
+            total=total+1
             if entry then linked=linked+1 end
-            view.record.Text=entry and entry.name or (slots[i]~="" and "Gravação indisponível" or "")
-            view.record.TextColor3=entry and Color3.fromRGB(190,190,190) or muted
-            view.record.Visible=courseOf[i]==displayedSettings and slots[i]~=""
-            slotButtons[i].BackgroundColor3=Color3.fromRGB(48,48,48)
-            slotButtons[i].BackgroundTransparency=0.24
-            slotButtons[i].TextColor3=entry and Color3.fromRGB(238,238,240) or Color3.fromRGB(136,136,144)
+            local missing=not entry and slots[i]~=""
+            view.record.Text=entry and entry.name or (missing and "Gravação indisponível" or "Vincular TAS")
+            view.record.TextColor3=missing and Color3.fromRGB(231,177,127) or muted
+            view.duration.Text=entry and type(entry.duration)=="number" and (string.format("%.1f s",entry.duration):gsub("%.",",")) or ""
+            slotButtons[i].Visible=courseOf[i]==settingsCourse
             local title=variants[variantOf[i]]
             runButtons[i].Text=activeSlot==i and (mode=="align" or mode=="replay") and "Parar "..title or selectionRequest and selectionRequest.slot==i and "Carregando..." or selectedSlot==i and "Cancelar "..title or title
             runButtons[i].TextColor3=entry and Color3.fromRGB(238,238,240) or Color3.fromRGB(136,136,144)
             runButtons[i].Visible=courseOf[i]==displayedCourse
             runButtons[i].Active=not courseLayoutBusy and courseOf[i]==displayedCourse
-            slotButtons[i].Visible=courseOf[i]==displayedSettings
-            slotButtons[i].Active=not settingsBusy and courseOf[i]==displayedSettings
         end
         for course=1,#courses do
             local count=0
@@ -10309,21 +10231,22 @@ do
                 courseButtons[course]:SetAttribute("ExpandedVisual",highlighted)
                 ui.tween(courseButtons[course],0.18,{BackgroundColor3=highlighted and Color3.fromRGB(66,66,70) or Color3.fromRGB(48,48,48)},"courseHighlight"..course)
             end
-            settingsButtons[course].Text=courses[course]
-            local settingHighlighted=settingsCourse==course
-            local settingArrow=settingsArrows[course]
-            local settingRotation=settingHighlighted and 180 or 0
-            if settingArrow:GetAttribute("TargetRotation")~=settingRotation then
-                settingArrow:SetAttribute("TargetRotation",settingRotation)
-                ui.tween(settingArrow,0.18,{Rotation=settingRotation},"settingsExpandArrow"..course)
+            local item=settingsButtons[course]
+            local chosen=settingsCourse==course
+            item.count.Text=tostring(count).."/"..(course<=4 and "4" or "3")
+            if item.selected~=chosen then
+                item.selected=chosen
+                item.title.Font=chosen and Enum.Font.GothamBold or Enum.Font.GothamMedium
+                item.title.TextColor3=chosen and Color3.fromRGB(247,247,250) or Color3.fromRGB(195,195,202)
+                item.count.TextColor3=chosen and Color3.fromRGB(226,226,232) or muted
+                ui.tween(item.tab,0.15,{BackgroundTransparency=chosen and 0.12 or 0.84},"settingsHighlight"..course)
             end
-            if settingsButtons[course]:GetAttribute("ExpandedVisual")~=settingHighlighted then
-                settingsButtons[course]:SetAttribute("ExpandedVisual",settingHighlighted)
-                ui.tween(settingsButtons[course],0.18,{BackgroundColor3=settingHighlighted and Color3.fromRGB(66,66,70) or Color3.fromRGB(48,48,48)},"settingsHighlight"..course)
-            end
-            if displayedSettings==course then variantCountLabel.Text=tostring(count).."/"..(course<=4 and "4" or "3").." vinculados" end
         end
-        linkedLabel.Text=tostring(linked).."/22 vinculados"
+        local caption=tostring(linked).."/"..total.." vinculados"
+        if linkedLabel.Text~=caption then
+            linkedLabel.Text=caption
+            ui.tween(linkedFill,0.22,{Size=UDim2.new(linked/total,0,1,0)},"tasLinkedProgress")
+        end
     end
     -- [JM-DOC] Limpa as linhas da lista de seleção.
     local function clearRows()
@@ -10349,7 +10272,7 @@ do
             clearRows()
             return
         end
-        dropdownTween=ui.tweenService:Create(chooser,TweenInfo.new(0.16,Enum.EasingStyle.Quad,Enum.EasingDirection.InOut),{Size=UDim2.fromOffset(216,0),GroupTransparency=1})
+        dropdownTween=ui.tweenService:Create(chooser,TweenInfo.new(0.16,Enum.EasingStyle.Quad,Enum.EasingDirection.InOut),{Size=UDim2.fromOffset(chooser.Size.X.Offset,0),GroupTransparency=1})
         dropdownTween.Completed:Once(function(state)
             if not closed and generation==dropdownGeneration and state==Enum.PlaybackState.Completed then
                 chooser.Visible=false
@@ -10368,7 +10291,8 @@ do
         local saved=saveSlots()
         closeChooser(false)
         updateSlots()
-        configMessage.Text=saved and "Vínculo salvo." or "Configurado nesta sessão | Falha ao salvar."
+        configMessage.TextColor3=saved and muted or Color3.fromRGB(241,146,135)
+        configMessage.Text=saved and "Vínculo salvo." or "Falha ao salvar • Só nesta sessão"
         if saved then task.delay(2.5,function() if configMessage.Parent and configMessage.Text=="Vínculo salvo." then configMessage.Text="" end end) end
     end
     -- [JM-DOC] Preenche a lista de gravações disponíveis para escolha.
@@ -10419,62 +10343,58 @@ do
         local factor=math.max(ui.scale.Scale,0.01)
         local b=slotButtons[i]
         local pos=(b.AbsolutePosition-panel.AbsolutePosition)/factor
-        local x=math.clamp(pos.X,4,ui.full.X-220)
-        local y=pos.Y
-        chooser.AnchorPoint=Vector2.new(0,1)
-        chooser.Position=UDim2.fromOffset(x,y-4)
-        chooser.Size=UDim2.fromOffset(216,0)
-        list.Size=UDim2.fromOffset(206,height-10)
+        local width=math.round(b.AbsoluteSize.X/factor)
+        local x=math.clamp(pos.X,4,ui.full.X-width-4)
+        local bottom=pos.Y+b.AbsoluteSize.Y/factor+4
+        local below=bottom+height<=ui.full.Y-8
+        chooser.AnchorPoint=Vector2.new(0,below and 0 or 1)
+        chooser.Position=UDim2.fromOffset(x,below and bottom or pos.Y-4)
+        chooser.Size=UDim2.fromOffset(width,0)
+        list.Size=UDim2.fromOffset(width-10,height-10)
         chooser.GroupTransparency=1
         chooser.Visible=true
         ui.tween(arrows[i],0.19,{Rotation=180},"courseArrow"..i)
-        dropdownTween=ui.tweenService:Create(chooser,TweenInfo.new(0.23,Enum.EasingStyle.Quart,Enum.EasingDirection.Out),{Size=UDim2.fromOffset(216,height),GroupTransparency=0})
+        dropdownTween=ui.tweenService:Create(chooser,TweenInfo.new(0.23,Enum.EasingStyle.Quart,Enum.EasingDirection.Out),{Size=UDim2.fromOffset(width,height),GroupTransparency=0})
         dropdownTween:Play()
     end
     for course=1,#courses do
-        settingsButtons[course]=button(courses[course],((course-1)%2)*220,math.floor((course-1)/2)*32,216,27,function()
+        local y=(course-1)*35
+        local tab=button("",0,y,128,31,function()
             closeChooser(true)
-            if settingsCourse==course then settingsCourse=nil else settingsCourse=course end
-            layoutSettings()
+            if settingsCourse==course then return end
+            settingsCourse=course
+            ui.tween(selectionBar,0.18,{Position=UDim2.fromOffset(0,y+7)},"tasBindingSelection")
+            updateSlots()
         end,false,settingsGrid)
-        settingsButtons[course].Font=Enum.Font.GothamBold
-        local arrow=Instance.new("Frame",settingsButtons[course])
-        arrow.Name="ExpandIcon"
-        arrow.AnchorPoint=Vector2.new(0.5,0.5)
-        arrow.Position=UDim2.new(1,-16,0.5,0)
-        arrow.Size=UDim2.fromOffset(16,16)
-        arrow.BackgroundTransparency=1
-        arrow.ZIndex=settingsButtons[course].ZIndex+1
-        for j=1,2 do
-            local line=Instance.new("Frame",arrow)
-            line.AnchorPoint=Vector2.new(0.5,0.5)
-            line.Position=UDim2.fromOffset(j==1 and 5.5 or 10.5,8)
-            line.Size=UDim2.fromOffset(8,3)
-            line.BackgroundColor3=Color3.fromRGB(156,156,163)
-            line.BorderSizePixel=0
-            line.Rotation=j==1 and 45 or -45
-            line.ZIndex=arrow.ZIndex+1
-            Instance.new("UICorner",line).CornerRadius=UDim.new(0.5,0)
-        end
-        settingsArrows[course]=arrow
+        tab.Name="TASCourse"..course
+        tab.BackgroundColor3=Color3.fromRGB(58,58,63)
+        tab.BackgroundTransparency=course==settingsCourse and 0.12 or 0.84
+        local title=label(courses[course],11,0,77,31,12,nil,tab)
+        local count=label("",88,0,30,31,10,muted,tab)
+        count.TextXAlignment=Enum.TextXAlignment.Right
+        settingsButtons[course]={tab=tab,title=title,count=count}
     end
     for i=1,#names do
-        if courseOf[i]>4 and variantOf[i]==2 then continue end
+        local tower=courseOf[i]>4
         local v=variantOf[i]
-        local x=10+(((courseOf[i]>4 and v>2 and v-1 or v)-1)%2)*210
-        local y=23+math.floor(((courseOf[i]>4 and v>2 and v-1 or v)-1)/2)*42
-        slotButtons[i]=button(variants[v],x,y,206,27,function() if not settingsBusy then showChoices(i) end end,false,grid)
-        local card=slotButtons[i]
-        card.BackgroundColor3=Color3.fromRGB(48,48,48)
-        card.BackgroundTransparency=0.24
-        card.Font=Enum.Font.GothamBold
-        card.TextColor3=muted
-        card.ClipsDescendants=true
-        local record=label("",x+4,y+27,198,12,9,muted,grid)
-        record.Visible=false
-        record.TextXAlignment=Enum.TextXAlignment.Center
-        record.Active=false
-        slotViews[i]={record=record}
+        if tower and v==2 then continue end
+        local orderIndex=tower and v>2 and v-1 or v
+        local h=tower and 64 or 47
+        local y=(orderIndex-1)*(tower and 71 or 53)
+        local card=button("",156,y,280,h,function() showChoices(i) end,false,settingsGrid)
+        card.Name="TASBinding"..i
+        card.Visible=false
+        card.BackgroundColor3=Color3.fromRGB(46,46,50)
+        card.BackgroundTransparency=0.22
+        slotButtons[i]=card
+        local top=math.floor((h-34)/2)
+        label(variants[v],12,top,167,18,12,nil,card).Font=Enum.Font.GothamBold
+        local record=label("",12,top+18,228,16,11,muted,card)
+        record.Name="Recording"
+        local duration=label("",181,top,63,18,10,muted,card)
+        duration.TextXAlignment=Enum.TextXAlignment.Right
+        duration.Name="Duration"
+        slotViews[i]={record=record,duration=duration}
         local arrow=Instance.new("Frame",slotButtons[i])
         arrow.AnchorPoint=Vector2.new(0.5,0.5)
         arrow.Position=UDim2.new(1,-15,0.5,0)
@@ -10614,7 +10534,6 @@ do
         for _,c in ipairs(chooseConnections) do c:Disconnect() end
     end)
     layoutCourses(true)
-    layoutSettings(true)
     updateSlots()
 end
 -- [JM-DOC] =============================================================
@@ -11158,7 +11077,7 @@ do
     local sliderKnob=create("Frame",sliderTrack,{AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.new(delayMs/2000,0,0.5,0),Size=UDim2.fromOffset(12,12),BackgroundColor3=C.text,BorderSizePixel=0,ZIndex=3})
     corner(sliderKnob,6)
     create("Frame",exercisePage,{Position=UDim2.fromOffset(14,99),Size=UDim2.fromOffset(436,1),BackgroundColor3=C.line,BorderSizePixel=0})
-    local qstatus=label(allowed and "Desativado" or "Disponivel apenas no mapa EB",14,108,290,22,11,muted,exercisePage)
+    local qstatus=label(allowed and "" or "Disponível apenas no mapa EB",14,108,290,22,11,muted,exercisePage)
     local countLabel=label("",310,108,140,22,11,muted,exercisePage)
     countLabel.Visible=false
     countLabel.TextXAlignment=Enum.TextXAlignment.Right
@@ -11417,7 +11336,7 @@ do
         ui.savePreference("autoExercise",enabled)
         releaseHeld()
         for _,p in pairs(prompts) do p.first=nil end
-        setStatusQTE(enabled and "Aguardando exercício..." or "Desativado")
+        setStatusQTE(enabled and "Aguardando exercício..." or "")
         refresh()
     end
     -- [JM-DOC] Verifica o limite de exercícios configurado.
