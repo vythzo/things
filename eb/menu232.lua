@@ -7486,6 +7486,7 @@ do
         if editable then
             on(valueLabel.FocusLost,function(_,input)
                 if input and input.KeyCode==Enum.KeyCode.Escape then draw(); return end
+                if valueLabel.Text==format(S[key]) then return end
                 local raw=valueLabel.Text:gsub(",",".")
                 local n=tonumber(raw)
                 if n and n>0 and n<=maxVal then
@@ -7502,8 +7503,8 @@ do
             if editable then
                 -- A escala logarítmica reserva mais espaço para ajustes em valores pequenos.
                 local n=minVal*(maxVal/minVal)^ratio
-                local increment=n<20 and step or 1
-                R.setHitboxSize(math.clamp(math.round(n/increment)*increment,minVal,maxVal))
+                local scale=n<20 and 1/step or 1
+                R.setHitboxSize(math.clamp(math.round(n*scale)/scale,minVal,maxVal))
                 draw()
                 return
             end
@@ -7785,7 +7786,9 @@ do
         local switch=toggle(options,"Hitbox","Ativar Hitbox")
         switch.Name="HitboxSwitch"
         local sizeControl=slider(options,"Tamanho (studs)","HitboxSize",0.1,2048,0.1,function(value)
-            return (tostring(value):gsub("%.",","))
+            local digits=string.format("%.6f",value):gsub("0+$",""):gsub("%.$","")
+            if digits=="0" and value>0 then return "<0,000001" end
+            return (digits:gsub("%.",","))
         end)
         local fold=button(heading,"▼",true)
         fold.Name="HitboxCollapse"
