@@ -7781,20 +7781,15 @@ do
     -- [JM-DOC] Hitbox usa os mesmos componentes e a mesma janela do Aim Assist.
     do
         local hitboxPage=combatScroll("HitboxSection")
-        local options,heading=card(1,"MUKA'Z EXPANDER",nil,hitboxPage)
+        local options=card(1,"MUKA'Z EXPANDER",nil,hitboxPage)
         options.Name="HitboxOptions"
         local switch=toggle(options,"Hitbox","Ativar Hitbox")
         switch.Name="HitboxSwitch"
-        local sizeControl=slider(options,"Tamanho (studs)","HitboxSize",0.1,2048,0.1,function(value)
+        slider(options,"Tamanho (studs)","HitboxSize",0.1,2048,0.1,function(value)
             local digits=string.format("%.6f",value):gsub("0+$",""):gsub("%.$","")
             if digits=="0" and value>0 then return "<0,000001" end
             return (digits:gsub("%.",","))
         end)
-        local fold=button(heading,"▼",true)
-        fold.Name="HitboxCollapse"
-        fold.AnchorPoint=Vector2.new(1,0.5)
-        fold.Position=UDim2.fromScale(1,0.5)
-        fold.Size=UDim2.fromOffset(30,20)
         local keysCard=card(5,"TECLAS")
         local hitboxKeys=card(2,"TECLAS",nil,hitboxPage)
         hitboxKeys.Name="HitboxKeys"
@@ -7825,14 +7820,6 @@ do
             aimHint.Text=help
             hitboxHint.Text=help
         end
-        on(fold.Activated,function()
-            cancelBinding()
-            local expanded=not sizeControl.Visible
-            sizeControl.Visible=expanded
-            hitboxKeys.Visible=expanded
-            fold.Text=expanded and "▼" or "▲"
-            hitboxPage.CanvasPosition=Vector2.zero
-        end)
         local aimTab=button(mainHeading,"Aim Assist",true)
         local hitboxTab=button(mainHeading,"Hitbox",true)
         aimTab.Name="AimAssistTab"
