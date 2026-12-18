@@ -9255,6 +9255,9 @@ end
 -- [JM-DOC] =============================================================
 do
     local page=ui.parkourPage
+    -- Em studs. A margem evita perder e retomar a seleção na borda do raio.
+    local AUTO_SELECT_RADIUS=12
+    local AUTO_RELEASE_RADIUS=15
     local courses={"Parkour 1","Parkour 2","Parkour 3","Parkour 4","Torre 1","Torre 2"}
     local variants={"Normal","Sem burla","De costas","De lado"}
     local names,slots,courseOf,variantOf={},{},{},{}
@@ -9405,9 +9408,22 @@ do
         feedback.Visible=false
         if updateSlots then updateSlots() end
     end
+    local function autoCourseInRange(id,radius)
+        local entry=byId[id]
+        local char=player.Character
+        local root=char and char:FindFirstChild("HumanoidRootPart")
+        return root and entry and entry.startPosition and (root.Position-entry.startPosition).Magnitude<=radius
+    end
+    local function releaseDistantCourse()
+        if not ui.courseSelectedAutomatically or autoCourseInRange(selectedId,AUTO_RELEASE_RADIUS) then return false end
+        clearSelection(true)
+        message.Text="Aproxime-se do início de um percurso."
+        updateSlots()
+        return true
+    end
     -- [JM-DOC] Atualiza a interface associada à seleção atual.
     local function syncSelectedCourse()
-        if not selectedSlot or not selectedId then return end
+        if not selectedSlot or not selectedId or releaseDistantCourse() then return end
         ui.markerCourse=names[selectedSlot]
         if not marker or marker.Parent~=workspace or ui.markerOwner~="course" or not ui.markerInfo or not ui.markerInfo.detail.Parent then
             if os.clock()>=nextMarkerRepair then
@@ -9417,8 +9433,7 @@ do
             end
         end
         local ready,reason,why=nearStart()
-        local keepWaiting=ui.courseSelectedAutomatically and ui.autoSelectionEnabled and why=="distance"
-        setAction(ready and "ready" or (keepWaiting or why=="ground" or why=="height" or why=="anchored") and "waiting" or "hidden")
+        setAction(ready and "ready" or (why=="ground" or why=="height" or why=="anchored") and "waiting" or "hidden")
         message.Text=ready and "Clique em INICIAR." or (names[selectedSlot].." | "..reason)
     end
     -- [JM-DOC] Processa a solicitação de seleção de percurso.
@@ -9473,7 +9488,7 @@ do
             or mode~="idle" or exporting or selectionBusy or not slot then return false end
         local id=slots[slot]
         if not id or id=="" or not byId[id] or activeSaveId~=id or #frames<2 then return false end
-        if ui.courseRestrained() then return false end
+        if ui.courseRestrained() or not autoCourseInRange(id,AUTO_SELECT_RADIUS) then return false end
         selectedSlot,selectedId=slot,id
         ui.courseSelectedAutomatically=true
         nextMarkerRepair=0
@@ -9502,6 +9517,7 @@ do
             return
         end
         if actionState~="ready" or not selectedSlot or mode~="idle" or selectedId~=activeSaveId or slots[selectedSlot]~=selectedId or not byId[selectedId] then return end
+        if releaseDistantCourse() then return end
         local ready,reason,why=nearStart()
         if not ready then
             setAction((why=="ground" or why=="height" or why=="anchored") and "waiting" or "hidden")
@@ -10415,7 +10431,7 @@ do
             local entry=byId[id]
             if entry and entry.startPosition then
                 local distance=(root.Position-entry.startPosition).Magnitude
-                if distance<=ui.courseApproachRadius and distance<bestDistance then
+                if distance<=AUTO_SELECT_RADIUS and distance<bestDistance then
                     bestSlot,bestId,bestDistance=i,id,distance
                 end
             end
@@ -10424,7 +10440,7 @@ do
             local entry=byId[selectedId]
             if entry and entry.startPosition then
                 local distance=(root.Position-entry.startPosition).Magnitude
-                if distance<=ui.courseApproachRadius and distance<=bestDistance+1 then
+                if distance<=AUTO_SELECT_RADIUS and distance<=bestDistance+1 then
                     return selectedSlot,selectedId,true
                 end
             end
