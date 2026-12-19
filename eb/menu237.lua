@@ -98,7 +98,7 @@ do
     ui.interfaceDefaults={
         miniStyle=1,miniHover=true,miniSize=100,miniAlpha=12,hoverDelay=0,
         lockMini=false,saveMini=false,miniX=5000,miniY=-1,
-        menuScale=100,menuAlpha=17,motionSpeed=100,menuKey="G",
+        menuScale=100,menuAlpha=17,motionSpeed=100,menuKey="G",hideKey="",
         startMini=true,rememberTab=false,lastTab="Home",settingsSection=1,
         alertsOnly=false,toastCorner=4,toastSeconds=4,toastAlpha=4
     }
@@ -175,7 +175,7 @@ do
 end
 do
     local allowed={Insert=true,Home=true,End=true,PageUp=true,PageDown=true,RightShift=true,RightAlt=true}
-    local bindings={"combatKey","combatAimToggleKey","combatOverlayToggleKey","combatPickKey","combatHitboxPanelKey"}
+    local bindings={"combatKey","combatAimToggleKey","combatOverlayToggleKey","combatPickKey","combatHitboxToggleKey","combatHitboxPanelKey"}
     function ui.validMenuKey(name)
         if name=="G" then return true end
         if not (allowed[name] or name:match("^[A-Z]$") or name:match("^F[2-8]$")) then return false end
@@ -185,6 +185,10 @@ do
         return true
     end
     if not ui.validMenuKey(ui.preferences.menuKey) then ui.savePreference("menuKey","G") end
+    local hide=ui.preferences.hideKey
+    if hide~="" and (hide==ui.preferences.menuKey or not ui.validMenuKey(hide)) then
+        ui.savePreference("hideKey","")
+    end
 end
 function ui.motion(seconds)
     return seconds*100/ui.preferences.motionSpeed
@@ -5934,7 +5938,7 @@ function ui.buildMinimized()
     end
     ui.fitMini()
     ui.miniSet=function(value)
-        value=value and style()~=5
+        value=value and not ui.hidden and style()~=5
         if mini.Visible==value and not miniIntro then return end
         introGeneration=introGeneration+1
         local generation=introGeneration
@@ -6309,46 +6313,57 @@ function ui.mountInterfaceSettings()
     end
     -- Geral
     local general=panes[1]
-    local window=card(general,0,106)
-    slider(window,"menuScale","Escala do menu",7,70,130,5,"%")
-    slider(window,"menuAlpha","Transparência do fundo",41,0,80,1,"%")
-    slider(window,"motionSpeed","Velocidade das animações",75,50,200,5,"%")
-    local startup=card(general,114,109)
-    switch(startup,"startMini","Iniciar minimizado",14,6,436)
-    switch(startup,"rememberTab","Lembrar última aba",14,39,436)
-    line(startup,72)
-    local keyLabel=caption(startup,"Abrir e minimizar",14,78,246)
-    local keyButton=button("",278,77,172,26,function()
-        if not input.KeyboardEnabled then return end
-        if capture then capture=nil else capture="Pressione uma tecla" end
-        resetUntil=nil
-        paint()
-    end,false,startup)
-    keyButton.Name="MenuShortcut"
-    draw(function()
-        keyLabel.Text=capture and "Esc cancela" or "Abrir e minimizar"
-        keyLabel.TextColor3=capture and muted or white
-        keyButton.Text=capture or pref.menuKey
-        keyButton.Active=input.KeyboardEnabled
-    end)
-    local function showInterface()
+    local window=card(general,0,90)
+    slider(window,"menuScale","Escala do menu",5,70,130,5,"%")
+    slider(window,"menuAlpha","Transparência do fundo",33,0,80,1,"%")
+    slider(window,"motionSpeed","Velocidade das animações",61,50,200,5,"%")
+    local startup=card(general,98,126)
+    switch(startup,"startMini","Iniciar minimizado",14,2,436)
+    switch(startup,"rememberTab","Lembrar última aba",14,31,436)
+    line(startup,62)
+    local function shortcutRow(key,name,title,y)
+        local keyLabel=caption(startup,title,14,y,260)
+        local keyButton=button("",278,y,172,25,function()
+            if not input.KeyboardEnabled then return end
+            if capture and capture.key==key then
+                capture=nil
+            else
+                capture={key=key,message="Pressione uma tecla"}
+            end
+            resetUntil=nil
+            paint()
+        end,false,startup)
+        keyButton.Name=name
+        draw(function()
+            local editing=capture and capture.key==key
+            keyLabel.Text=editing and (key=="hideKey" and "Esc cancela • Backspace remove" or "Esc cancela") or title
+            keyLabel.TextColor3=editing and muted or white
+            keyButton.Text=editing and capture.message or (pref[key]~="" and pref[key] or "Sem tecla")
+            keyButton.Active=input.KeyboardEnabled
+        end)
+    end
+    shortcutRow("menuKey","MenuShortcut","Abrir e minimizar",67)
+    shortcutRow("hideKey","HideShortcut","Esconder",96)
+    local function showInterface(restorePrevious)
         if closed or not ui.hidden then return end
         ui.hidden=false
         ui.worldVisuals.Parent=workspace
-        collapsed=false
+        if not restorePrevious then collapsed=false end
         gui.Enabled=true
         refreshTabs()
     end
-    local hide=button("Esconder",0,232,108,32,function()
+    local function hideInterface()
         if closed or ui.hidden or ui.minimizing or ui.tasPrompt then return end
         if not input.KeyboardEnabled and not input.TouchEnabled then return end
         ui.endSettingsInput()
         if ui.mainWindowDrag then ui.mainWindowDrag.stop() end
         ui.hidden=true
+        if collapsed then ui.miniSet(false) end
         gui.Enabled=false
         panel.Visible=false
         ui.worldVisuals.Parent=nil
-    end,false,general)
+    end
+    local hide=button("Esconder",0,232,108,32,hideInterface,false,general)
     hide.Name="HideInterface"
     connect(input.TouchTap,function(points)
         if ui.hidden and #points==3 then showInterface() end
@@ -6457,28 +6472,38 @@ function ui.mountInterfaceSettings()
         local key=io.KeyCode
         local rescue=key==Enum.KeyCode.G and
             (input:IsKeyDown(Enum.KeyCode.LeftControl) or input:IsKeyDown(Enum.KeyCode.RightControl))
+        local hidePressed=not processed and pref.hideKey~="" and key.Name==pref.hideKey
         if ui.hidden then
-            if rescue or (not processed and key.Name==pref.menuKey) then
+            if rescue or hidePressed or (not processed and key.Name==pref.menuKey) then
                 ui.capturedMenuInput=io
-                showInterface()
+                showInterface(hidePressed and not rescue)
             end
             return
         end
         if ui.minimizing or ui.tasPrompt then return end
         if capture and not collapsed and activeTab=="Settings" and selected==1 then
             ui.capturedMenuInput=io
+            local other=capture.key=="hideKey" and "menuKey" or "hideKey"
             if key==Enum.KeyCode.Escape then
                 capture=nil
-            elseif processed or not ui.validMenuKey(key.Name) then
-                capture="Em uso ou reservada"
+            elseif key==Enum.KeyCode.Backspace and capture.key=="hideKey" then
+                ui.savePreference("hideKey","")
+                capture=nil
+            elseif processed or key.Name==pref[other] or not ui.validMenuKey(key.Name) then
+                capture.message="Em uso ou reservada"
             else
-                ui.savePreference("menuKey",key.Name)
+                ui.savePreference(capture.key,key.Name)
                 capture=nil
             end
             paint()
             return
         end
         if processed or (ui.isBindingKey and ui.isBindingKey()) then return end
+        if hidePressed and not rescue then
+            ui.capturedMenuInput=io
+            hideInterface()
+            return
+        end
         local recovery=collapsed and pref.miniStyle==5 and rescue
         if key.Name~=pref.menuKey and not recovery then return end
         if collapsed then
@@ -8050,7 +8075,7 @@ do
     for _,entry in ipairs(shortcuts) do
         local name=ui.preferences[entry.pref]
         local ok,key=pcall(function() return Enum.KeyCode[name] end)
-        if ok and key and not reservedKeys[key.Name] and key.Name~=ui.preferences.menuKey and key~=S.AimKey then
+        if ok and key and not reservedKeys[key.Name] and key.Name~=ui.preferences.menuKey and key.Name~=ui.preferences.hideKey and key~=S.AimKey then
             local duplicate=false
             for _,existing in pairs(shortcutKeys) do if existing==key then duplicate=true; break end end
             if not duplicate then shortcutKeys[entry.id]=key end
@@ -9656,7 +9681,7 @@ do
                 return
             end
             if key~=Enum.KeyCode.Backspace then
-                local conflict=reservedKeys[key.Name] or key.Name==ui.preferences.menuKey or key==S.AimKey
+                local conflict=reservedKeys[key.Name] or key.Name==ui.preferences.menuKey or key.Name==ui.preferences.hideKey or key==S.AimKey
                 for other,existing in pairs(shortcutKeys) do
                     if other~=id and existing==key then conflict=true; break end
                 end
@@ -9694,7 +9719,7 @@ do
                     R.refresh()
                     return
                 end
-                if reservedKeys[input.KeyCode.Name] or input.KeyCode.Name==ui.preferences.menuKey then return end
+                if reservedKeys[input.KeyCode.Name] or input.KeyCode.Name==ui.preferences.menuKey or input.KeyCode.Name==ui.preferences.hideKey then return end
                 for _,key in pairs(shortcutKeys) do
                     if key==input.KeyCode then
                         keyBtn.Text="Tecla em uso. Escolha outra ou Esc."
