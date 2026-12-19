@@ -93,7 +93,8 @@ ui.sessionStarted=os.clock()
 -- [JM-DOC] =============================================================
 do
     local path="Jamerson_Menu_Preferences.json"
-    local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseDelay=140,exerciseLimit=0,combatAimbot=false,combatClearSight=true,combatOverlay=false,combatMode="Hold",combatKey="MouseButton2",combatPart="Head",combatMaxRange=500,combatTrackingTenths=6,combatSelectedUserId="",combatAimToggleKey="",combatOverlayToggleKey="",combatPickKey="",combatHitboxSize=10,combatHitboxToggleKey="",combatHitboxPanelKey="KeypadMultiply"}
+    local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseDelay=140,exerciseLimit=0,combatAimbot=false,combatClearSight=true,combatOverlay=false,combatMode="Hold",combatKey="MouseButton2",combatPart="Head",combatMaxRange=500,combatTrackingTenths=6,combatSelectedUserId="",combatAimToggleKey="",combatOverlayToggleKey="",combatPickKey="",combatHitboxSize=10,combatHitboxPart="HumanoidRootPart",combatHitboxVisuals=true,combatHitboxToggleKey="",combatHitboxPanelKey="KeypadMultiply"}
+    ui.hitboxParts={"Head","HumanoidRootPart","UpperTorso","LowerTorso","Torso"}
     -- Estas preferências podem ser restauradas sem alterar os recursos de jogo.
     ui.interfaceDefaults={
         miniStyle=1,miniHover=true,miniSize=100,miniAlpha=12,hoverDelay=0,
@@ -116,6 +117,7 @@ do
     local function normalize(key,value)
         local default=defaults[key]
         if type(value)~=type(default) then return default end
+        if key=="combatHitboxPart" and not table.find(ui.hitboxParts,value) then return default end
         if type(default)=="number" then
             if value~=value or value==math.huge or value==-math.huge then return default end
             if key=="combatHitboxSize" then
@@ -9044,6 +9046,7 @@ do
     local S={
         Hitbox=false,
         HitboxSize=ui.preferences.combatHitboxSize,
+        HitboxVisuals=ui.preferences.combatHitboxVisuals,
         PlayerOverlay=ui.preferences.combatOverlay,
         Aimbot=ui.preferences.combatAimbot,
         ClearSight=ui.preferences.combatClearSight,
@@ -9267,6 +9270,13 @@ do
                 if not closed then R.setHitbox(not S.Hitbox,notify) end
                 return
             end
+            if key=="HitboxVisuals" then
+                if closed then return end
+                S.HitboxVisuals=not S.HitboxVisuals
+                ui.savePreference("combatHitboxVisuals",S.HitboxVisuals)
+                R.refresh()
+                return
+            end
             if key~="Aimbot" and key~="PlayerOverlay" and key~="ClearSight" then return end
             S[key]=not S[key]
             if key=="Aimbot" then
@@ -9418,11 +9428,41 @@ do
         return root
     end
 
-    -- [JM-DOC] Muka'z Expander. A aba nativa controla a sessão e o tamanho.
+    -- [JM-DOC] Muka'z Expander. A aba nativa controla a sessão, a parte e o tamanho.
     do
         local session
+        local function removeVisual(record)
+            if record.box then
+                record.box:Destroy()
+                record.box=nil
+                record.visualSize=nil
+            end
+        end
+        -- A caixa acompanha a posição, a rotação e o tamanho da parte sem alterar a colisão.
+        local function updateVisual(record)
+            if not S.HitboxVisuals then
+                if record.box then removeVisual(record) end
+                return
+            end
+            if not record.box then
+                local box=Instance.new("SelectionBox")
+                record.box=box
+                box.Name="JamersonHitboxVisual"
+                box.Adornee=record.root
+                box.Color3=Color3.fromRGB(110,225,255)
+                box.Transparency=0.08
+                box.SurfaceColor3=Color3.fromRGB(55,143,245)
+                box.SurfaceTransparency=0.89
+                box.Parent=ui.worldVisuals
+            end
+            if record.visualSize~=S.HitboxSize then
+                record.box.LineThickness=math.clamp(S.HitboxSize*0.006,0.008,0.12)
+                record.visualSize=S.HitboxSize
+            end
+        end
         local function restore(record)
             if not record then return end
+            removeVisual(record)
             local root=record.root
             local ok,err=pcall(function()
                 root.Size=record.size
@@ -9440,10 +9480,12 @@ do
             for _,record in pairs(s.players) do restore(record) end
             table.clear(s.players)
         end
-        local function updateRoots(s)
+        local function updateParts(s)
+            local partName=ui.preferences.combatHitboxPart
             for other,record in pairs(s.players) do
                 local char=other.Character
-                local root=char and char:FindFirstChild("HumanoidRootPart")
+                -- A troca restaura a parte anterior, mesmo se a nova não existir neste personagem.
+                local root=char and char:FindFirstChild(partName)
                 if root and not root:IsA("BasePart") then root=nil end
                 if record and record.root~=root then
                     restore(record)
@@ -9452,14 +9494,16 @@ do
                 end
                 if root then
                     if not record then
-                        s.players[other]={root=root,size=root.Size,alpha=root.Transparency,
+                        record={root=root,size=root.Size,alpha=root.Transparency,
                             color=root.Color,material=root.Material,collide=root.CanCollide}
+                        s.players[other]=record
                     end
                     if root.Size~=s.size then root.Size=s.size end
                     if root.Transparency~=1 then root.Transparency=1 end
                     if root.Color~=s.blue then root.Color=s.blue end
                     if root.Material~=Enum.Material.Neon then root.Material=Enum.Material.Neon end
                     if root.CanCollide then root.CanCollide=false end
+                    updateVisual(record)
                 end
             end
         end
@@ -9478,7 +9522,7 @@ do
             for _,other in ipairs(Players:GetPlayers()) do add(other) end
             s.frame=RunService.RenderStepped:Connect(function()
                 if session~=s or closed or not s.frame then return end
-                local ok,err=pcall(updateRoots,s)
+                local ok,err=pcall(updateParts,s)
                 if not ok then
                     R.setHitbox(false)
                     warn("[Hitbox] "..tostring(err))
@@ -9660,15 +9704,14 @@ do
         options.Name="HitboxOptions"
         local switch=toggle(options,"Hitbox","Ativar Hitbox")
         switch.Name="HitboxSwitch"
+        toggle(options,"HitboxVisuals","Visuals").Name="HitboxVisualsSwitch"
         slider(options,"Tamanho (studs)","HitboxSize",0.1,2048,0.1,function(value)
             local digits=string.format("%.6f",value):gsub("0+$",""):gsub("%.$","")
             if digits=="0" and value>0 then return "<0,000001" end
             return (digits:gsub("%.",","))
         end)
         do
-            -- Lista visual sem ação associada.
-            local items={"Head","HumanoidRootPart","UpperTorso","LowerTorso","Torso"}
-            local selected=items[1]
+            local rows={}
             local toggleList=button(options,"")
             toggleList.Name="HitboxDropdown"
             local list=Instance.new("Frame",options)
@@ -9681,14 +9724,20 @@ do
             layout.Padding=UDim.new(0,4)
             local function showList(open)
                 list.Visible=open
-                toggleList.Text="Parte da mira: "..selected..(open and "  ▲" or "  ▼")
+                local selected=ui.preferences.combatHitboxPart
+                toggleList.Text="Parte da hitbox: "..selected..(open and "  ▲" or "  ▼")
+                for name,row in pairs(rows) do
+                    row.Text=name..(name==selected and "  ✓" or "")
+                    row.BackgroundColor3=name==selected and activeBg or rowBg
+                end
             end
-            for i,item in ipairs(items) do
+            for i,item in ipairs(ui.hitboxParts) do
                 local row=button(list,item)
+                rows[item]=row
                 row.Size=UDim2.new(1,0,0,27)
                 row.LayoutOrder=i
                 on(row.Activated,function()
-                    selected=item
+                    ui.savePreference("combatHitboxPart",item)
                     showList(false)
                 end)
             end
