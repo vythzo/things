@@ -12012,37 +12012,16 @@ do
         local ok,open=pcall(function() return GuiService.MenuIsOpen end)
         return ok and open==true
     end
-    -- Uma única ação por etapa. Não exibe janelas nem simula cliques no mapa.
-    local function activatePrompt(obj,activity)
+    -- Mantém a ativação por clique apenas para as entradas do QTE.
+    local function activatePrompt(obj)
         if not obj or not obj:IsA("GuiButton") then return false,"Botão indisponível" end
         if type(firesignal)~="function" then return false,"Ativação direta indisponível" end
         local signal=obj.MouseButton1Click
-        local event="MouseButton1Click"
         if type(getconnections)=="function" then
-            local events=activity and {"MouseButton1Click","Activated","MouseButton1Up","MouseButton1Down"} or {"MouseButton1Click"}
-            for _,name in ipairs(events) do
-                local candidate=obj[name]
-                if candidate then
-                    local ok,items=pcall(getconnections,candidate)
-                    if ok and type(items)=="table" then
-                        if #items>0 then
-                            signal,event=candidate,name
-                            break
-                        end
-                        if not activity then return false,"Botão sem ação de clique" end
-                    end
-                end
-            end
+            local ok,items=pcall(getconnections,signal)
+            if ok and type(items)=="table" and #items==0 then return false,"Botão sem ação de clique" end
         end
-        local ok,result
-        if event=="MouseButton1Down" or event=="MouseButton1Up" then
-            local pos,size=obj.AbsolutePosition,obj.AbsoluteSize
-            ok,result=pcall(firesignal,signal,pos.X+size.X/2,pos.Y+size.Y/2)
-        elseif event=="Activated" then
-            ok,result=pcall(firesignal,signal,nil,1)
-        else
-            ok,result=pcall(firesignal,signal)
-        end
+        local ok,result=pcall(firesignal,signal)
         if not ok or result==false then return false,"Comando não aceito" end
         return true
     end
@@ -12081,96 +12060,18 @@ do
         local root=playerGui:FindFirstChild("AtividadesFisicasMinigame")
         return root and root:FindFirstChild("Screen")
     end
-    -- Usa os controles de Atividades Físicas que o jogo já montou no PlayerGui.
-    -- Não percorre a barra de menus nem depende de posições fixas.
+    -- Normaliza o nome da modalidade para identificar o contador.
     local function activityKey(text)
         return (text:gsub("<[^>]->",""):gsub("Í","i"):gsub("í","i"):gsub("Õ","o"):gsub("õ","o"):lower():gsub("[^a-z]",""))
     end
-    local function activityButton(obj,scope)
-        while obj and obj~=scope do
-            if obj:IsA("GuiButton") then return obj end
-            obj=obj.Parent
-        end
-    end
-    local function activityControls(scope)
-        local buttons,ambiguous={},{}
-        local function add(kind,b)
-            if buttons[kind] and buttons[kind]~=b then ambiguous[kind]=true end
-            buttons[kind]=b
-        end
-        for _,obj in ipairs(scope:GetDescendants()) do
-            if obj:IsA("TextLabel") or obj:IsA("GuiButton") then
-                local key=activityKey(obj:IsA("ImageButton") and obj.Name or obj.Text)
-                if key=="" then key=activityKey(obj.Name) end
-                local b=activityButton(obj,scope)
-                if b then
-                    if key=="polichinelos" or key=="polichinelo" or key=="jumpingjacks" then add("choose",b)
-                    elseif key=="flexoes" or key=="barras" then buttons.other=true
-                    elseif key=="iniciar" or key=="start" then add("start",b)
-                    elseif key=="parar" or key=="stop" or key=="retomar" or key=="continuar" then add("stop",b)
-                    elseif key=="pausar" or key=="pause" then add("pause",b) end
-                end
-            end
-        end
-        for kind in pairs(ambiguous) do buttons[kind]=nil end
-        if buttons.start==buttons.stop then buttons.start=nil end
-        if buttons.choose==buttons.start then buttons.start=nil end
-        return buttons
-    end
-    -- O painel pode permanecer fechado. Só interessa qual das duas páginas
-    -- está selecionada dentro dele, independentemente da visibilidade externa.
-    local function onActivityPage(obj,scope)
-        if not obj then return false end
-        local node=obj
-        while node and node~=scope do
-            if node:IsA("GuiObject") and not node.Visible then return false end
-            node=node.Parent
-        end
-        return node==scope
-    end
-    local function findActivities()
-        for _,root in ipairs(playerGui:GetChildren()) do
-            if root~=gui and root:IsA("ScreenGui") then
-                local anchors,choice={},nil
-                local function inspect(obj)
-                    local n=activityKey(obj.Name)
-                    local text=(obj:IsA("TextLabel") or obj:IsA("TextButton")) and activityKey(obj.Text)
-                    if n=="atividadesfisicas" or n=="atividadesfisicasgui" or n=="physicalactivities" then
-                        anchors[#anchors+1]=obj
-                    elseif text=="atividadesfisicas" then
-                        table.insert(anchors,1,obj.Parent)
-                    elseif text=="polichinelos" or n=="polichinelos" then
-                        choice=activityButton(obj,root) or choice
-                    end
-                end
-                inspect(root)
-                for _,obj in ipairs(root:GetDescendants()) do inspect(obj) end
-                -- O título também pode ser uma imagem. Nesse caso exige a lista de modalidades.
-                if choice then anchors[#anchors+1]=choice.Parent end
-                for index,anchor in ipairs(anchors) do
-                    local fromList=choice and index==#anchors
-                    local scope=anchor
-                    while scope and scope~=playerGui do
-                        local b=activityControls(scope)
-                        if (not fromList or (b.choose and b.other)) and
-                            (b.choose or ((b.start or b.stop) and b.pause)) then
-                            if scope~=root or activityKey(root.Name):find("atividadesfisicas",1,true) or b.pause then
-                                return scope
-                            end
-                        end
-                        scope=scope.Parent
-                    end
-                end
-            end
-        end
-    end
-    -- A primeira tentativa não espera o próximo ciclo de leitura do QTE.
+    -- Auto ativar usa o evento de início da modalidade, sem abrir o painel.
+    -- A confirmação continua dependendo de uma entrada visível do QTE.
     local pollExercise
     local function beginActivation()
-        local a={step="choose",deadline=os.clock()+5,scanAt=0}
+        local a={step="pending",deadline=os.clock()+5,scanAt=0}
         activation=a
         task.defer(function()
-            if alive and autoActivate and activation==a and a.step=="choose" and gui.Parent then
+            if alive and autoActivate and activation==a and a.step=="pending" and gui.Parent then
                 pollExercise(true)
             end
         end)
@@ -12187,88 +12088,30 @@ do
             return player.Character and "Aguardando foco no jogo" or "Aguardando personagem"
         end
         if t>=a.deadline then
-            a.error=a.step=="choose" and "Polichinelos não encontrado" or "Iniciar não ficou pronto"
+            a.error="Evento Polichinelos indisponível"
             return a.error
         end
         if t<a.scanAt then return end
-        if not a.scope or not a.scope:IsDescendantOf(playerGui) then a.scope=findActivities() end
-        if not a.scope then
+        local remotes=game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
+        local event=remotes and remotes:FindFirstChild("Polichinelos")
+        if not event or not event:IsA("RemoteEvent") then
             a.scanAt=t+0.25
-            return "Procurando atividades físicas..."
+            return "Aguardando evento Polichinelos..."
         end
-        local b=activityControls(a.scope)
-        -- A seleção pode trocar a página inteira e recriar Iniciar.
-        if a.step=="start" and not b.start and not b.stop then
-            local parent=a.scope.Parent
-            while parent and parent~=playerGui do
-                local other=activityControls(parent)
-                if b.choose and other.choose==b.choose and other.pause and (other.start or other.stop) then
-                    a.scope,b=parent,other
-                    break
-                end
-                parent=parent.Parent
-            end
-            if not b.start and not b.stop then
-                a.scope=nil
-                a.scanAt=t+0.10
-                return "Aguardando Iniciar..."
-            end
-        end
-        local boundary=a.scope
-        if b.choose and (b.start or b.stop) then
-            local common=b.choose.Parent
-            while common and common~=a.scope and not (b.start or b.stop):IsDescendantOf(common) do
-                common=common.Parent
-            end
-            boundary=common or boundary
-        end
-        local chooseReady=onActivityPage(b.choose,boundary)
-        local startReady=onActivityPage(b.start,boundary)
-        if onActivityPage(b.stop,boundary) or (b.stop and not b.start and not chooseReady) then
-            a.step="sent"
-            a.deadline=t+5
-            return "Aguardando QTE..."
-        end
-        if not startReady then
-            if a.candidate and chooseReady and not a.reselected then
-                a.reselected=true
-                a.chosen=false
-            end
-            a.candidate=nil
-            if not a.chosen and chooseReady then a.step="choose" end
-        elseif a.step=="choose" and not chooseReady and b.pause then
-            a.step="start"
-        end
-        local choosing=a.step=="choose"
-        local target=b[a.step]
-        if not target or target.Interactable==false or target.Active==false
-            or (choosing and not chooseReady) or (not choosing and not startReady) then
-            a.candidate=nil
-            a.scanAt=t+0.04
-            return choosing and "Aguardando Polichinelos..." or "Aguardando Iniciar..."
-        end
-        -- Não usa o botão que acabou de aparecer até confirmar que ele permaneceu
-        -- na página. O jogo pode voltar à lista ou criar outro botão nesse intervalo.
-        if not choosing and a.candidate~=target then
-            a.candidate=target
-            a.scanAt=t+0.025
-            return "Preparando início..."
-        end
+        -- Marca o envio antes da chamada para impedir duplicação entre os ciclos.
         a.busy=true
-        local ok,reason=activatePrompt(target,true)
+        a.step="sent"
+        local ok,err=pcall(function()
+            event:FireServer("Start","Polichinelos")
+        end)
         a.busy=false
         if activation~=a then return end
         if not ok then
-            a.error=(choosing and "Polichinelos" or "Iniciar").." • "..reason
+            warn("[Exercícios] Polichinelos: "..tostring(err))
+            a.error="Falha ao iniciar Polichinelos"
             return a.error
         end
-        a.step=choosing and "start" or "sent"
         a.deadline=os.clock()+5
-        a.scanAt=0
-        if choosing then
-            a.chosen=true
-            return "Iniciando Polichinelos..."
-        end
         return "Aguardando QTE..."
     end
     local function counterText(obj)
@@ -12407,7 +12250,7 @@ do
         activation=nil
         if value then
             beginActivation()
-            setStatusQTE("Procurando atividades físicas...")
+            setStatusQTE("Aguardando evento Polichinelos...")
         else
             setStatusQTE(enabled and "Aguardando exercício..." or "")
         end
