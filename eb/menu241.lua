@@ -9667,8 +9667,8 @@ do
         end)
         do
             -- Lista visual sem ação associada.
-            local items={}
-            local selected="Selecionar..."
+            local items={"Head","HumanoidRootPart","UpperTorso","LowerTorso","Torso"}
+            local selected=items[1]
             local toggleList=button(options,"")
             toggleList.Name="HitboxDropdown"
             local list=Instance.new("Frame",options)
@@ -9681,14 +9681,11 @@ do
             layout.Padding=UDim.new(0,4)
             local function showList(open)
                 list.Visible=open
-                toggleList.Text=selected..(open and "  ▲" or "  ▼")
-            end
-            if #items==0 then
-                local empty=text(list,"Nenhuma opção configurada",28,11,dim,false)
-                empty.TextXAlignment=Enum.TextXAlignment.Center
+                toggleList.Text="Parte da mira: "..selected..(open and "  ▲" or "  ▼")
             end
             for i,item in ipairs(items) do
                 local row=button(list,item)
+                row.Size=UDim2.new(1,0,0,27)
                 row.LayoutOrder=i
                 on(row.Activated,function()
                     selected=item
