@@ -93,7 +93,7 @@ ui.sessionStarted=os.clock()
 -- [JM-DOC] =============================================================
 do
     local path="Jamerson_Menu_Preferences.json"
-    local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseDelay=140,exerciseLimit=0,combatAimAssist=false,combatClearSight=true,combatOverlay=false,combatMode="Hold",combatKey="MouseButton2",combatPart="Head",combatMaxRange=500,combatTrackingTenths=6,combatSelectedUserId="",combatAimToggleKey="",combatOverlayToggleKey="",combatPickKey="",combatHitboxSize=10,combatHitboxToggleKey="",combatHitboxPanelKey="KeypadMultiply"}
+    local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseType=1,exerciseDelay=140,exerciseLimit=0,combatAimAssist=false,combatClearSight=true,combatOverlay=false,combatMode="Hold",combatKey="MouseButton2",combatPart="Head",combatMaxRange=500,combatTrackingTenths=6,combatSelectedUserId="",combatAimToggleKey="",combatOverlayToggleKey="",combatPickKey="",combatHitboxSize=10,combatHitboxToggleKey="",combatHitboxPanelKey="KeypadMultiply"}
     -- Estas preferências podem ser restauradas sem alterar os recursos de jogo.
     ui.interfaceDefaults={
         miniStyle=1,miniHover=true,miniSize=100,miniAlpha=12,hoverDelay=0,
@@ -108,7 +108,7 @@ do
         miniStyle={1,5},miniSize={50,150},miniAlpha={0,80},hoverDelay={0,1500},
         miniX={0,10000},miniY={-1,10000},menuScale={70,130},menuAlpha={0,80},
         motionSpeed={50,200},settingsSection={1,4},toastCorner={1,4},toastSeconds={2,10},toastAlpha={0,80},
-        profile={1,4},sceneLevel={1,14},playerLevel={1,14},autoSelectionVariant={1,4},exerciseDelay={0,2000},exerciseLimit={0,999999},combatMaxRange={50,2000},combatTrackingTenths={1,10}}
+        profile={1,4},sceneLevel={1,14},playerLevel={1,14},autoSelectionVariant={1,4},exerciseType={1,3},exerciseDelay={0,2000},exerciseLimit={0,999999},combatMaxRange={50,2000},combatTrackingTenths={1,10}}
     local available=type(readfile)=="function" and type(writefile)=="function"
     local dirty=false
     local queued=false
@@ -5110,7 +5110,7 @@ do
             m.sections[key]={}
             return m.sections[key]
         end
-        local split=key=="Optimization" and 80 or key=="Exercicios" and 164 or key=="Parkour" and 68 or key=="Parkours" and 240 or (key=="Settings" or key=="Combat" or key=="Volvers") and 286 or 126
+        local split=key=="Optimization" and 80 or key=="Exercicios" and 182 or key=="Parkour" and 68 or key=="Parkours" and 240 or (key=="Settings" or key=="Combat" or key=="Volvers") and 286 or 126
         local sections={}
         for i=1,2 do
             local y=i==1 and 0 or split
@@ -11834,6 +11834,14 @@ do
     local delayMs, count, generation, sequence = ui.preferences.exerciseDelay, 0, 0, 0
     local exerciseLimit=ui.preferences.exerciseLimit
     local autoActivate,activation=false,nil
+    local exercises={
+        {label="Polichinelos",id="Polichinelos"},
+        {label="Flexões",id="Flexoes"},
+        {label="Barras",id="Barras"},
+    }
+    local exerciseType=ui.preferences.exerciseType
+    local exerciseButtons={}
+    local nextStopAt=0
     local actualCount=nil
     local counterSource=nil
     local counterCharacter=nil
@@ -11852,15 +11860,15 @@ do
     local function corner(obj,n)
         create("UICorner",obj,{CornerRadius=UDim.new(0,n)})
     end
-    ui.surface(exercisePage,0,0,464,154,nil,10,true)
-    ui.surface(exercisePage,0,164,464,112,nil,10,true)
+    ui.surface(exercisePage,0,0,464,174,nil,10,true)
+    ui.surface(exercisePage,0,182,464,104,nil,10,true)
     label("Auto Exercício",14,7,320,25,15,nil,exercisePage)
-    label("Quantidade",14,174,260,24,13,nil,exercisePage)
-    local exerciseProgress=label("",282,174,168,24,12,muted,exercisePage)
+    label("Quantidade",14,188,260,24,13,nil,exercisePage)
+    local exerciseProgress=label("",282,188,168,24,12,muted,exercisePage)
     exerciseProgress.Visible=false
     exerciseProgress.TextXAlignment=Enum.TextXAlignment.Right
     local stepper=create("Frame",exercisePage,{
-        Position=UDim2.fromOffset(14,202),Size=UDim2.fromOffset(436,42),
+        Position=UDim2.fromOffset(14,216),Size=UDim2.fromOffset(436,42),
         BackgroundColor3=Color3.fromRGB(34,34,34),BackgroundTransparency=0.24,BorderSizePixel=0
     })
     corner(stepper,9)
@@ -11874,7 +11882,7 @@ do
     corner(limitBox,7)
     local limitStroke=create("UIStroke",stepper,{Color=Color3.fromRGB(68,68,68),Thickness=1,Transparency=0.65,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
     local goalTrack=create("Frame",exercisePage,{
-        Position=UDim2.fromOffset(14,256),Size=UDim2.fromOffset(436,4),
+        Position=UDim2.fromOffset(14,270),Size=UDim2.fromOffset(436,4),
         BackgroundColor3=Color3.fromRGB(48,48,48),BackgroundTransparency=0.24,BorderSizePixel=0
     })
     corner(goalTrack,2)
@@ -11891,25 +11899,51 @@ do
     corner(startToggle,12)
     local startKnob=create("Frame",startToggle,{Position=UDim2.fromOffset(3,3),Size=UDim2.fromOffset(17,17),BackgroundColor3=C.text,BorderSizePixel=0})
     corner(startKnob,9)
-    label("Tempo de resposta",14,69,176,18,12,muted,exercisePage)
-    local delayLabel=label(tostring(delayMs).." ms",362,69,88,18,12,nil,exercisePage)
+    label("Tempo de resposta",14,99,176,18,12,muted,exercisePage)
+    local delayLabel=label(tostring(delayMs).." ms",362,99,88,18,12,nil,exercisePage)
     delayLabel.TextXAlignment=Enum.TextXAlignment.Right
-    local sliderArea=create("Frame",exercisePage,{Position=UDim2.fromOffset(14,88),Size=UDim2.fromOffset(436,26),BackgroundTransparency=1,Active=true})
+    local sliderArea=create("Frame",exercisePage,{Position=UDim2.fromOffset(14,117),Size=UDim2.fromOffset(436,26),BackgroundTransparency=1,Active=true})
     local sliderTrack=create("Frame",sliderArea,{Position=UDim2.new(0,6,0.5,-2),Size=UDim2.new(1,-12,0,4),BackgroundColor3=C.surface,BorderSizePixel=0})
     corner(sliderTrack,2)
     local sliderFill=create("Frame",sliderTrack,{Size=UDim2.new(delayMs/2000,0,1,0),BackgroundColor3=C.text,BorderSizePixel=0})
     corner(sliderFill,2)
     local sliderKnob=create("Frame",sliderTrack,{AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.new(delayMs/2000,0,0.5,0),Size=UDim2.fromOffset(12,12),BackgroundColor3=C.text,BorderSizePixel=0,ZIndex=3})
     corner(sliderKnob,6)
-    create("Frame",exercisePage,{Position=UDim2.fromOffset(14,117),Size=UDim2.fromOffset(436,1),BackgroundColor3=C.line,BorderSizePixel=0})
-    local qstatus=label(allowed and "" or "Disponível apenas no mapa EB",14,122,294,22,11,muted,exercisePage)
-    local countLabel=label("",310,122,140,22,11,muted,exercisePage)
+    create("Frame",exercisePage,{Position=UDim2.fromOffset(14,143),Size=UDim2.fromOffset(436,1),BackgroundColor3=C.line,BorderSizePixel=0})
+    local qstatus=label(allowed and "" or "Disponível apenas no mapa EB",14,147,294,22,11,muted,exercisePage)
+    local countLabel=label("",310,147,140,22,11,muted,exercisePage)
     countLabel.Visible=false
     countLabel.TextXAlignment=Enum.TextXAlignment.Right
     -- [JM-DOC] Atualiza o texto de estado da interface de exercícios.
     local function setStatusQTE(text)
         if alive and qstatus.Text~=text then qstatus.Text=text end
     end
+    local function refreshExerciseType()
+        for i,b in ipairs(exerciseButtons) do
+            local selected=i==exerciseType
+            b.BackgroundColor3=selected and C.text or Color3.fromRGB(48,48,48)
+            b.TextColor3=selected and C.bg or C.text
+            b.BackgroundTransparency=selected and 0.04 or 0.24
+            b.AutoButtonColor=not selected
+        end
+    end
+    for i,exercise in ipairs(exercises) do
+        local b=button(exercise.label,14+(i-1)*106,67,100,27,function()
+            if not alive or exerciseType==i then return end
+            exerciseType=i
+            ui.savePreference("exerciseType",i)
+            refreshExerciseType()
+            -- Uma escolha nova não interrompe uma atividade já enviada.
+            if activation and activation.step=="pending" and not activation.error then
+                activation.exercise=exercise
+            elseif autoActivate then
+                setStatusQTE("Próximo início: "..exercise.label)
+            end
+        end,false,exercisePage)
+        b.Name="Exercise"..exercise.id
+        exerciseButtons[i]=b
+    end
+    refreshExerciseType()
     -- [JM-DOC] Sincroniza os controles de exercícios.
     local function refresh()
         local target=enabled and UDim2.fromOffset(22,3) or UDim2.fromOffset(3,3)
@@ -12062,13 +12096,24 @@ do
     end
     -- Normaliza o nome da modalidade para identificar o contador.
     local function activityKey(text)
-        return (text:gsub("<[^>]->",""):gsub("Í","i"):gsub("í","i"):gsub("Õ","o"):gsub("õ","o"):lower():gsub("[^a-z]",""))
+        return (text:gsub("<[^>]->",""):gsub("Í","i"):gsub("í","i"):gsub("Ã","a"):gsub("ã","a"):gsub("Õ","o"):gsub("õ","o"):lower():gsub("[^a-z]",""))
+    end
+    local function isExerciseName(key)
+        return key=="polichinelos" or key=="polichinelo" or key=="flexoes" or key=="flexao"
+            or key=="barras" or key=="barra" or key=="jumpingjacks" or key=="pushups" or key=="pullups"
+    end
+    -- O início de Polichinelos foi confirmado. Os demais IDs e "Stop"
+    -- seguem o mesmo protocolo presumido, ainda sem confirmação no servidor.
+    local function exerciseEvent()
+        local remotes=game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
+        local event=remotes and remotes:FindFirstChild("Polichinelos")
+        if event and event:IsA("RemoteEvent") then return event end
     end
     -- Auto ativar usa o evento de início da modalidade, sem abrir o painel.
     -- A confirmação continua dependendo de uma entrada visível do QTE.
     local pollExercise
     local function beginActivation()
-        local a={step="pending",deadline=os.clock()+5,scanAt=0}
+        local a={step="pending",exercise=exercises[exerciseType],deadline=os.clock()+5,scanAt=0}
         activation=a
         task.defer(function()
             if alive and autoActivate and activation==a and a.step=="pending" and gui.Parent then
@@ -12088,29 +12133,29 @@ do
             return player.Character and "Aguardando foco no jogo" or "Aguardando personagem"
         end
         if t>=a.deadline then
-            a.error="Evento Polichinelos indisponível"
+            a.error="Evento de exercícios indisponível"
             return a.error
         end
         if t<a.scanAt then return end
-        local remotes=game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
-        local event=remotes and remotes:FindFirstChild("Polichinelos")
-        if not event or not event:IsA("RemoteEvent") then
+        local event=exerciseEvent()
+        if not event then
             a.scanAt=t+0.25
-            return "Aguardando evento Polichinelos..."
+            return "Aguardando "..a.exercise.label.."..."
         end
         -- Marca o envio antes da chamada para impedir duplicação entre os ciclos.
         a.busy=true
         a.step="sent"
         local ok,err=pcall(function()
-            event:FireServer("Start","Polichinelos")
+            event:FireServer("Start",a.exercise.id)
         end)
         a.busy=false
         if activation~=a then return end
         if not ok then
-            warn("[Exercícios] Polichinelos: "..tostring(err))
-            a.error="Falha ao iniciar Polichinelos"
+            warn("[Exercícios] "..a.exercise.label..": "..tostring(err))
+            a.error="Falha ao iniciar "..a.exercise.label
             return a.error
         end
+        nextStopAt=0
         a.deadline=os.clock()+5
         return "Aguardando QTE..."
     end
@@ -12120,7 +12165,7 @@ do
         local raw=obj.Text:gsub("<[^>]->",""):match("^%s*(.-)%s*$")
         if #raw>100 then return nil end
         local lower=string.lower(raw)
-        local named=lower:find("polichinel",1,true) or lower:find("jumping jack",1,true) or lower:find("repeti",1,true)
+        local named=isExerciseName(activityKey(raw)) or lower:find("polichinel",1,true) or lower:find("jumping jack",1,true) or lower:find("repeti",1,true)
         local n=raw:match("^(%d+)$")
         if not n then
             n=raw:match("^(%d+)%s*/%s*%d+$")
@@ -12153,7 +12198,7 @@ do
         local p=obj
         while p do
             local name=string.lower(p.Name)
-            if name:find("polichinel",1,true) or name:find("jumpingjack",1,true) or name:find("jumping_jack",1,true) or name:find("exercise",1,true) or name:find("repeti",1,true) or name:find("atividadefisica",1,true) then return true end
+            if isExerciseName(activityKey(name)) or name:find("polichinel",1,true) or name:find("jumpingjack",1,true) or name:find("jumping_jack",1,true) or name:find("exercise",1,true) or name:find("repeti",1,true) or name:find("atividadefisica",1,true) then return true end
             if p==bill then break end
             p=p.Parent
         end
@@ -12188,7 +12233,7 @@ do
             local caption=false
             local descendants=bill:GetDescendants()
             for _,obj in ipairs(descendants) do
-                if obj:IsA("TextLabel") and visibleCounter(obj,bill) and activityKey(obj.Text)=="polichinelos" then
+                if obj:IsA("TextLabel") and visibleCounter(obj,bill) and isExerciseName(activityKey(obj.Text)) then
                     caption=true
                     break
                 end
@@ -12250,7 +12295,7 @@ do
         activation=nil
         if value then
             beginActivation()
-            setStatusQTE("Aguardando evento Polichinelos...")
+            setStatusQTE("Aguardando "..exercises[exerciseType].label.."...")
         else
             setStatusQTE(enabled and "Aguardando exercício..." or "")
         end
@@ -12310,6 +12355,42 @@ do
         if autoActivate then setAutoActivate(false) end
         if enabled then setEnabled(false) end
     end
+    -- Desativar também funciona para uma atividade iniciada pelo próprio jogo.
+    -- Só o botão explícito pede a parada ao servidor.
+    local function stopExercise()
+        if not alive or not allowed then return end
+        disableQTE()
+        activation=nil
+        releaseHeld()
+        disconnectScreen()
+        counterSource=nil
+        actualCount=nil
+        nextCounterSearch=0
+        refresh()
+        local now=os.clock()
+        if now<nextStopAt then return end
+        local event=exerciseEvent()
+        if not event then
+            setStatusQTE("Parada indisponível • Evento ausente")
+            return
+        end
+        nextStopAt=now+0.5
+        local ok,err=pcall(function()
+            event:FireServer("Stop")
+        end)
+        if not ok then
+            warn("[Exercícios] Parar: "..tostring(err))
+            setStatusQTE("Falha ao solicitar parada")
+            return
+        end
+        setStatusQTE("Parada solicitada")
+    end
+    local stopButton=button("Desativar",342,67,108,27,stopExercise,false,exercisePage)
+    stopButton.Name="StopExercise"
+    stopButton.Active=allowed
+    stopButton.Interactable=allowed
+    stopButton.TextColor3=allowed and Color3.fromRGB(255,175,175) or muted
+    stopButton.BackgroundColor3=Color3.fromRGB(65,39,42)
     shutdownQTE=function()
         alive=false
         enabled=false
