@@ -3506,7 +3506,7 @@ showMarker = function()
     marker = Instance.new("Folder")
     marker.Name = "TASV8_StartPoint"
     ui.markerOwner=ui.markerCourse and "course" or "tas"
-    marker.Parent = workspace
+    marker.Parent = ui.worldVisuals
     local function badge(part,height)
         local course=ui.markerOwner=="course"
         local w,h=course and 216 or 140,course and 58 or 30
@@ -4629,7 +4629,7 @@ do
         local item={model=ghost,index=2,started=os.clock(),speed=speed,preview=previewIndex~=nil,draw=draw,run=run,playMode=mode}
         local ok,err=pcall(draw,run[previewIndex or 1])
         if not ok then ghost:Destroy(); warn("[TAS Ghost] "..tostring(err)); return false,"Falha ao montar a pose." end
-        ghost.Parent=workspace
+        ghost.Parent=ui.worldVisuals
         state=item
         if item.preview then
             return true,"Prévia visual da timeline."
@@ -5274,8 +5274,14 @@ do
     end
 end
 -- [JM-DOC] Sincroniza a aba ativa e a visibilidade dos componentes.
+-- O estado de exibição dura apenas nesta execução. Os objetos de cena
+-- continuam com o mesmo pai mesmo quando o grupo sai do Workspace.
+ui.worldVisuals=Instance.new("Folder")
+ui.worldVisuals.Name="JamersonVisuals"
+ui.worldVisuals.Parent=workspace
+gui.Destroying:Connect(function() ui.worldVisuals:Destroy() end)
 local function refreshTabs()
-    if ui.minimizing then return end
+    if ui.minimizing or ui.hidden then return end
     if ui.mainWindowDrag then ui.mainWindowDrag.stop() end
     if collapsed or activeTab~="Settings" then
         if ui.closeCourseDropdown then ui.closeCourseDropdown() end
@@ -5326,7 +5332,7 @@ local function refreshTabs()
 end
 -- [JM-DOC] Minimiza o painel e inicia a transição correspondente.
 function ui.minimize()
-    if collapsed or ui.minimizing or closed then return end
+    if ui.hidden or collapsed or ui.minimizing or closed then return end
     if ui.mainWindowDrag then ui.mainWindowDrag.stop() end
     ui.minimizing=true
     if ui.closeCourseDropdown then ui.closeCourseDropdown() end
@@ -6368,11 +6374,42 @@ function ui.mountInterfaceSettings()
         keyButton.Text=capture or pref.menuKey
         keyButton.Active=input.KeyboardEnabled
     end)
-    button("Centralizar posições",0,232,228,32,function()
+    local function showInterface()
+        if closed or not ui.hidden then return end
+        ui.hidden=false
+        ui.worldVisuals.Parent=workspace
+        collapsed=false
+        gui.Enabled=true
+        refreshTabs()
+    end
+    local hide=button("Esconder",0,232,108,32,function()
+        if closed or ui.hidden or ui.minimizing or ui.tasPrompt then return end
+        if not input.KeyboardEnabled and not input.TouchEnabled then return end
+        ui.endSettingsInput()
+        if ui.mainWindowDrag then ui.mainWindowDrag.stop() end
+        ui.hidden=true
+        gui.Enabled=false
+        panel.Visible=false
+        ui.worldVisuals.Parent=nil
+    end,false,general)
+    hide.Name="HideInterface"
+    connect(input.TouchTap,function(points)
+        if ui.hidden and #points==3 then showInterface() end
+    end)
+    local function checkRecovery()
+        local available=input.KeyboardEnabled or input.TouchEnabled
+        hide.Active=available
+        hide.TextTransparency=available and 0 or 0.55
+        if not available then showInterface() end
+    end
+    connect(input:GetPropertyChangedSignal("KeyboardEnabled"),checkRecovery)
+    connect(input:GetPropertyChangedSignal("TouchEnabled"),checkRecovery)
+    checkRecovery()
+    button("Centralizar posições",116,232,158,32,function()
         ui.endSettingsInput()
         center()
     end,false,general).Name="CenterMenu"
-    local restore=button("",236,232,228,32,function()
+    local restore=button("",282,232,182,32,function()
         if not resetUntil or os.clock()>resetUntil then
             capture=nil
             resetUntil=os.clock()+3
@@ -6458,9 +6495,19 @@ function ui.mountInterfaceSettings()
     selectPane(selected)
     -- A abertura do menu é independente da montagem das outras abas.
     connect(input.InputBegan,function(io,processed)
-        if closed or not ui.menuReady or ui.minimizing or ui.tasPrompt or io.UserInputType~=Enum.UserInputType.Keyboard then return end
+        if closed or not ui.menuReady or io.UserInputType~=Enum.UserInputType.Keyboard then return end
         if input:GetFocusedTextBox() or guiService.MenuIsOpen then return end
         local key=io.KeyCode
+        local rescue=key==Enum.KeyCode.G and
+            (input:IsKeyDown(Enum.KeyCode.LeftControl) or input:IsKeyDown(Enum.KeyCode.RightControl))
+        if ui.hidden then
+            if rescue or (not processed and key.Name==pref.menuKey) then
+                ui.capturedMenuInput=io
+                showInterface()
+            end
+            return
+        end
+        if ui.minimizing or ui.tasPrompt then return end
         if capture and not collapsed and activeTab=="Settings" and selected==1 then
             ui.capturedMenuInput=io
             if key==Enum.KeyCode.Escape then
@@ -6475,8 +6522,7 @@ function ui.mountInterfaceSettings()
             return
         end
         if processed or (ui.isBindingKey and ui.isBindingKey()) then return end
-        local recovery=collapsed and pref.miniStyle==5 and key==Enum.KeyCode.G and
-            (input:IsKeyDown(Enum.KeyCode.LeftControl) or input:IsKeyDown(Enum.KeyCode.RightControl))
+        local recovery=collapsed and pref.miniStyle==5 and rescue
         if key.Name~=pref.menuKey and not recovery then return end
         if collapsed then
             collapsed=false
@@ -9116,6 +9162,7 @@ do
         if hoverHighlight then hoverHighlight:Destroy(); hoverHighlight=nil end
     end
     local function overMenu()
+        if ui.hidden then return false end
         local point=UIS:GetMouseLocation()
         if not gui.IgnoreGuiInset then point=point-GuiService:GetGuiInset() end
         for _,root in ipairs({panel,floating}) do
@@ -9265,7 +9312,7 @@ do
         hoverHighlight.FillTransparency=1
         hoverHighlight.OutlineColor=Color3.fromRGB(255,50,50)
         hoverHighlight.OutlineTransparency=0
-        hoverHighlight.Parent=workspace
+        hoverHighlight.Parent=ui.worldVisuals
     end
 
     local function clearPlayer(other)
@@ -10248,7 +10295,7 @@ do
     local function syncSelectedCourse()
         if not selectedSlot or not selectedId or releaseDistantCourse() then return end
         ui.markerCourse=names[selectedSlot]
-        if not marker or marker.Parent~=workspace or ui.markerOwner~="course" or not ui.markerInfo or not ui.markerInfo.detail.Parent then
+        if not marker or marker.Parent~=ui.worldVisuals or ui.markerOwner~="course" or not ui.markerInfo or not ui.markerInfo.detail.Parent then
             if os.clock()>=nextMarkerRepair then
                 nextMarkerRepair=os.clock()+0.25
                 local ok,err=pcall(showMarker)
