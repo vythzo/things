@@ -9665,6 +9665,42 @@ do
             if digits=="0" and value>0 then return "<0,000001" end
             return (digits:gsub("%.",","))
         end)
+        do
+            -- Lista visual sem ação associada.
+            local items={}
+            local selected="Selecionar..."
+            local toggleList=button(options,"")
+            toggleList.Name="HitboxDropdown"
+            local list=Instance.new("Frame",options)
+            list.Name="HitboxDropdownList"
+            list.BackgroundTransparency=1
+            list.Size=UDim2.new(1,0,0,0)
+            list.AutomaticSize=Enum.AutomaticSize.Y
+            local layout=Instance.new("UIListLayout",list)
+            layout.SortOrder=Enum.SortOrder.LayoutOrder
+            layout.Padding=UDim.new(0,4)
+            local function showList(open)
+                list.Visible=open
+                toggleList.Text=selected..(open and "  ▲" or "  ▼")
+            end
+            if #items==0 then
+                local empty=text(list,"Nenhuma opção configurada",28,11,dim,false)
+                empty.TextXAlignment=Enum.TextXAlignment.Center
+            end
+            for i,item in ipairs(items) do
+                local row=button(list,item)
+                row.LayoutOrder=i
+                on(row.Activated,function()
+                    selected=item
+                    showList(false)
+                end)
+            end
+            showList(false)
+            on(toggleList.Activated,function() showList(not list.Visible) end)
+            on(hitboxPage:GetPropertyChangedSignal("Visible"),function()
+                if not hitboxPage.Visible then showList(false) end
+            end)
+        end
         local keysCard=card(5,"TECLAS")
         local hitboxKeys=card(2,"TECLAS",nil,hitboxPage)
         hitboxKeys.Name="HitboxKeys"
