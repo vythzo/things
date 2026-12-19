@@ -6880,10 +6880,10 @@ function ui.mountNotebook()
     end
 
     -- A janela independe da escala do menu para aproveitar a área de leitura.
-    local ink=Color3.fromRGB(241,241,244)
-    local surface=Color3.fromRGB(34,34,39)
-    local line=Color3.fromRGB(56,56,63)
-    local accent=Color3.fromRGB(176,213,255)
+    local ink=Color3.fromRGB(230,230,230)
+    local surface=Color3.fromRGB(34,34,34)
+    local line=Color3.fromRGB(51,51,51)
+    local selectedSurface=Color3.fromRGB(51,51,51)
     local red=Color3.fromRGB(255,158,154)
     local function round(obj,r)
         Instance.new("UICorner",obj).CornerRadius=UDim.new(0,r)
@@ -6913,7 +6913,7 @@ function ui.mountNotebook()
             if child:IsA("GuiObject") then stackNote(child) end
         end
     end
-    local editor=ui.surface(shade,0,0,800,540,Color3.fromRGB(22,22,26),15)
+    local editor=ui.surface(shade,0,0,800,540,Color3.fromRGB(22,22,22),15)
     editor.Name="NotesEditor"
     editor.BackgroundTransparency=0
     editor.AnchorPoint=Vector2.new(0.5,0.5)
@@ -6964,7 +6964,7 @@ function ui.mountNotebook()
         status.TextColor3=failed and red or muted
     end
     showStatus(notice,not available)
-    local sidebar=ui.surface(editor,0,56,230,0,Color3.fromRGB(26,26,31),12)
+    local sidebar=ui.surface(editor,0,56,230,0,Color3.fromRGB(26,26,26),12)
     sidebar.Name="NotesPages"
     local searchBg=ui.surface(sidebar,12,58,0,34,surface,8)
     searchBg.Size=UDim2.new(1,-24,0,34)
@@ -6983,7 +6983,7 @@ function ui.mountNotebook()
     local title=field(main,"PageTitle","Nome da página",21)
     title.Font=Enum.Font.GothamBold
     title.Position=UDim2.fromOffset(18,8)
-    title.Size=UDim2.new(1,-195,0,44)
+    title.Size=UDim2.new(1,-110,0,44)
     local rule=ui.surface(main,18,57,0,1,line)
     rule.Size=UDim2.new(1,-36,0,1)
     local scroll=scrolling(main,"NotesScroll")
@@ -6994,7 +6994,7 @@ function ui.mountNotebook()
     footer.Size=UDim2.new(1,-28,0,1)
     local count=label("",16,0,0,44,12,muted,main)
     count.Position=UDim2.new(0,16,1,-45)
-    count.Size=UDim2.new(1,-228,0,44)
+    count.Size=UDim2.new(1,-80,0,44)
 
     local mounted,blocks=nil,{}
     local scrollPositions={}
@@ -7179,6 +7179,48 @@ function ui.mountNotebook()
         local focused=input:GetFocusedTextBox()
         if focused and focused:IsDescendantOf(shade) then focused:ReleaseFocus() end
     end
+    -- O tamanho ocupa espaço no rodapé somente enquanto é ajustado.
+    local fontTools=ui.surface(main,0,0,108,34,surface,8)
+    fontTools.Name="NoteFontControls"
+    fontTools.Position=UDim2.new(1,-166,1,-40)
+    fontTools.Visible=false
+    local fontValue=label(tostring(book.fontSize),36,0,36,34,13,ink,fontTools)
+    fontValue.TextXAlignment=Enum.TextXAlignment.Center
+    local fontIcon
+    local function setFontOpen(open)
+        fontTools.Visible=open
+        fontIcon.BackgroundTransparency=open and 0.25 or 1
+        fontIcon.TextColor3=open and ink or Color3.fromRGB(185,185,185)
+        count.Size=UDim2.new(1,open and -192 or -80,0,44)
+    end
+    fontIcon=button("Aa",0,0,42,36,function()
+        setFontOpen(not fontTools.Visible)
+    end,false,main)
+    fontIcon.Name="NoteFontSize"
+    fontIcon.Position=UDim2.new(1,-52,1,-41)
+    fontIcon.TextSize=17
+    fontIcon.Font=Enum.Font.GothamMedium
+    setFontOpen(false)
+    local function fontStep(symbol,x,delta)
+        local control=button(symbol,x,0,36,34,function()
+            local size=math.clamp(book.fontSize+delta,13,24)
+            if size==book.fontSize then return end
+            book.fontSize=size
+            fontValue.Text=tostring(size)
+            measure()
+            changed()
+        end,false,fontTools)
+        control.BackgroundTransparency=1
+        control.TextSize=19
+        control.TextColor3=ink
+        return control
+    end
+    fontStep("−",0,-1).Name="DecreaseNoteFont"
+    fontStep("+",72,1).Name="IncreaseNoteFont"
+    connect(input.TextBoxFocused,function(box)
+        if fontTools.Visible and box:IsDescendantOf(editor) then setFontOpen(false) end
+    end)
+
     local rebuilding=false
     local function renderText(value)
         rebuilding=true
@@ -7315,10 +7357,10 @@ function ui.mountNotebook()
             view.button.Visible=not not matches
             if matches then
                 view.button.Position=UDim2.fromOffset(1,y)
-                view.button.BackgroundColor3=active and Color3.fromRGB(42,53,68) or surface
+                view.button.BackgroundColor3=active and selectedSurface or surface
                 view.button.BackgroundTransparency=active and 0 or 0.45
                 view.name.Text=name
-                view.name.TextColor3=active and accent or ink
+                view.name.TextColor3=active and ink or Color3.fromRGB(198,198,198)
                 view.snippet.Text=preview(note)
                 y=y+63
             end
@@ -7331,12 +7373,14 @@ function ui.mountNotebook()
         pagesView.CanvasSize=UDim2.fromOffset(0,y)
     end
     local pagesToggle=button("Páginas",10,10,92,36,function()
+        setFontOpen(false)
         releaseFocus()
         showList=not showList
         layout()
         if showList then ensureSelectedVisible() end
     end,false,editor)
     local function leavePage()
+        setFontOpen(false)
         releaseFocus()
         if mounted then
             collect()
@@ -7378,12 +7422,11 @@ function ui.mountNotebook()
         mount(#book.pages)
         changed()
         task.defer(function() if not closed and shade.Visible then editTitle() end end)
-    end,true,sidebar)
+    end,false,sidebar)
     newPage.Name="NewNotePage"
     newPage.Size=UDim2.new(1,-24,0,36)
-    newPage.TextSize=14
-    local rename=button("Renomear",0,14,84,32,editTitle,false,main)
-    rename.Position=UDim2.new(1,-168,0,14)
+    newPage.TextSize=13
+    newPage.TextColor3=ink
     local confirm=cover(editor,shade.ZIndex+6)
     confirm.Name="ConfirmDeleteNote"
     local dialog=ui.surface(confirm,0,0,340,146,surface,12)
@@ -7396,6 +7439,7 @@ function ui.mountNotebook()
     deletingName.Size=UDim2.new(1,-36,0,25)
     local deleting
     local remove=button("Excluir",0,14,66,32,function()
+        setFontOpen(false)
         releaseFocus()
         deleting=mounted
         deletingName.Text=displayName(book.active)
@@ -7425,20 +7469,6 @@ function ui.mountNotebook()
     erase.Position=UDim2.new(1,-116,1,-51)
     erase.BackgroundColor3=Color3.fromRGB(158,57,61)
     erase.BackgroundTransparency=0
-    local function footerButton(text,right,width,action)
-        local b=button(text,0,0,width,30,action,false,main)
-        b.Position=UDim2.new(1,-right,1,-38)
-        return b
-    end
-    local function font(delta)
-        book.fontSize=math.clamp(book.fontSize+delta,13,24)
-        measure()
-        changed()
-    end
-    footerButton("A−",211,38,function() font(-1) end)
-    footerButton("A+",168,38,function() font(1) end)
-    footerButton("Início",119,53,function() scrollTo(0) end)
-    footerButton("Fim",61,47,function() scrollTo(math.huge) end)
     connect(search:GetPropertyChangedSignal("Text"),function()
         pagesView.CanvasPosition=Vector2.zero
         refreshRows()
