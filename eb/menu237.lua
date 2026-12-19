@@ -138,7 +138,6 @@ do
             end
         end
     end
-    if not values.autoExercise then values.autoActivateExercise=false end
     ui.preferences=values
     ui.flushPreferences=function()
         if not available or not dirty then return end
@@ -5778,7 +5777,7 @@ function ui.buildMinimized()
         elseif mode=="replay" then activity=ui.courseRunning or "Reproduzindo TAS"
         elseif ui.hasDraft() then activity="TAS ainda não salvo"
         elseif ui.freecamActive then activity="Câmera livre"
-        elseif ui.qteState then activity="Exercícios ativos"
+        elseif ui.qteState or ui.qteAutoActivate then activity="Exercícios ativos"
         elseif ui.autoSelectionEnabled and ui.autoTimerEnabled then activity="Auto Seleção e Timer ativos"
         elseif ui.autoSelectionEnabled then activity="Auto Seleção ativa"
         elseif ui.autoTimerEnabled then activity="Auto Timer ativo"
@@ -11951,7 +11950,7 @@ do
             b.Active=available
             b.TextTransparency=available and 0 or 0.55
         end
-        ui.art.navText.Exercicios.Text=enabled and "Exercícios •" or "Exercícios"
+        ui.art.navText.Exercicios.Text=(enabled or autoActivate) and "Exercícios •" or "Exercícios"
         toggle.Active=allowed
     end
     -- [JM-DOC] Valida e atualiza o valor do atraso configurado.
@@ -11966,14 +11965,19 @@ do
     if allowed then
         local okVirtual,virtual=pcall(function() return UIS:CreateVirtualInput() end)
         if okVirtual and virtual then
+            pcall(function() virtual.ScreenInsets=Enum.ScreenInsets.None end)
             table.insert(methods,{name="VirtualInput",send=function(down,key)
                 virtual:SendKey(down,Enum.KeyCode[key],false)
+            end,click=function(point,down)
+                virtual:SendMouseButton(point,Enum.UserInputType.MouseButton1,down,0)
             end})
         end
         local okVim,vim=pcall(function() return game:GetService("VirtualInputManager") end)
         if okVim and vim then
             table.insert(methods,{name="VirtualInputManager",send=function(down,key)
                 vim:SendKeyEvent(down,Enum.KeyCode[key],false,game)
+            end,click=function(point,down)
+                vim:SendMouseButtonEvent(point.X,point.Y,0,down,game,0)
             end})
         end
     end
@@ -12026,8 +12030,8 @@ do
                 if found and type(handlers)=="table" and #handlers==0 then return false,"Botão indisponível" end
             end
         end
-        local ok,err=pcall(firesignal,signal)
-        return ok,err
+        local ok,result=pcall(firesignal,signal)
+        return ok and result~=false,result
     end
     local function visible(obj)
         if not obj or not obj:IsDescendantOf(playerGui) or not obj:IsA("GuiObject") then return false end
@@ -12065,7 +12069,7 @@ do
         return root and root:FindFirstChild("Screen")
     end
     -- Usa os controles de Atividades Físicas que o jogo já montou no PlayerGui.
-    -- Não abre o menu principal, não posiciona o cursor e não usa coordenadas.
+    -- Não percorre a barra de menus nem depende de posições fixas.
     local function activityKey(text)
         return (text:gsub("<[^>]->",""):gsub("Í","i"):gsub("í","i"):gsub("Õ","o"):gsub("õ","o"):lower():gsub("[^a-z]",""))
     end
@@ -12099,6 +12103,80 @@ do
         if buttons.start==buttons.stop then buttons.start=nil end
         if buttons.choose==buttons.start then buttons.start=nil end
         return buttons
+    end
+    -- Quando o botão usa eventos de entrada, aciona apenas a área do próprio controle.
+    -- Confirma a identidade no PlayerGui antes de enviar a entrada e restaura o painel.
+    local function pressActivity(a,target,kind)
+        if not focused or overlayOpen() then return false,"Janela sem foco" end
+        if #methods==0 then return false,"Entrada de mouse indisponível" end
+        local changed={}
+        local function temporarily(obj,key,value)
+            local previous=obj[key]
+            if previous==value then return end
+            table.insert(changed,{obj,key,previous,value})
+            obj[key]=value
+        end
+        local function current()
+            return alive and autoActivate and activation==a and not closed and gui.Parent
+                and mode=="idle" and not exporting and focused and not overlayOpen()
+                and target:IsDescendantOf(playerGui) and target.Interactable and target.Active
+                and activityControls(a.scope)[kind]==target
+        end
+        local function press()
+            if not current() then return false,"Botão não disponível" end
+            local owner=target:FindFirstAncestorOfClass("ScreenGui")
+            if not owner or owner==gui then return false,"Painel não encontrado" end
+            local node=target
+            while node and node~=owner do
+                if node:IsA("GuiObject") then temporarily(node,"Visible",true) end
+                node=node.Parent
+            end
+            temporarily(owner,"Enabled",true)
+            if gui.Enabled and gui.DisplayOrder>=owner.DisplayOrder then
+                temporarily(gui,"DisplayOrder",owner.DisplayOrder-1)
+            end
+            task.wait()
+            if not current() or not visible(target) then return false,"Botão não visível" end
+            local live=activityControls(a.scope)
+            if live.stop and visible(live.stop) then return false,"Atividade em andamento" end
+            local at=target.AbsolutePosition+target.AbsoluteSize*0.5
+            local hit=false
+            for _,obj in ipairs(playerGui:GetGuiObjectsAtPosition(at.X,at.Y)) do
+                if obj==target then hit=true; break end
+                if obj:IsA("GuiButton") or obj:IsA("TextBox") or (obj.Active and not obj:IsDescendantOf(target)) then
+                    break
+                end
+            end
+            if not hit then return false,"Botão encoberto ou fora da tela" end
+            local inset=GuiService:GetGuiInset()
+            local point=at+inset
+            for _,method in ipairs(methods) do
+                local send=method.click
+                if pcall(send,point,true) then
+                    task.wait()
+                    local released=pcall(send,point,false)
+                    if not released then
+                        pcall(send,point,false)
+                        return false,"Falha ao soltar o clique"
+                    end
+                    task.wait()
+                    return true
+                end
+            end
+            return false,"Entrada de mouse indisponível"
+        end
+        local ok,pressed,message=pcall(press)
+        for i=#changed,1,-1 do
+            local item=changed[i]
+            pcall(function()
+                if item[1][item[2]]==item[4] then item[1][item[2]]=item[3] end
+            end)
+        end
+        if not ok then
+            warn("[Exercícios] "..tostring(pressed))
+            return false,"Falha ao acessar o botão"
+        end
+        return pressed,message
     end
     local function findActivities()
         for _,root in ipairs(playerGui:GetChildren()) do
@@ -12141,7 +12219,7 @@ do
     local function scheduleStep(a)
         local expected=a.step
         task.defer(function()
-            if alive and enabled and autoActivate and activation==a and a.step==expected and gui.Parent then
+            if alive and autoActivate and activation==a and a.step==expected and gui.Parent then
                 pollExercise(true)
             end
         end)
@@ -12153,7 +12231,8 @@ do
     local function advanceActivation(t)
         local a=activation
         if not a then return end
-        if a.step=="failed" then return "Ativação indisponível. Tente novamente." end
+        if a.busy then return end
+        if a.error then return a.error end
         if a.step=="sent" then
             return t<a.deadline and "Aguardando QTE..." or "QTE não confirmado. Tente novamente."
         end
@@ -12170,8 +12249,12 @@ do
         if not a.scope then return "Procurando atividades físicas..." end
         local b=activityControls(a.scope)
         if b.stop and (not b.start or visible(b.stop)) then
-            activation=nil
+            a.step="sent"
+            a.deadline=t+5
             return "Aguardando QTE..."
+        end
+        if a.step=="choose" and not b.choose and b.start and b.pause and visible(b.start) then
+            a.step="start"
         end
         local target=b[a.step]
         if not target then
@@ -12194,20 +12277,29 @@ do
         end
         if target.Interactable==false then return "Aguardando botão disponível..." end
         local choosing=a.step=="choose"
-        a.step=choosing and "start" or "sent"
-        a.scanAt=0
-        local ok=activatePrompt(target,true)
+        local title=choosing and "Polichinelos" or "Iniciar"
+        if not focused or overlayOpen() then
+            a.deadline=t+5
+            return "Aguardando foco no jogo"
+        end
+        a.busy=true
+        local ok,reason=activatePrompt(target,true)
+        if not ok and activation==a then
+            ok,reason=pressActivity(a,target,a.step)
+        end
+        a.busy=false
         if activation~=a then return end
         if not ok then
-            a.step="failed"
-            return "Ativação indisponível. Tente novamente."
+            a.error=title.." • "..tostring(reason)
+            return a.error
         end
+        a.step=choosing and "start" or "sent"
+        a.deadline=os.clock()+5
+        a.scanAt=0
         if choosing then
-            a.deadline=t+5
             scheduleStep(a)
             return "Iniciando Polichinelos..."
         end
-        a.deadline=t+5
         return "Aguardando QTE..."
     end
     local function counterText(obj)
@@ -12315,7 +12407,7 @@ do
         return nil,"Aguardando contador do jogo"
     end
     -- [JM-DOC] Alterna o estado do módulo de exercícios.
-    local function setEnabled(value,startNow)
+    local function setEnabled(value)
         if value and (not allowed or mode~="idle" or exporting) then
             setStatusQTE(not allowed and "Disponivel apenas no mapa EB" or "Finalize o Parkour primeiro")
             return
@@ -12328,19 +12420,34 @@ do
             nextCounterSearch=0
         end
         enabled=value
-        autoActivate=enabled and (startNow==true or ui.preferences.autoActivateExercise)
-        activation=nil
-        if autoActivate then beginActivation() end
         ui.savePreference("autoExercise",enabled)
-        ui.savePreference("autoActivateExercise",autoActivate)
         releaseHeld()
         for _,p in pairs(prompts) do p.first=nil end
-        setStatusQTE(autoActivate and "Procurando atividades físicas..." or enabled and "Aguardando exercício..." or "")
+        if not activation then setStatusQTE(enabled and "Aguardando exercício..." or "") end
+        refresh()
+    end
+    -- Iniciar a atividade e responder às teclas são opções independentes.
+    local function setAutoActivate(value)
+        if not alive or autoActivate==value then return end
+        if value and (not allowed or mode~="idle" or exporting) then
+            setStatusQTE(not allowed and "Disponível apenas no mapa EB" or "Finalize o Parkour primeiro")
+            return
+        end
+        autoActivate=value
+        ui.savePreference("autoActivateExercise",value)
+        activation=nil
+        if value then
+            beginActivation()
+            setStatusQTE("Procurando atividades físicas...")
+        else
+            setStatusQTE(enabled and "Aguardando exercício..." or "")
+        end
         refresh()
     end
     -- [JM-DOC] Verifica o limite de exercícios configurado.
     local function checkExerciseLimit()
         if enabled and exerciseLimit>0 and actualCount~=nil and actualCount>=exerciseLimit then
+            if activation then setAutoActivate(false) end
             setEnabled(false)
             setStatusQTE("Limite atingido")
             return true
@@ -12387,7 +12494,10 @@ do
         b.AutoButtonColor=true
         quantityButtons[delta]=b
     end
-    disableQTE=function() if enabled then setEnabled(false) end end
+    disableQTE=function()
+        if autoActivate then setAutoActivate(false) end
+        if enabled then setEnabled(false) end
+    end
     shutdownQTE=function()
         alive=false
         enabled=false
@@ -12397,24 +12507,7 @@ do
         disconnectScreen()
     end
     connect(toggle.Activated,function() setEnabled(not enabled) end)
-    connect(startToggle.Activated,function()
-        if not alive then return end
-        if not enabled then
-            setEnabled(true,true)
-            return
-        end
-        if mode~="idle" or exporting then return end
-        autoActivate=not autoActivate
-        ui.savePreference("autoActivateExercise",autoActivate)
-        activation=nil
-        if autoActivate then
-            beginActivation()
-            setStatusQTE("Procurando atividades físicas...")
-        else
-            setStatusQTE("Aguardando exercício...")
-        end
-        refresh()
-    end)
+    connect(startToggle.Activated,function() setAutoActivate(not autoActivate) end)
     local sliderDragging=false
     -- [JM-DOC] Converte a posição do ponteiro em um valor do slider.
     local function updateSlider(x)
@@ -12439,10 +12532,12 @@ do
     connect(UIS.WindowFocused,function() focused=true refresh() end)
     refresh()
     ui.applyExercisePreference=function()
-        if alive and allowed and ui.preferences.autoExercise and not enabled then setEnabled(true) end
+        if not alive or not allowed then return end
+        if ui.preferences.autoExercise and not enabled then setEnabled(true) end
+        if ui.preferences.autoActivateExercise then setAutoActivate(true) end
     end
     pollExercise=function(launchOnly)
-        if enabled and (mode~="idle" or exporting) then setEnabled(false) end
+        if (enabled or autoActivate) and (mode~="idle" or exporting) then disableQTE() end
         if enabled then
             local value,reason=readExerciseCounter()
             actualCount=value
@@ -12450,7 +12545,7 @@ do
             refresh()
             checkExerciseLimit()
         end
-        if enabled then
+        if enabled or activation then
             bindScreen(findScreen())
             local selected,record,selectedKey=nil,nil,nil
             local t=os.clock()
@@ -12467,6 +12562,10 @@ do
             end
             if record then
                 activation=nil
+                if not enabled then
+                    setStatusQTE("QTE iniciado • Resposta manual")
+                    return
+                end
                 if launchOnly then return end
                 for _,p in pairs(prompts) do
                     if p.seq<record.seq then p.done=true end
@@ -12474,7 +12573,7 @@ do
             end
             if not record and activation then
                 local status=advanceActivation(t)
-                if status and enabled and autoActivate then setStatusQTE(status) end
+                if status and autoActivate then setStatusQTE(status) end
             elseif exerciseLimit>0 and actualCount==nil then
                 setStatusQTE(counterReason)
             elseif not record then
