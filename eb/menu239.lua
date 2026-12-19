@@ -8731,7 +8731,7 @@ do
         {id="AimAssist",title="Ativar / desativar Aim Assist",pref="combatAimToggleKey"},
         {id="PlayerOverlay",title="Ativar / desativar Overlay",pref="combatOverlayToggleKey"},
         {id="Pick",title="Escolher Player",pref="combatPickKey"},
-        {id="Hitbox",title="Ativar / desativar Hitbox",pref="combatHitboxToggleKey",hitbox=true},
+        {id="Hitbox",title="Ativar / desativar Caixa",pref="combatHitboxToggleKey",hitbox=true},
         {id="HitboxPanel",title="Mostrar / ocultar painel",pref="combatHitboxPanelKey",hitbox=true}
     }
     local shortcutKeys={}
@@ -8933,7 +8933,7 @@ do
             if R.refresh then R.refresh() end
             if notify and ui.notifyCourse then
                 local enabled=S[key]
-                local name=key=="AimAssist" and "Aim Assist" or key=="ClearSight" and "Wallcheck" or "Overlay"
+                local name=key=="AimAssist" and "Aim Assist" or key=="ClearSight" and "Visão limpa" or "Overlay"
                 local message=enabled and "Ativado" or "Desativado"
                 local color=enabled and Color3.fromRGB(123,245,155) or Color3.fromRGB(245,125,135)
                 ui.notifyCourse(name,message,enabled,color)
@@ -9012,7 +9012,7 @@ do
                 if n and n>0 and n<=maxVal then
                     R.setHitboxSize(n)
                 else
-                    ui.notifyCourse("Hitbox","Use um tamanho maior que 0 e até 2048.",false)
+                    ui.notifyCourse("Caixa","Use um tamanho maior que 0 e até 2048.",false)
                 end
                 draw()
             end)
@@ -9075,7 +9075,7 @@ do
                 root.Material=record.material
                 root.CanCollide=record.collide
             end)
-            if not ok then warn("[Hitbox] "..tostring(err)) end
+            if not ok then warn("[Caixa] "..tostring(err)) end
         end
         local function stopEffect(s)
             if s.frame then s.frame:Disconnect(); s.frame=nil end
@@ -9125,8 +9125,8 @@ do
                 local ok,err=pcall(updateRoots,s)
                 if not ok then
                     R.setHitbox(false)
-                    warn("[Hitbox] "..tostring(err))
-                    ui.notifyCourse("Hitbox","Falha ao aplicar. Alterações desfeitas.",false)
+                    warn("[Caixa] "..tostring(err))
+                    ui.notifyCourse("Caixa","Falha ao aplicar. Alterações desfeitas.",false)
                 end
             end)
         end
@@ -9152,8 +9152,8 @@ do
                 local ok,err=pcall(startEffect,session)
                 if not ok then
                     unload()
-                    warn("[Hitbox] "..tostring(err))
-                    ui.notifyCourse("Hitbox","Não foi possível ativar.",false)
+                    warn("[Caixa] "..tostring(err))
+                    ui.notifyCourse("Caixa","Não foi possível ativar.",false)
                     notify=false
                 end
             else
@@ -9161,7 +9161,7 @@ do
             end
             if not closed and R.refresh then R.refresh() end
             if notify and not closed then
-                ui.notifyCourse("Hitbox",S.Hitbox and "Ativada" or "Desativada",S.Hitbox,S.Hitbox and Color3.fromRGB(123,245,155) or Color3.fromRGB(255,197,112))
+                ui.notifyCourse("Caixa",S.Hitbox and "Ativada" or "Desativada",S.Hitbox,S.Hitbox and Color3.fromRGB(123,245,155) or Color3.fromRGB(255,197,112))
             end
         end
     end
@@ -9284,7 +9284,7 @@ do
         table.insert(R.choices,choice)
     end
     local tracking=card(3,"RASTREAMENTO")
-    toggle(tracking,"ClearSight","Wallcheck").Name="CombatClearSight"
+    toggle(tracking,"ClearSight","Visão limpa").Name="CombatClearSight"
     slider(tracking,"Alcance máximo (studs)","MaxRange",50,2000,1,function(v)
         return tostring(v).." studs"
     end)
@@ -9297,12 +9297,12 @@ do
     -- Visuals: equivalente às duas opções de overlay da fonte.
     local visual=card(4,"VISUAIS")
     toggle(visual,"PlayerOverlay","Overlay do player selecionado","Caixa, distância e vida em porcentagem.")
-    -- [JM-DOC] Hitbox usa os mesmos componentes e a mesma janela do Aim Assist.
+    -- [JM-DOC] A aba Caixa usa os mesmos componentes e a mesma janela do Aim Assist.
     do
         local hitboxPage=combatScroll("HitboxSection")
         local options=card(1,"MUKA'Z EXPANDER",nil,hitboxPage)
         options.Name="HitboxOptions"
-        local switch=toggle(options,"Hitbox","Ativar Hitbox")
+        local switch=toggle(options,"Hitbox","Ativar Caixa")
         switch.Name="HitboxSwitch"
         slider(options,"Tamanho (studs)","HitboxSize",0.1,2048,0.1,function(value)
             local digits=string.format("%.6f",value):gsub("0+$",""):gsub("%.$","")
@@ -9340,7 +9340,7 @@ do
             hitboxHint.Text=help
         end
         local aimTab=button(mainHeading,"Aim Assist",true)
-        local hitboxTab=button(mainHeading,"Hitbox",true)
+        local hitboxTab=button(mainHeading,"Caixa",true)
         aimTab.Name="AimAssistTab"
         hitboxTab.Name="HitboxTab"
         aimTab.Position=UDim2.fromOffset(4,4)
@@ -10257,7 +10257,7 @@ do
             S.LastTarget=nil
             if R.trackingState~="blocked" then
                 R.trackingState="blocked"
-                R.stateLabel.Text="Wallcheck • Mira pausada por obstáculo"
+                R.stateLabel.Text="Visão limpa • Mira pausada por obstáculo"
             end
             return
         end
