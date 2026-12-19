@@ -9886,13 +9886,12 @@ end
 function ui.setupAutoTimer(page,onTimerStarted)
     -- Observa somente a contagem exibida ao jogador; não envia comandos administrativos.
     local autoTimer=false
-    local timerActive=false
-    local timerValue=nil
-    local timerObject=nil
+    local timerValue,lastSeen,pendingStart
     local nextTimerCheck=0
-    local candidates={}
+    local candidates,newLabels={},{}
     local scanGeneration=0
-    local seeding=false
+    local RETRY_WINDOW=1.5
+    local DISPLAY_GAP=0.25
     local function normalized(name)
         return string.lower(name):gsub("[^%w]","")
     end
@@ -9911,7 +9910,10 @@ function ui.setupAutoTimer(page,onTimerStarted)
             if name:find("hint",1,true) then hint=true end
             node=node.Parent
         end
-        return node==playerGui and admin and (timer or hint)
+        if node==playerGui and admin then
+            if timer then return 2 end
+            if hint then return 1 end
+        end
     end
     local function visibleTimer(obj)
         local node=obj
@@ -9924,37 +9926,39 @@ function ui.setupAutoTimer(page,onTimerStarted)
     end
     local function seconds(obj)
         if not visibleTimer(obj) then return nil end
-        local t=obj.Text:gsub("<[^>]+>",""):gsub("^%s+",""):gsub("%s+$","")
-        local m,n=t:match("^(%d+):(%d%d)$")
-        if m then return tonumber(m)*60+tonumber(n) end
-        local lower=string.lower(t)
-        local v=t:match("^(%d+)$") or lower:match("^(%d+)%s*s$") or lower:match("^(%d+)%s*seconds?$") or lower:match("^(%d+)%s*segundos?$")
-        if not v then
-            local prefix,number=lower:match("^([^%d]+)%s*(%d+)%s*[%a%s%.!]*$")
-            if prefix and (prefix:find("countdown",1,true) or prefix:find("timer",1,true) or prefix:find("contagem",1,true)) then v=number end
+        local t=obj.Text:gsub("<[^>]+>",""):gsub("\194\160"," "):lower():match("^%s*(.-)%s*$")
+        local prefix,body=t:match("^([^%d]+)(%d.*)$")
+        if prefix and (prefix:find("countdown",1,true) or prefix:find("timer",1,true) or prefix:find("contagem",1,true)) then
+            local number=body:match("^(%d+)%s*[%a%s%.!]*$")
+            if number then return tonumber(number) end
+            t=body
         end
+        t=t:gsub("[%.!]+$",""):gsub("%s+$","")
+        local m,n=t:match("^(%d+)%s*:%s*(%d%d)$")
+        if m and tonumber(n)<60 then return tonumber(m)*60+tonumber(n) end
+        local v=t:match("^(%d+)$") or t:match("^(%d+)%s*s$") or t:match("^(%d+)%s*seconds?$") or t:match("^(%d+)%s*segundos?$")
         return v and tonumber(v) or nil
     end
     local function sampleTimer()
-        -- O temporizador já identificado tem prioridade: no caso comum,
-        -- somente um TextLabel é lido, sem percorrer os outros candidatos.
-        if timerObject and candidates[timerObject] then
-            if timerObject:IsDescendantOf(playerGui) then
-                local value=seconds(timerObject)
-                if value and value>0 then return timerObject,value end
-            else
-                candidates[timerObject]=nil
-            end
-        end
-        for obj in pairs(candidates) do
+        -- O HD Admin pode recriar o texto a cada segundo. Compare a contagem,
+        -- não a identidade do TextLabel. Um contador explícito precede um Hint.
+        local value,baseline,priority=nil,nil,0
+        local sawZero=false
+        for obj,info in pairs(candidates) do
             if not obj:IsDescendantOf(playerGui) then
                 candidates[obj]=nil
-            elseif obj~=timerObject then
-                local value=seconds(obj)
-                if value and value>0 then return obj,value end
+            else
+                local v=seconds(obj)
+                if v==0 then
+                    sawZero=true
+                elseif v and (info.priority>priority or info.priority==priority and v>value) then
+                    value,baseline,priority=v,info.baseline,info.priority
+                end
+                info.baseline=nil
             end
         end
-        return nil,nil
+        if not value and sawZero then return 0 end
+        return value,baseline
     end
     label("Auto Timer",14,246,120,23,12,muted,page)
     local timerStatus=label("",140,246,255,23,10,muted,page)
@@ -9971,7 +9975,12 @@ function ui.setupAutoTimer(page,onTimerStarted)
                 local obj=pending[cursor]
                 cursor+=1
                 if obj~=gui and obj:IsDescendantOf(playerGui) and not obj:IsDescendantOf(gui) then
-                    if candidate(obj) then candidates[obj]=true end
+                    -- Só uma contagem já visível ao indexar é antiga. Textos
+                    -- adicionados após ligar o controle são tratados no Heartbeat.
+                    if not candidates[obj] and not newLabels[obj] then
+                        local priority=candidate(obj)
+                        if priority then candidates[obj]={priority=priority,baseline=seconds(obj)} end
+                    end
                     for _,child in ipairs(obj:GetChildren()) do pending[#pending+1]=child end
                 end
                 count+=1
@@ -9981,13 +9990,6 @@ function ui.setupAutoTimer(page,onTimerStarted)
                     sliceStart=os.clock()
                 end
             end
-            if not autoTimer or token~=scanGeneration or closed or not gui.Parent then return end
-            -- Mantém o comportamento anterior: um timer já em andamento
-            -- ao habilitar a opção não deve disparar o callback.
-            timerObject,timerValue=sampleTimer()
-            timerActive=timerObject~=nil
-            seeding=false
-            nextTimerCheck=0
         end)
     end
     local setTimerEnabled=ui.parkourSwitch(page,"AutoTimer",246,function(value)
@@ -9995,41 +9997,78 @@ function ui.setupAutoTimer(page,onTimerStarted)
         scanGeneration+=1
         autoTimer=value
         ui.autoTimerEnabled=value
-        seeding=value
+        pendingStart=nil
         timerStatus.Text=value and "Aguardando timer..." or ""
         nextTimerCheck=0
         table.clear(candidates)
-        timerActive=false
-        timerValue=nil
-        timerObject=nil
+        table.clear(newLabels)
+        timerValue,lastSeen=nil,nil
         if autoTimer then seedCandidates(scanGeneration) end
     end)
     connect(playerGui.DescendantAdded,function(obj)
-        if autoTimer and candidate(obj) then candidates[obj]=true end
+        if autoTimer and (obj:IsA("TextLabel") or obj:IsA("TextButton")) and not obj:IsDescendantOf(gui) then
+            -- O nome e os pais podem ser configurados depois de Parent.
+            newLabels[obj]=0
+        end
     end)
     connect(playerGui.DescendantRemoving,function(obj)
-        candidates[obj]=nil
+        candidates[obj],newLabels[obj]=nil,nil
     end)
     local function checkTimer()
-        if not autoTimer or seeding then return end
+        if not autoTimer or closed or not gui.Parent then return end
         local now=os.clock()
         if now<nextTimerCheck then return end
         nextTimerCheck=now+0.05
-        local obj,value=sampleTimer()
-        local started=obj~=nil and (not timerActive or (obj==timerObject and timerValue and value>timerValue))
-        timerActive=obj~=nil
-        timerValue=value
-        timerObject=obj
-        if started then
-            if ui.tasPrompt or ui.hasDraft() then
-                timerStatus.Text="Timer pausado • confira o TAS"
-                return
+        for obj,due in pairs(newLabels) do
+            if now>=due then
+                local priority=candidate(obj)
+                if priority then candidates[obj]={priority=priority} end
+                newLabels[obj]=not priority and due==0 and now+0.3 or nil
             end
-            local ok,reason=onTimerStarted(value)
-            timerStatus.Text=ok and ("Timer "..tostring(value).."s | Iniciado") or ("Timer "..tostring(value).."s | "..(reason or "Não iniciou"))
-        elseif not obj and timerStatus.Text:sub(1,5)=="Timer" then
-            timerStatus.Text="Aguardando novo timer..."
         end
+        local value,baseline=sampleTimer()
+        if not value or value<=0 then
+            -- Uma troca breve de interface não rearma uma contagem em curso.
+            -- O zero explícito, por outro lado, encerra o ciclo imediatamente.
+            if not value and lastSeen and now-lastSeen<DISPLAY_GAP then return end
+            if timerValue then timerStatus.Text="Aguardando novo timer..." end
+            timerValue,lastSeen,pendingStart=nil,nil,nil
+            return
+        end
+        local started=(not timerValue or value>timerValue) and (not baseline or value>baseline)
+        timerValue,lastSeen=value,now
+        if started then
+            pendingStart={deadline=now+RETRY_WINDOW,nextTry=now,character=player.Character}
+        end
+        local attempt=pendingStart
+        if not attempt then return end
+        if not attempt.character or player.Character~=attempt.character then
+            pendingStart=nil
+            timerStatus.Text="Timer cancelado • Personagem alterado"
+            return
+        end
+        if now>attempt.deadline then
+            pendingStart=nil
+            timerStatus.Text="Não iniciou • "..(attempt.reason or "Não iniciou")
+            return
+        end
+        if ui.tasPrompt or ui.hasDraft() or ui.tasResume then
+            pendingStart=nil
+            timerStatus.Text="Timer pausado • confira o TAS"
+            return
+        end
+        if now<attempt.nextTry then return end
+        -- Consome antes de iniciar. Só falhas transitórias podem rearmar o pedido.
+        pendingStart=nil
+        local token=scanGeneration
+        local ok,reason,retry=onTimerStarted(value,attempt)
+        if token~=scanGeneration or closed or not gui.Parent then return end
+        if not ok and retry then
+            attempt.reason=reason
+            attempt.nextTry=now+0.10
+            pendingStart=attempt
+        end
+        timerStatus.Text="Timer "..tostring(value).."s | "..(ok and "Iniciado" or reason or "Não iniciou")
     end
     connect(RunService.Heartbeat,checkTimer)
     ui.applyAutoTimerPreference=function()
@@ -10288,21 +10327,21 @@ do
         message.Text=ready and "Clique em INICIAR." or (names[selectedSlot].." | "..reason)
     end
     -- [JM-DOC] Processa a solicitação de seleção de percurso.
-    local function requestCourse(i,id,automatic,approvedDraft)
+    local function requestCourse(i,id,automatic,approvedDraft,relink)
         if ui.tasPrompt or (automatic and not ui.canAutoSelect()) then return end
         if ui.courseRestrained() then
             message.Text="Personagem algemado."
             return
         end
-        if automatic and (ui.courseRestartBlocked or selectionBusy or selectedSlot==i and selectedId==id) then return end
-        if not automatic then ui.courseRestartBlocked=nil end
+        if automatic and (ui.courseRestartBlocked or (selectionBusy and not relink) or selectedSlot==i and selectedId==id) then return end
+        if not automatic and not relink then ui.courseRestartBlocked=nil end
         if selectionRequest and selectionRequest.slot==i and selectionRequest.id==id or not selectionBusy and selectedSlot==i and selectedId==id then
             clearSelection(true)
             message.Text="Seleção cancelada."
             updateSlots()
             return
         end
-        selectionRequest={slot=i,id=id,automatic=automatic==true,approvedDraft=approvedDraft}
+        selectionRequest={slot=i,id=id,automatic=automatic==true,approvedDraft=approvedDraft,relink=relink}
         setAction("hidden")
         feedbackGeneration=feedbackGeneration+1
         feedback.Visible=false
@@ -10322,7 +10361,7 @@ do
                     nextMarkerRepair=0
                     syncSelectedCourse()
                     updateSlots()
-                    if not request.automatic then ui.minimize() end
+                    if not request.automatic and not request.relink then ui.minimize() end
                 else
                     if not ok then warn("[Parkour Selection] "..tostring(loaded)) end
                     clearSelection(true)
@@ -11100,13 +11139,24 @@ do
     local function setSlot(id)
         if not selecting then return end
         local i=selecting
-        if (selectedSlot==i and selectedId~=id) or (selectionRequest and selectionRequest.slot==i and selectionRequest.id~=id) then clearSelection(true) end
+        -- Se a variante já estava selecionada, troque a gravação sem
+        -- perder a seleção manual nem depender do próximo ciclo automático.
+        local current=selectionRequest and selectionRequest.slot or selectedSlot
+        local relink=current==i and slots[i]~=id
+        local automatic=ui.courseSelectedAutomatically
+        if selectionRequest then automatic=selectionRequest.automatic end
+        if relink then clearSelection(true) end
         slots[i]=id
         local saved=saveSlots()
         closeChooser(false)
         updateSlots()
         configMessage.Text=saved and "Vínculo salvo." or "Configurado nesta sessão | Falha ao salvar."
         if saved then task.delay(2.5,function() if configMessage.Parent and configMessage.Text=="Vínculo salvo." then configMessage.Text="" end end) end
+        if not relink or id=="" or not byId[id] or slots[i]~=id or activeSlot
+            or selectedSlot or selectionRequest or ui.courseRestartBlocked or not ui.canAutoSelect() then return end
+        if automatic and (not ui.autoSelectionEnabled or variantOf[i]~=ui.preferences.autoSelectionVariant
+            or not autoCourseInRange(id,AUTO_SELECT_RADIUS)) then return end
+        requestCourse(i,id,automatic,nil,true)
     end
     -- [JM-DOC] Preenche a lista de gravações disponíveis para escolha.
     local function showChoices(i,refresh)
@@ -11251,11 +11301,26 @@ do
         updateSlots()
         if selecting then showChoices(selecting,true) end
     end
-    ui.setupAutoTimer(page,function(timerSeconds)
+    ui.setupAutoTimer(page,function(timerSeconds,attempt)
         if ui.courseRestartBlocked then return false,"Selecione manualmente" end
         if ui.courseRestrained() then return false,"Algemado" end
-        if not selectedSlot then return false,"Sem seleção" end
-        if activeSlot or mode~="idle" or selectionBusy or exporting then return false,"Ocupado" end
+        if activeSlot or mode~="idle" or exporting then return false,"Ocupado" end
+        -- O timer pode chegar antes do próximo ciclo da Auto Seleção.
+        -- Não transfira uma tentativa pendente para outro percurso.
+        local slot=selectionRequest and selectionRequest.slot or selectedSlot
+        local id=selectionRequest and selectionRequest.id or selectedId
+        if attempt.slot and (slot~=attempt.slot or id~=attempt.id) then return false,"Seleção alterada" end
+        local automatic=ui.courseSelectedAutomatically
+        if selectionRequest then automatic=selectionRequest.automatic end
+        if attempt.variant and (not ui.autoSelectionEnabled or attempt.variant~=ui.preferences.autoSelectionVariant
+            or slot and not automatic) then return false,"Seleção alterada" end
+        if not slot or automatic and variantOf[slot]~=ui.preferences.autoSelectionVariant then
+            if not ui.autoSelectionEnabled or attempt.slot then return false,"Sem seleção" end
+            attempt.variant=ui.preferences.autoSelectionVariant
+            return false,"Sem seleção",true
+        end
+        attempt.slot,attempt.id=slot,id
+        if selectionBusy or selectionRequest then return false,"Carregando percurso",true end
         if not selectedId or selectedId~=activeSaveId or slots[selectedSlot]~=selectedId or #frames<2 then
             return false,"Gravação indisponível"
         end
@@ -11264,9 +11329,10 @@ do
             return false,"Tempo insuficiente"
         end
         syncSelectedCourse()
-        if actionState~="ready" then return false,"Fora do início" end
+        if actionState~="ready" then return false,"Fora do início",actionState=="waiting" end
         activateCourse(true)
-        return activeSlot~=nil,activeSlot and nil or "Falha ao iniciar"
+        if activeSlot then return true end
+        return false,"Falha ao iniciar"
     end)
     ui.setupAutoSelection(page,function(wantedVariant)
         if ui.courseRestartBlocked or selectionBusy or selectionRequest or activeSlot or ui.tasResume or ui.courseRestrained() then return nil,nil,false end
