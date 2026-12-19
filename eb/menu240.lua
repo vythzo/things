@@ -935,8 +935,13 @@ end
 function ui.draftBusy()
     return ui.tasStartPending~=nil or exporting or ui.tasPrompt~=nil or mode=="paused" or mode=="record" or mode=="step" or ui.tasResume~=nil
 end
-function ui.canAutoSelect()
+-- O painel continua aberto quando minimizado, inclusive antes do clique em Novo.
+function ui.tasPanelOpen()
+    return ui.tasDock and ui.tasDock.isOpen()
+end
+function ui.canSelectCourse(automatic)
     return mode=="idle" and not closed and not ui.draftBusy() and not ui.hasDraft() and not ui.ghostActive
+        and not (automatic and ui.tasPanelOpen())
 end
 local PLAY_RADIUS = 1.5
 local PLAY_HEIGHT = 0.35
@@ -4763,9 +4768,10 @@ local function saveRecording()
     return ok
 end
 -- [JM-DOC] Carrega uma gravação válida, verificando o mapa e o estado da sessão.
-local function loadRecording(id,courseName,isCurrent,approvedDraft)
+local function loadRecording(id,courseName,isCurrent,approvedDraft,automatic)
     local function allowed()
         return not closed and mode=="idle" and not ui.draftBusy()
+            and not (automatic and ui.tasPanelOpen())
             and (not ui.hasDraft() or approvedDraft==frames)
     end
     if not allowed() then return end
@@ -4796,6 +4802,7 @@ local function loadRecording(id,courseName,isCurrent,approvedDraft)
     clock=frames[#frames].t
     savedElapsed=clock
     activeSaveId=id
+    ui.autoPreviewId=automatic and id or nil
     if nameBox then nameBox.Text=data.name end
     captureMarkerTemplate()
     showMarker()
@@ -5781,6 +5788,7 @@ function ui.buildMinimized()
         elseif ui.hasDraft() then activity="TAS ainda não salvo"
         elseif ui.freecamActive then activity="Câmera livre"
         elseif ui.qteState or ui.qteAutoActivate then activity="Exercícios ativos"
+        elseif ui.autoSelectionEnabled and ui.tasPanelOpen() then activity="Auto Seleção pausada • TAS"
         elseif ui.autoSelectionEnabled and ui.autoTimerEnabled then activity="Auto Seleção e Timer ativos"
         elseif ui.autoSelectionEnabled then activity="Auto Seleção ativa"
         elseif ui.autoTimerEnabled then activity="Auto Timer ativo"
@@ -8311,9 +8319,17 @@ do
         elseif advanced~=nil and ui.tasAdvanced~=(advanced==true) then
             setNote("Finalize a atividade para trocar de modo.",3)
         end
-        if ui.cancelCourseSelection then ui.cancelCourseSelection() end
         local wasOpen=running
         running=true
+        if ui.cancelCourseSelection then ui.cancelCourseSelection() end
+        -- Libera só a prévia automática em memória. O arquivo salvo fica na biblioteca.
+        if not wasOpen and ui.autoPreviewId and activeSaveId==ui.autoPreviewId
+            and mode=="idle" and not ui.draftBusy() and not ui.ghostActive then
+            if ui.tasDiscardRecording() then
+                ui.autoPreviewId=nil
+                setStatus("Pronto para gravar")
+            end
+        end
         if mode=="idle" and #frames>=2 and not ui.markerCourse and not marker then showMarker() end
         if not wasOpen then
             minimized=false
@@ -10777,10 +10793,15 @@ function ui.setupAutoSelection(page,findNearest,selectNearest,isSelected,onDisab
     connect(RunService.Heartbeat,function()
         if not enabled or closed or os.clock()<nextCheck then return end
         nextCheck=os.clock()+0.15
-        local paused=mode=="idle" and ui.hasDraft()
-        local caption=paused and "Auto Seleção • TAS não salvo" or "Auto Seleção"
+        local caption="Auto Seleção"
+        if ui.tasPanelOpen() then
+            caption="Auto Seleção • Pausada"
+            lastSlot,lastId,retryAt=nil,nil,0
+        elseif mode=="idle" and ui.hasDraft() then
+            caption="Auto Seleção • TAS não salvo"
+        end
         if autoLabel.Text~=caption then autoLabel.Text=caption end
-        if not ui.canAutoSelect() then return end
+        if not ui.canSelectCourse(true) then return end
         local slot,id,ready=findNearest(selectedVariant)
         if not ready then return end
         if not slot then
@@ -10994,7 +11015,7 @@ do
     end
     -- [JM-DOC] Processa a solicitação de seleção de percurso.
     local function requestCourse(i,id,automatic,approvedDraft,relink)
-        if ui.tasPrompt or (automatic and not ui.canAutoSelect()) then return end
+        if ui.tasPrompt or (automatic and not ui.canSelectCourse(true)) then return end
         if ui.courseRestrained() then
             message.Text="Personagem algemado."
             return
@@ -11018,7 +11039,7 @@ do
             local request=selectionRequest
             local ok,loaded=pcall(loadRecording,request.id,names[request.slot],function()
                 return selectionRequest==request and not closed and mode=="idle" and slots[request.slot]==request.id
-            end,request.approvedDraft)
+            end,request.approvedDraft,request.automatic)
             if selectionRequest==request then
                 selectionRequest=nil
                 if ok and loaded and mode=="idle" and activeSaveId==request.id and slots[request.slot]==request.id then
@@ -11040,8 +11061,8 @@ do
     end
     -- Restaura somente a prévia do percurso já carregado, sem iniciar movimento.
     function ui.restoreStoppedCourseSelection(slot)
-        if not ui.autoSelectionEnabled or ui.courseRestartBlocked or closed
-            or mode~="idle" or exporting or selectionBusy or not slot then return false end
+        if not ui.autoSelectionEnabled or ui.courseRestartBlocked or not ui.canSelectCourse(true)
+            or selectionBusy or not slot then return false end
         local id=slots[slot]
         if not id or id=="" or not byId[id] or activeSaveId~=id or #frames<2 then return false end
         if ui.courseRestrained() or not autoCourseInRange(id,AUTO_SELECT_RADIUS) then return false end
@@ -11819,7 +11840,7 @@ do
         configMessage.Text=saved and "Vínculo salvo." or "Configurado nesta sessão | Falha ao salvar."
         if saved then task.delay(2.5,function() if configMessage.Parent and configMessage.Text=="Vínculo salvo." then configMessage.Text="" end end) end
         if not relink or id=="" or not byId[id] or slots[i]~=id or activeSlot
-            or selectedSlot or selectionRequest or ui.courseRestartBlocked or not ui.canAutoSelect() then return end
+            or selectedSlot or selectionRequest or ui.courseRestartBlocked or not ui.canSelectCourse(automatic) then return end
         if automatic and (not ui.autoSelectionEnabled or variantOf[i]~=ui.preferences.autoSelectionVariant
             or not autoCourseInRange(id,AUTO_SELECT_RADIUS)) then return end
         requestCourse(i,id,automatic,nil,true)
