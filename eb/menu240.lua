@@ -1,4 +1,4 @@
--- [JM-DOC] JAMERSON MENU 239 | GUIA DE MANUTENÇÃO (PT-BR)
+-- [JM-DOC] JAMERSON MENU 240 | GUIA DE MANUTENÇÃO (PT-BR)
 -- [JM-DOC] Este arquivo reúne UI, serviços, estado, gravações e módulos do menu.
 -- [JM-DOC] ÍNDICE: use Ctrl+F e pesquise [JM-01] até [JM-36].
 -- [JM-DOC] [JM-01] INICIALIZAÇÃO
@@ -85,7 +85,7 @@ gui.DisplayOrder = 100
 gui.Parent = playerGui
 local panel = Instance.new("Frame")
 local ui = {tweenService=game:GetService("TweenService"), full=Vector2.new(756,520), page=nil, tweens={}}
-ui.version="239"
+ui.version="240"
 ui.sessionStarted=os.clock()
 -- [JM-DOC] =============================================================
 -- [JM-DOC] [JM-02] PREFERÊNCIAS
@@ -3059,7 +3059,6 @@ end
 ui.tasHistory={undo={},redo={},limit=12}
 -- [JM-DOC] Limpa as pilhas de histórico de edição.
 function ui.resetTasHistory()
-    if ui.tasSegment then ui.tasSegment.clear() end
     table.clear(ui.tasHistory.undo)
     table.clear(ui.tasHistory.redo)
 end
@@ -3068,10 +3067,10 @@ function ui.captureTasHistory()
     return {frames=table.clone(frames),saves=table.clone(savestates),cursor=ui.tasCursor or #frames,saveId=activeSaveId,name=nameBox and nameBox.Text or ""}
 end
 -- [JM-DOC] Adiciona uma operação ao histórico de edição.
-function ui.pushTasHistory(label,entry)
+function ui.pushTasHistory(label)
     if not ui.tasAdvanced or #frames==0 then return end
     local history=ui.tasHistory
-    entry=entry or ui.captureTasHistory()
+    local entry=ui.captureTasHistory()
     entry.label=label
     history.undo[#history.undo+1]=entry
     if #history.undo>history.limit then table.remove(history.undo,1) end
@@ -3081,12 +3080,10 @@ end
 function ui.applyTasHistory(redo)
     if closed or not ui.tasAdvanced or mode~="paused" or exporting or ui.tasResume or #frames==0 then return end
     local history=ui.tasHistory
-    if ui.tasSegment.take or ui.ghostActive then return end
     local source=redo and history.redo or history.undo
     local target=redo and history.undo or history.redo
     local entry=source[#source]
     if not entry then return end
-    ui.tasSegment.clear()
     local current=ui.captureTasHistory()
     current.label=entry.label
     target[#target+1]=current
@@ -3104,18 +3101,13 @@ function ui.applyTasHistory(redo)
     ui.tasAuditCache=nil
     if ui.showTimelinePreview then ui.showTimelinePreview(ui.tasCursor) end
     refreshLibrary()
-    setStatus((redo and "Refeito | " or "Desfeito | ")..(entry.label or "Alteração"))
+    setStatus((redo and "Redo | " or "Undo | ")..(entry.label or "Alteração"))
     update()
 end
 -- [JM-DOC] Cria uma nova ramificação da sequência de edição.
 function ui.tasBranch(deferLibrary)
-    if ui.tasSegment.b then
-        ui.tasSegment.begin()
-    else
-        ui.tasSegment.clear()
-        ui.pushTasHistory("Trecho da gravação")
-        ui.tasMarkEdited(deferLibrary)
-    end
+    ui.pushTasHistory("Trecho da gravação")
+    ui.tasMarkEdited(deferLibrary)
     local index=math.clamp(ui.tasCursor or #frames,1,#frames)
     while #frames>index do table.remove(frames) end
     for i=#savestates,1,-1 do
@@ -3671,8 +3663,6 @@ local function stop()
         finishReplay("Reproducao interrompida", false)
         return
     end
-    if ui.tasSegment.take then ui.tasSegment.resolve(false,true) end
-    ui.tasSegment.clear()
     if mode=="record" and validCharacter() then appendFrame(elapsed()) end
     if mode=="paused" and #frames>0 and ui.tasCursor and ui.tasCursor<#frames then
         ui.tasCursor=#frames
@@ -3692,7 +3682,6 @@ local function stop()
 end
 -- [JM-DOC] Descarta a gravação atual e atualiza a interface.
 function ui.tasDiscardRecording()
-    if ui.tasSegment.take then return false end
     if exporting or mode=="align" or mode=="replay" or ui.ghostActive or #frames==0 then return false end
     pendingStep=false
     ui.tasRelease()
@@ -3800,12 +3789,6 @@ end
 local function resumeRecord()
     if mode ~= "paused" or not validCharacter() or #frames==0 then return end
     if ui.tasAdvanced then
-        if ui.tasSegment.a then
-            ui.tasCursor=ui.tasSegment.a
-            clock=frames[ui.tasCursor].t
-            savedElapsed=clock
-            ui.showTimelinePreview(ui.tasCursor)
-        end
         if ui.beginTasResume then ui.beginTasResume() end
         return
     end
@@ -3831,7 +3814,7 @@ local function saveState()
     for _,v in ipairs(savestates) do
         if v==index then setStatus("Checkpoint já salvo no frame "..index); return end
     end
-    ui.pushTasHistory("Marco criado")
+    ui.pushTasHistory("Save criado")
     ui.tasMarkEdited()
     savestates[#savestates+1]=index
     setStatus("Checkpoint salvo | Frame "..index)
@@ -3841,11 +3824,11 @@ end
 local function removeState()
     if mode~="paused" or ui.tasResume then return end
     if #savestates>0 then
-        ui.pushTasHistory("Marco excluído")
+        ui.pushTasHistory("Save excluído")
         ui.tasMarkEdited()
         table.remove(savestates)
     end
-    setStatus("Último marco removido")
+    setStatus("Último checkpoint removido")
     update()
 end
 -- [JM-DOC] Restaura a posição da linha do tempo pelo índice do quadro.
@@ -3890,193 +3873,6 @@ end
 function ui.tasSeekRelative(delta)
     if mode=="paused" and #frames>0 then
         ui.tasSeekTime(frames[ui.tasCursor or #frames].t+delta)
-    end
-end
--- Edição A–B. A tentativa é provisória até o usuário aprovar a emenda.
-ui.tasSegment={}
-do
-    local segment=ui.tasSegment
-    function segment.clear()
-        if segment.target then segment.target:Destroy() end
-        segment.target,segment.a,segment.b=nil,nil,nil
-    end
-    function segment.mark(which)
-        if mode~="paused" or ui.tasResume or ui.ghostActive or segment.take then return end
-        local i=ui.tasCursor or #frames
-        if which=="a" then
-            if i>=#frames then return "Escolha um ponto antes do fim na linha do tempo." end
-            segment.clear()
-            segment.a=i
-            return "Agora avance até um trecho reto e marque B."
-        end
-        local a=segment.a
-        if not a or i<=a or frames[i].t-frames[a].t<0.15 then
-            return "Marque B pelo menos 0,15 s depois de A."
-        end
-        segment.clear()
-        segment.a,segment.b=a,i
-        -- Referência local do fim do trecho, sem colisão ou interação.
-        local pin=Instance.new("Part")
-        pin.Name="TASPointB"
-        pin.Anchored=true
-        pin.CanCollide=false
-        pin.CanTouch=false
-        pin.CanQuery=false
-        pin.CastShadow=false
-        pin.Transparency=1
-        pin.Size=Vector3.new(0.1,0.1,0.1)
-        pin.Position=v3(frames[i].position)
-        local badge=Instance.new("BillboardGui",pin)
-        badge.Size=UDim2.fromOffset(36,58)
-        badge.StudsOffsetWorldSpace=Vector3.new(0,1.7,0)
-        badge.MaxDistance=300
-        local tag=Instance.new("TextLabel",badge)
-        tag.Size=UDim2.fromScale(1,1)
-        tag.Font=Enum.Font.GothamBold
-        tag.TextSize=18
-        tag.BackgroundTransparency=1
-        tag.Text="B\n▼"
-        tag.TextColor3=Color3.fromRGB(255,212,134)
-        tag.TextStrokeTransparency=0.3
-        segment.target=pin
-        pin.Parent=ui.worldVisuals
-        restoreIndex(a)
-        return "Vá até o fantasma em A e toque em Gravar A–B."
-    end
-    function segment.nearest()
-        if not validCharacter() or not frames[1] then return end
-        local best,distance
-        local cursor=ui.tasCursor or #frames
-        for i,f in ipairs(frames) do
-            local d=(v3(f.position)-root.Position).Magnitude
-            if not best or d<distance-0.01 or (math.abs(d-distance)<=0.01 and math.abs(i-cursor)<math.abs(best-cursor)) then
-                best,distance=i,d
-            end
-        end
-        restoreIndex(best)
-        return string.format("Ponto mais próximo • %.2f s • %.1f studs",frames[best].t,distance)
-    end
-    -- Antes de gravar, guarda a sequência inteira, sem consumir o histórico.
-    function segment.begin()
-        local a,b=segment.a,segment.b
-        local original=ui.captureTasHistory()
-        original.cursor=a
-        local distance=(v3(frames[a].position)-v3(frames[b].position)).Magnitude
-        segment.take={original=original,distance=distance,armed=distance>0.6}
-    end
-    function segment.resolve(accept,closing)
-        local take=segment.take
-        if not take or (accept and not take.join) then return end
-        ui.stopGhost(true)
-        ui.tasRelease()
-        mode="paused"
-        segment.take=nil
-        local index=segment.a
-        if accept then
-            ui.pushTasHistory("Trecho A–B",take.original)
-            index=take.join
-            segment.clear()
-        else
-            frames,savestates=take.original.frames,take.original.saves
-            activeSaveId=take.original.saveId
-        end
-        ui.tasAuditCache=nil
-        ui.tasCursor,ui.tasPositionIndex=index,index
-        clock=frames[index].t
-        savedElapsed=clock
-        if accept then ui.tasMarkEdited() end
-        if not closing then
-            ui.showTimelinePreview(index)
-            setStatus(accept and "Trecho aplicado. Desfazer recupera a versão anterior." or "Tentativa cancelada. Trecho original mantido.")
-            update()
-        end
-    end
-    -- Procura a passagem real por B entre duas amostras. Uma passagem em
-    -- sentido contrário, em outra altura ou com velocidade incompatível não fecha o trecho.
-    local function crossing(p,q,b)
-        local dt=q.t-p.t
-        if dt<=0 or dt>0.1 then return nil,"Intervalo longo em B" end
-        if q.grounded~=b.grounded then return nil,"Passe por B na mesma altura" end
-        local velocity,expected=v3(q.VVelocity),v3(b.VVelocity)
-        if (velocity-expected).Magnitude>math.max(3,expected.Magnitude*0.3) then
-            return nil,"Ajuste a velocidade e a direção em B"
-        end
-        if cframe(q.CCFrame).LookVector:Dot(cframe(b.CCFrame).LookVector)<0.82 then
-            return nil,"Vire na direção original em B"
-        end
-        local from=v3(p.position)
-        local move=v3(q.position)-from
-        local toB=v3(b.position)-from
-        local length2=move:Dot(move)
-        local u=length2>0.000001 and toB:Dot(move)/length2 or 1
-        if expected.Magnitude<1 and velocity.Magnitude<1 then u=1 end
-        if u<0 or u>1.001 or (toB-move*math.min(1,u)).Magnitude>0.24 then
-            return nil,"Passe mais perto de B"
-        end
-        if move.Magnitude>(math.max(velocity.Magnitude,v3(p.VVelocity).Magnitude)+5)*dt+0.3 then
-            return nil,"Movimento descontínuo em B"
-        end
-        return p.t+dt*math.min(1,u)
-    end
-    function segment.check()
-        local take=segment.take
-        if not take or take.join or #frames<=segment.a then return end
-        local source=take.original.frames
-        local b=source[segment.b]
-        local q=frames[#frames]
-        local distance=(v3(q.position)-v3(b.position)).Magnitude
-        take.distance=distance
-        if distance>0.6 then take.armed=true end
-        if not take.armed then
-            take.reason,take.untilTime="Afaste-se de B antes de voltar",now()+0.2
-            return
-        end
-        if q.t-frames[segment.a].t<0.1 then return end
-        local p=frames[#frames-1]
-        if distance>0.25+(v3(q.position)-v3(p.position)).Magnitude then return end
-        local t,reason=crossing(p,q,b)
-        if not t then
-            take.reason,take.untilTime=reason,now()+1.2
-            return
-        end
-        local join=#frames
-        if t-p.t<0.002 then join=join-1 end
-        if join<=segment.a+1 then return end
-        local prev=frames[join-1]
-        local dt=t-prev.t
-        local limit=math.max(v3(prev.VVelocity).Magnitude,v3(b.VVelocity).Magnitude)+3
-        if dt<=0 or dt>0.1 or (v3(prev.position)-v3(b.position)).Magnitude>limit*dt+0.3 then return end
-        if join+#source-segment.b>maxFrames then
-            segment.resolve(false)
-            setStatus("Limite de frames. Trecho original mantido.")
-            return
-        end
-        -- Reusa B e o final original. Cada quadro deslocado ganha sua própria
-        -- tabela para que a prévia, o histórico e o arquivo continuem independentes.
-        local delta=t-b.t
-        local merged=table.create(join+#source-segment.b)
-        table.move(frames,1,join-1,1,merged)
-        for i=segment.b,#source do
-            local f=table.clone(source[i])
-            f.t=t+(source[i].t-b.t)
-            f.time=f.t
-            merged[join+i-segment.b]=f
-        end
-        local marks={}
-        for _,index in ipairs(take.original.saves) do
-            if type(index)=="number" and source[index] then
-                if index<=segment.a then marks[#marks+1]=index
-                elseif index>=segment.b then marks[#marks+1]=join+index-segment.b end
-            end
-        end
-        frames,savestates=merged,marks
-        take.join,take.delta=join,delta
-        ui.tasCursor,ui.tasPositionIndex=join,join
-        clock,savedElapsed=t,t
-        mode="paused"
-        ui.tasRelease()
-        ui.showTimelinePreview(join)
-        setStatus("Trecho pronto para revisar.")
     end
 end
 -- [JM-DOC] Rotina de auditoria dos dados da gravação.
@@ -4783,7 +4579,7 @@ do
         return draw
     end
     -- [JM-DOC] Inicia a prévia visual da gravação.
-    function ui.startGhost(speed,previewIndex,clipA,clipB)
+    function ui.startGhost(speed,previewIndex)
         speed=math.clamp(tonumber(speed) or 1,0.25,1)
         if closed or exporting or #frames<1 or (previewIndex and (mode~="paused" or not frames[previewIndex]) or not previewIndex and ((mode~="idle" and not (mode=="paused" and ui.tasAdvanced and not ui.tasResume)) or #frames<2)) then return false,"Carregue ou grave um percurso." end
         if not markerTemplate then
@@ -4798,14 +4594,8 @@ do
         if not gr then ghost:Destroy(); return false,"Avatar sem raiz." end
         local draw=ui.ghostRenderer(ghost,gr,markerPartPose)
         local run=frames
-        local first,last=1,#run
-        if not previewIndex and clipA and clipB and run[clipA] and run[clipB] and clipA<clipB then
-            first,last=clipA,clipB
-            while first>1 and run[first].t>run[clipA].t-0.6 do first=first-1 end
-            while last<#run and run[last].t<run[clipB].t+0.8 do last=last+1 end
-        end
-        local item={model=ghost,index=first+1,started=os.clock(),speed=speed,preview=previewIndex~=nil,draw=draw,run=run,playMode=mode}
-        local ok,err=pcall(draw,run[previewIndex or first])
+        local item={model=ghost,index=2,started=os.clock(),speed=speed,preview=previewIndex~=nil,draw=draw,run=run,playMode=mode}
+        local ok,err=pcall(draw,run[previewIndex or 1])
         if not ok then ghost:Destroy(); warn("[TAS Ghost] "..tostring(err)); return false,"Falha ao montar a pose." end
         ghost.Parent=ui.worldVisuals
         state=item
@@ -4813,16 +4603,16 @@ do
             return true,"Prévia visual da timeline."
         end
         ui.ghostActive=true
-        ui.ghostElapsed=run[first].t
+        ui.ghostElapsed=0
         item.connection=RunService.RenderStepped:Connect(function()
             if closed or state~=item or frames~=run or mode~=item.playMode or ui.tasResume or not ghost.Parent then
                 if state==item then ui.stopGhost(true) end
                 return
             end
-            local t=math.min(run[last].t,run[first].t+(os.clock()-item.started)*item.speed)
+            local t=math.min(run[#run].t,(os.clock()-item.started)*item.speed)
             ui.ghostElapsed=t
             local target
-            while item.index<=last and run[item.index].t<=t do
+            while item.index<=#run and run[item.index].t<=t do
                 target=run[item.index]
                 item.index=item.index+1
             end
@@ -4836,7 +4626,7 @@ do
                     return
                 end
             end
-            if item.index>last then
+            if item.index>#run then
                 ui.stopGhost(true)
                 if item.playMode=="paused" and mode=="paused" and not ui.tasResume then ui.showTimelinePreview(ui.tasCursor or #frames) end
                 ui.notifyCourse("Fantasma","Prévia concluída.",true)
@@ -7996,6 +7786,7 @@ do
     end
     local scale=Instance.new("UIScale",dock)
     scale.Scale=ui.scale.Scale
+    connect(ui.scale:GetPropertyChangedSignal("Scale"),function() scale.Scale=ui.scale.Scale end)
     local heading=label("TAS  /  CONTROLE RÁPIDO",14,8,210,24,12,Color3.fromRGB(238,238,240),dock)
     heading.Font=Enum.Font.GothamBold
     local dot=ui.surface(dock,15,36,9,9,Color3.fromRGB(140,140,150),5)
@@ -8089,53 +7880,6 @@ do
         b.TextTransparency=value and 0 or 0.48
         b.BackgroundTransparency=value and 0.08 or 0.56
     end
-    local segment=ui.tasSegment
-    local tools={}
-    local function sizeDock()
-        local screen=gui.AbsoluteSize
-        local factor=ui.scale.Scale
-        if screen.X>0 and screen.Y>0 then
-            factor=math.min(factor,(screen.X-8)/306,(screen.Y-8)/targetSize.Y.Offset)
-        end
-        scale.Scale=math.max(0.1,factor)
-        clampDock()
-    end
-    connect(ui.scale:GetPropertyChangedSignal("Scale"),sizeDock)
-    connect(gui:GetPropertyChangedSignal("AbsoluteSize"),sizeDock)
-    local function drawRange(duration,editing,editReady,take)
-        local a=segment.a
-        local b=take and take.join or segment.b
-        local range=tools.range
-        range.Visible=editing and a~=nil and duration>0 and (not take or take.join~=nil)
-        if range.Visible then
-            local start=frames[a].t
-            local finishTime=b and frames[b].t or start
-            range.Position=UDim2.fromScale(start/duration,0)
-            range.Size=UDim2.new((finishTime-start)/duration,b and 0 or 3,1,0)
-            timelineInfo.Text=string.format("A  %.3f s     B  %s     •     %.3f s",start,b and string.format("%.3f s",finishTime) or "—",finishTime-start)
-        end
-        for _,btt in ipairs(tools.seek) do enable(btt,editReady) end
-        enable(tools.markA,editReady and (ui.tasCursor or #frames)<#frames)
-        enable(tools.markB,editReady and a~=nil)
-        enable(tools.clear,editReady and a~=nil)
-    end
-    local function segmentHint(take)
-        if take then
-            if take.join then
-                local diff=math.abs(take.delta)
-                local result=diff<0.0005 and "Mesmo tempo" or string.format("%.3f s mais %s",diff,take.delta<0 and "rápido" or "lento")
-                return result.." • Confira a prévia antes de usar o trecho."
-            end
-            if take.reason and now()<take.untilTime then return take.reason..". Tente passar por B novamente." end
-            return string.format("Passe por B no sentido original • %.1f studs",take.distance or 0)
-        end
-        if segment.b then
-            local ready,reason=ui.nearTasGhost(frames[segment.a])
-            return ready and "Gravar A–B troca só o trecho marcado." or ("Vá até A • "..reason)
-        end
-        if segment.a then return "Avance até uma parte reta e marque B para preservar o final." end
-        return "Escolha A e B para trocar um trecho ou grave daqui até o fim."
-    end
     -- [JM-DOC] Sincroniza os controles rápidos com a sessão TAS.
     local function sync(force)
         if not running or closed then return end
@@ -8144,9 +7888,8 @@ do
         local review=mode=="idle" and #frames>=2 and not activeSaveId
         local advancedIdle=ui.tasAdvanced and not capture
         local showAudit=advancedIdle and #frames>=2
-        local take=segment.take
-        local state=take and (take.join and "segmentReview" or "segmentRecord") or editing and ("advanced"..mode) or capture and "capture" or advancedIdle and (review and "advancedReview" or "advancedReady") or review and "review" or "ready"
-        heading.Text=take and (take.join and "TAS  /  REVISAR A–B" or "TAS  /  GRAVANDO A–B") or ui.tasAdvanced and "TAS  /  AVANÇADO" or "TAS  /  CONTROLE RÁPIDO"
+        local state=editing and "advancedCapture" or capture and "capture" or advancedIdle and (review and "advancedReview" or "advancedReady") or review and "review" or "ready"
+        heading.Text=ui.tasAdvanced and "TAS  /  AVANÇADO" or "TAS  /  CONTROLE RÁPIDO"
         if ownReplay and mode~="align" and mode~="replay" then
             ownReplay=false
             setNote(status.Text,4)
@@ -8163,23 +7906,17 @@ do
             save.Visible=review
             field.Position=UDim2.fromOffset(14,advancedIdle and 201 or 163)
             save.Position=UDim2.fromOffset(210,advancedIdle and 201 or 163)
-            local full=editing and not take and mode=="paused"
-            for _,b in ipairs({checkpoint,restore,deleteCheckpoint,undo,redo,tools.markA,tools.markB,tools.clear}) do b.Visible=full end
-            for _,b in ipairs(tools.seek) do b.Visible=full end
-            timeline.Visible=editing and (not take or take.join~=nil)
-            timelineInfo.Visible=timeline.Visible
+            for _,b in ipairs({checkpoint,restore,deleteCheckpoint,undo,redo,timeline,timelineInfo}) do b.Visible=editing end
             auditButton.Visible=showAudit
-            local hintY=full and 310 or take and (take.join and 137 or 98) or editing and 171 or advancedIdle and 173 or 135
-            hint.Position=UDim2.fromOffset(14,hintY)
+            hint.Position=UDim2.fromOffset(14,editing and 248 or advancedIdle and 173 or 135)
             reproduce.Visible=not editing
-            ghostButton.Visible=not editing or full
-            ghostButton.Position=UDim2.fromOffset(full and 14 or 156,full and 277 or 100)
-            local sharedRow=full or showAudit
-            orientationButton.Visible=ui.tasAdvanced and not take
-            orientationButton.Position=UDim2.fromOffset(sharedRow and 156 or 14,full and 277 or 137)
+            ghostButton.Visible=true
+            ghostButton.Position=UDim2.fromOffset(editing and 14 or 156,editing and 211 or 100)
+            local sharedRow=editing or showAudit
+            orientationButton.Visible=ui.tasAdvanced
+            orientationButton.Position=UDim2.fromOffset(sharedRow and 156 or 14,editing and 211 or 137)
             orientationButton.Size=UDim2.fromOffset(sharedRow and 136 or 278,29)
-            targetSize=UDim2.fromOffset(306,14+(editing and (hintY+33) or advancedIdle and (review and 242 or 204) or review and 204 or 164))
-            sizeDock()
+            targetSize=UDim2.fromOffset(306,14+(editing and 279 or advancedIdle and (review and 242 or 204) or review and 204 or 164))
             if not minimized and not transitioning then
                 dockTween(dock,0.23,{Size=targetSize},"tasDockSize").Completed:Once(function() clampDock() end)
             end
@@ -8189,7 +7926,7 @@ do
         count.Text=editing and (tostring(ui.tasCursor or #frames).."/"..#frames.." f") or tostring(#frames).." frames"
         local record=mode=="record" or mode=="step"
         local paused=mode=="paused" and not ui.tasResume
-        local editReady=editing and paused and not ui.ghostActive and not take
+        local editReady=editing and paused and not ui.ghostActive
         local canRecord=mode=="idle" and not exporting and not ui.ghostActive
         local hasRecording=#frames>0
         local canDiscard=hasRecording and (capture or mode=="idle") and not exporting and not ui.ghostActive and not ui.tasResume
@@ -8200,13 +7937,8 @@ do
         local canEdit=ui.tasAdvanced and canRecord and #frames>=2
         pause.Text=canEdit and "Editar" or paused and "Retomar" or "Pausar"
         local cursor=ui.tasCursor or #frames
-        if paused and editing then
-            if segment.b then pause.Text="Gravar A–B"
-            elseif segment.a then pause.Text="De A ao fim"
-            elseif cursor<#frames then pause.Text="Daqui ao fim" end
-        end
-        if ui.tasResume then pause.Text="Cancelar" end
-        finish.Text="Finalizar"
+        if paused and editing and cursor<#frames then pause.Text="Refazer" end
+        if ui.tasResume then pause.Text="Preparando" end
         enable(undo,editReady and #ui.tasHistory.undo>0)
         enable(redo,editReady and #ui.tasHistory.redo>0)
         enable(checkpoint,editReady)
@@ -8216,8 +7948,7 @@ do
         timeline.Active=editReady and #frames>1
         timelineInfo.Text=string.format("TIMELINE   %.2f / %.2fs",clock,#frames>0 and frames[#frames].t or 0)
         local duration=#frames>0 and frames[#frames].t or 0
-        local progress=duration>0 and math.clamp(t/duration,0,1) or 0
-        drawRange(duration,editing,editReady,take)
+        local progress=duration>0 and math.clamp(clock/duration,0,1) or 0
         timelineFill.Size=UDim2.fromScale(progress,1)
         timelineCursor.Position=UDim2.fromScale(progress,0.5)
         for i,m in ipairs(cpMarkers) do
@@ -8229,21 +7960,12 @@ do
         enable(auditButton,showAudit and mode=="idle" and not ui.ghostActive)
         enable(rec,not ui.tasStartPending and (canDiscard or (canRecord and not hasRecording)))
         enable(pause,canEdit or ((record or paused) and not exporting and not ui.ghostActive))
-        enable(finish,capture and not exporting and not ui.ghostActive and not ui.tasResume)
-        if ui.tasResume and not ui.tasResume.replay then enable(pause,true) end
-        if take then
-            rec.Text="Voltar a A"
-            pause.Text=ui.ghostActive and "Parar prévia" or "Ver trecho"
-            finish.Text="Usar trecho"
-            enable(rec,true)
-            enable(pause,take.join~=nil)
-            enable(finish,take.join~=nil and not ui.ghostActive)
-        end
+        enable(finish,capture and not exporting and not ui.ghostActive)
         local ready,reason,why=nearStart()
         local busy=mode=="align" or mode=="replay"
         local unavailable=why=="invalid" and "Início inválido" or why=="height" and "Ajuste a altura" or why=="distance" and "Aproxime-se" or "Aguarde"
         reproduce.Text=ownReplay and busy and "Parar" or (#frames>=2 and mode=="idle" and not ready and unavailable or "Reproduzir")
-        ghostButton.Text=ui.ghostActive and "Parar prévia" or segment.b and "Ver trecho" or "Fantasma"
+        ghostButton.Text=ui.ghostActive and "Parar fantasma" or "Fantasma"
         enable(reproduce,not exporting and not ui.ghostActive and ((ownReplay and busy) or (mode=="idle" and #frames>=2 and ready)))
         enable(ghostButton,not exporting and not ui.tasResume and #frames>=2 and (mode=="idle" or (editing and paused)))
         enable(close,not capture and not exporting and not ownReplay)
@@ -8253,12 +7975,10 @@ do
         dot.BackgroundColor3=color
         if ui.tasResume then hint.Text=status.Text
         elseif ui.tasStartPending then hint.Text="Verificando posição inicial..."
-        elseif take and ui.ghostActive then hint.Text="Prévia do novo trecho e das duas emendas."
-        elseif take then hint.Text=segmentHint(take)
         elseif os.clock()<noteUntil then hint.Text=note
-        elseif record then hint.Text=editing and "Pause para marcar o trecho que quer refazer." or "Gravando seu percurso..."
+        elseif record then hint.Text="Gravando seu percurso..."
         elseif ui.ghostActive then hint.Text="Fantasma reproduzindo | Personagem livre."
-        elseif paused then hint.Text=ui.tasAdvanced and segmentHint() or "Pausado."
+        elseif paused then hint.Text=ui.tasAdvanced and "Timeline visual | Vá até o fantasma para retomar." or "Pausado."
         elseif mode=="align" or mode=="replay" then hint.Text=status.Text
         elseif #frames>=2 and not ready then hint.Text=reason
         elseif review then hint.Text=ui.tasAdvanced and "Gravação pronta | Edite ou salve." or "Gravação pronta."
@@ -8340,12 +8060,6 @@ do
         end
     end
     rec=button("Novo",14,63,88,29,function()
-        if segment.take then
-            segment.resolve(false)
-            setNote(status.Text)
-            sync(true)
-            return
-        end
         if ui.tasStartPending or exporting or ui.ghostActive or ui.tasResume or (mode~="idle" and not isCapturing()) then return end
         if #frames>0 then
             if os.clock()>=discardUntil then
@@ -8378,32 +8092,7 @@ do
     end,false,dock)
     rec.BackgroundColor3=Color3.fromRGB(89,42,46)
     rec.TextColor3=Color3.fromRGB(255,207,210)
-    local function preview()
-        if ui.ghostActive then
-            ui.stopGhost(true)
-            if mode=="paused" then ui.showTimelinePreview(ui.tasCursor or #frames) end
-            setNote("Prévia encerrada.")
-        else
-            local last=segment.take and segment.take.join or segment.b
-            local ok,reason=ui.startGhost(1,nil,segment.a,last)
-            setNote(reason,ok and 2 or 4)
-        end
-        sync()
-    end
     pause=button("Pausar",108,63,88,29,function()
-        if segment.take then
-            if segment.take.join then preview() end
-            return
-        end
-        if ui.tasResume then
-            if not ui.tasResume.replay then
-                ui.cancelTasResume("Retomada cancelada. Gravação mantida.")
-                setNote(status.Text)
-                sync()
-            end
-            return
-        end
-        if ui.ghostActive then return end
         if mode=="idle" and ui.tasAdvanced and #frames>=2 and not exporting and not ui.ghostActive then
             if field.Visible then nameBox.Text=field.Text end
             if field:IsFocused() then field:ReleaseFocus() end
@@ -8413,23 +8102,14 @@ do
             if not ok then setNote(status.Text,4) end
             sync(true)
         elseif mode=="record" or mode=="paused" then
-            local wasPaused=mode=="paused"
             togglePause()
             noteUntil=0
-            if wasPaused and mode=="paused" and ui.tasAdvanced and not ui.tasResume then setNote(status.Text,4) end
+            if mode=="paused" and ui.tasAdvanced then setNote(status.Text,4) end
             sync()
         end
     end,false,dock)
     finish=button("Finalizar",202,63,90,29,function()
-        if not isCapturing() or ui.tasResume or ui.ghostActive then return end
-        if segment.take then
-            if segment.take.join then
-                segment.resolve(true)
-                setNote(status.Text,4)
-                sync(true)
-            end
-            return
-        end
+        if not isCapturing() then return end
         stop()
         noteUntil=0
         if ui.tasAdvanced and #frames>=2 then
@@ -8449,13 +8129,13 @@ do
     timeline.BorderSizePixel=0
     timeline.ClipsDescendants=false
     Instance.new("UICorner",timeline).CornerRadius=UDim.new(0,4)
-    timelineFill=ui.surface(timeline,0,0,0,15,Color3.fromRGB(79,79,82),4)
+    timelineFill=ui.surface(timeline,0,0,0,15,Color3.fromRGB(74,52,101),4)
     for i=1,21 do
         local tick=Instance.new("Frame",timeline)
         tick.AnchorPoint=Vector2.new(0.5,0.5)
         tick.Position=UDim2.fromScale((i-1)/20,0.5)
         tick.Size=UDim2.fromOffset(1,i%5==1 and 11 or 5)
-        tick.BackgroundColor3=Color3.fromRGB(147,147,151)
+        tick.BackgroundColor3=Color3.fromRGB(138,126,155)
         tick.BackgroundTransparency=0.35
         tick.BorderSizePixel=0
     end
@@ -8465,71 +8145,44 @@ do
         m.Visible=false
         cpMarkers[i]=m
     end
-    tools.range=ui.surface(timeline,0,0,0,15,Color3.fromRGB(211,171,102),3)
-    tools.range.BackgroundTransparency=0.34
-    tools.range.Visible=false
-    local function editorButton(text,x,y,w,action)
-        local b=button(text,x,y,w,29,function()
-            if mode~="paused" or ui.tasResume or ui.ghostActive or segment.take then return end
-            draggingTimeline=false
-            noteUntil=0
-            local message=action()
-            if message then setNote(message,3) end
-            sync()
-        end,false,dock)
-        b.TextSize=11
-        b.Visible=false
-        return b
-    end
-    tools.seek={
-        editorButton("−0,5 s",14,137,51,function() ui.tasSeekRelative(-0.5) end),
-        editorButton("−1 f",70,137,44,rewind),
-        editorButton("Perto de mim",119,137,68,segment.nearest),
-        editorButton("+1 f",192,137,44,ui.tasForward),
-        editorButton("+0,5 s",241,137,51,function() ui.tasSeekRelative(0.5) end)
-    }
-    tools.seek[3].TextSize=10
-    tools.markA=editorButton("Marcar A",14,172,88,function() return segment.mark("a") end)
-    tools.markB=editorButton("Marcar B",108,172,88,function() return segment.mark("b") end)
-    tools.clear=editorButton("Limpar A–B",202,172,90,segment.clear)
-    timelineCursor=ui.surface(timeline,0,0,3,21,Color3.fromRGB(234,234,234),2)
+    timelineCursor=ui.surface(timeline,0,0,3,21,Color3.fromRGB(226,199,255),2)
     timelineCursor.AnchorPoint=Vector2.new(0.5,0.5)
     timelineCursor.Position=UDim2.fromScale(0,0.5)
     local UIS=game:GetService("UserInputService")
     -- [JM-DOC] Converte posição do ponteiro em seleção temporal.
     local function seekPointer(x)
-        if not running or not ui.tasAdvanced or mode~="paused" or ui.tasResume or ui.ghostActive or segment.take or #frames<2 then return end
+        if not running or not ui.tasAdvanced or mode~="paused" or ui.tasResume or ui.ghostActive or #frames<2 then return end
         local ratio=math.clamp((x-timeline.AbsolutePosition.X)/math.max(1,timeline.AbsoluteSize.X),0,1)
         ui.tasSeekTime(ratio*frames[#frames].t,true)
         noteUntil=0
         sync()
     end
     connect(timeline.InputBegan,function(input)
-        if mode~="paused" or ui.tasResume or ui.ghostActive or segment.take or not ui.tasAdvanced then return end
+        if mode~="paused" or ui.tasResume or ui.ghostActive or not ui.tasAdvanced then return end
         if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
-            draggingTimeline=input
+            draggingTimeline=true
             seekPointer(input.Position.X)
         end
     end)
     connect(UIS.InputChanged,function(input)
-        if draggingTimeline and (draggingTimeline==input or (draggingTimeline.UserInputType==Enum.UserInputType.MouseButton1 and input.UserInputType==Enum.UserInputType.MouseMovement)) then seekPointer(input.Position.X) end
+        if draggingTimeline and (input.UserInputType==Enum.UserInputType.MouseMovement or input.UserInputType==Enum.UserInputType.Touch) then seekPointer(input.Position.X) end
     end)
     connect(UIS.InputEnded,function(input)
-        if draggingTimeline==input or input.UserInputType==Enum.UserInputType.MouseButton1 then draggingTimeline=false end
+        if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then draggingTimeline=false end
     end)
-    checkpoint=button("Marco (0)",14,207,88,29,function()
-        if mode=="paused" and not segment.take and not ui.tasResume and not ui.ghostActive then saveState(); setNote(status.Text); sync() end
+    checkpoint=button("Save (0)",14,137,88,29,function()
+        if mode=="paused" then saveState(); setNote(status.Text); sync() end
     end,false,dock)
-    restore=button("Ir ao marco",108,207,88,29,function()
-        if mode=="paused" and not segment.take and not ui.tasResume and not ui.ghostActive then ui.tasCheckpoint(); setNote(status.Text); sync() end
+    restore=button("Voltar Save",108,137,88,29,function()
+        if mode=="paused" then ui.tasCheckpoint(); setNote(status.Text); sync() end
     end,false,dock)
-    deleteCheckpoint=button("Excluir marco",202,207,90,29,function()
-        if mode=="paused" and not segment.take and not ui.tasResume and not ui.ghostActive then removeState(); setNote(status.Text); sync() end
+    deleteCheckpoint=button("Excluir Save",202,137,90,29,function()
+        if mode=="paused" then removeState(); setNote(status.Text); sync() end
     end,false,dock)
-    undo=button("Desfazer",14,242,136,29,function()
+    undo=button("Undo",14,174,136,29,function()
         if mode=="paused" and not ui.tasResume then ui.applyTasHistory(false); setNote(status.Text); sync() end
     end,false,dock)
-    redo=button("Refazer",156,242,136,29,function()
+    redo=button("Redo",156,174,136,29,function()
         if mode=="paused" and not ui.tasResume then ui.applyTasHistory(true); setNote(status.Text); sync() end
     end,false,dock)
     for _,b in ipairs({checkpoint,restore,deleteCheckpoint,undo,redo,timeline,timelineInfo}) do b.Visible=false end
@@ -8565,7 +8218,15 @@ do
     end,false,dock)
     ghostButton=button("Fantasma",156,100,136,29,function()
         if ui.tasResume or exporting or (mode~="idle" and not (mode=="paused" and ui.tasAdvanced)) then return end
-        preview()
+        if ui.ghostActive then
+            ui.stopGhost(true)
+            if mode=="paused" then ui.showTimelinePreview(ui.tasCursor or #frames) end
+            setNote("Fantasma encerrado.")
+        else
+            local ok,reason=ui.startGhost(1)
+            setNote(reason,ok and 2 or 4)
+        end
+        sync()
     end,false,dock)
     ghostButton.BackgroundColor3=Color3.fromRGB(39,59,70)
     ghostButton.TextColor3=Color3.fromRGB(178,225,248)
@@ -8632,8 +8293,7 @@ do
     for _,obj in ipairs(timeline:GetDescendants()) do
         if obj:IsA("GuiObject") then obj.ZIndex=54 end
     end
-    tools.range.ZIndex=55
-    timelineCursor.ZIndex=56
+    timelineCursor.ZIndex=55
     do
         local handle=Instance.new("Frame",dock)
         handle.Name="WindowDragHandle"
@@ -13732,18 +13392,7 @@ connect(RunService.Heartbeat, function()
     end
     if mode=="record" then
         local ok,captured=pcall(appendFrame,elapsed())
-        if ok and captured and ui.tasSegment.take then
-            local matched,err=pcall(ui.tasSegment.check)
-            if not matched then ok,captured=false,err end
-            if matched and mode~="record" then update(); return end
-        end
         if not ok then
-            if ui.tasSegment.take then
-                warn("[TAS A-B] "..tostring(captured))
-                ui.tasSegment.resolve(false)
-                ui.notifyCourse("TAS","Falha na tentativa. Trecho original mantido.",false)
-                return
-            end
             warn("[TAS Record] "..tostring(captured))
             mode="paused"
             ui.clearResumeJumpGuard()
