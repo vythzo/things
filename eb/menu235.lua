@@ -5357,7 +5357,8 @@ function ui.buildMinimized()
     end
     local function layoutFace(face,id)
         face.root.Size=UDim2.fromOffset(widths[id],38)
-        face.logo.Position=UDim2.fromOffset(id==3 and 5 or 9,5)
+        face.logo.Position=id==3 and UDim2.fromOffset(0,0) or UDim2.fromOffset(9,5)
+        face.logo.Size=id==3 and UDim2.fromOffset(38,38) or UDim2.fromOffset(28,28)
         face.title.Visible=id<=2
         face.title.Position=UDim2.fromOffset(46,id==2 and 10 or 2)
         face.title.Size=UDim2.fromOffset(id==2 and 128 or 195,18)
@@ -5495,33 +5496,6 @@ function ui.buildMinimized()
             setGameName(info.Name)
         end
     end)
-    function ui.makeMiniPreview(stage)
-        local bg=ui.surface(stage,0,0,282,38,Color3.fromRGB(255,255,255),19)
-        bg.Name="MiniPreview"
-        bg.AnchorPoint=Vector2.new(0.5,0.5)
-        bg.Position=UDim2.fromScale(0.5,0.5)
-        panelGradient:Clone().Parent=bg
-        outline:Clone().Parent=bg
-        preview=createFace(bg)
-        preview.scale=Instance.new("UIScale",bg)
-        preview.note=label("",12,0,440,68,13,bright,stage)
-        preview.note.TextXAlignment=Enum.TextXAlignment.Center
-        preview.note.Font=Enum.Font.GothamBold
-        preview.page=stage.Parent
-    end
-    function ui.refreshMiniPreview()
-        if not preview then return end
-        local id=style()
-        layoutFace(preview,id)
-        preview.scale.Scale=pref.miniSize/100
-        preview.root.BackgroundTransparency=pref.miniAlpha/100
-        preview.game.Text=gameName
-        preview.root.Visible=id~=5
-        preview.note.Visible=id==5
-        preview.note.Text="Invisível   •   Reabrir com "..pref.menuKey
-        preview.metrics.Text=face.metrics.Text
-        for i,bar in ipairs(preview.bars) do bar.BackgroundColor3=signalBars[i].BackgroundColor3 end
-    end
     local function previewActive()
         return preview and not collapsed and activeTab=="Settings" and preview.page.Visible
     end
@@ -5608,6 +5582,37 @@ function ui.buildMinimized()
         for _,entry in ipairs(entries) do
             entry.object[entry.property]=1-(1-entry.base)*opacity
         end
+    end
+    function ui.makeMiniPreview(stage)
+        local bg=ui.surface(stage,0,0,282,38,Color3.fromRGB(255,255,255),19)
+        bg.Name="MiniPreview"
+        bg.AnchorPoint=Vector2.new(0.5,0.5)
+        bg.Position=UDim2.fromScale(0.5,0.5)
+        panelGradient:Clone().Parent=bg
+        preview=createFace(bg)
+        preview.stroke=outline:Clone()
+        preview.stroke.Parent=bg
+        preview.logoFade=fadeEntries(preview.logo)
+        preview.scale=Instance.new("UIScale",bg)
+        preview.note=label("",12,0,440,68,13,bright,stage)
+        preview.note.TextXAlignment=Enum.TextXAlignment.Center
+        preview.note.Font=Enum.Font.GothamBold
+        preview.page=stage.Parent
+    end
+    function ui.refreshMiniPreview()
+        if not preview then return end
+        local id=style()
+        layoutFace(preview,id)
+        preview.scale.Scale=pref.miniSize/100
+        preview.root.BackgroundTransparency=id==3 and 1 or pref.miniAlpha/100
+        preview.stroke.Enabled=id~=3
+        fade(preview.logoFade,id==3 and 1-pref.miniAlpha/100 or 1)
+        preview.game.Text=gameName
+        preview.root.Visible=id~=5
+        preview.note.Visible=id==5
+        preview.note.Text="Invisível   •   Reabrir com "..pref.menuKey
+        preview.metrics.Text=face.metrics.Text
+        for i,bar in ipairs(preview.bars) do bar.BackgroundColor3=signalBars[i].BackgroundColor3 end
     end
     local function setText(obj,value)
         if obj.Text~=value then obj.Text=value end
@@ -5775,7 +5780,10 @@ function ui.buildMinimized()
         local w,h=base+(356-base)*widthExpansion,38+168*heightExpansion
         mini.Size=UDim2.fromOffset(w,h)
         placeMini(w,h)
-        mini.BackgroundTransparency=math.max(0,pref.miniAlpha/100-0.085*heightExpansion)
+        local iconOnly=style()==3
+        local alpha=math.max(0,pref.miniAlpha/100-0.085*heightExpansion)
+        mini.BackgroundTransparency=iconOnly and 1-(1-alpha)*(1-compactOpacity) or alpha
+        stroke.Enabled=not iconOnly or compactOpacity<=0.001
         corner.CornerRadius=UDim.new(0,19-2*heightExpansion)
         local contentDrop=softExpand((p-0.22)/0.42)
         card.Position=UDim2.new(0.5,0,0,-5*(1-contentDrop))
@@ -5791,7 +5799,7 @@ function ui.buildMinimized()
         capsule.Visible=compactOpacity>0.001
         logo.Visible=compactOpacity>0.001
         card.Visible=p>0.22
-        fade(capsuleFade,compactOpacity)
+        fade(capsuleFade,compactOpacity*(iconOnly and 1-pref.miniAlpha/100 or 1))
         fade(headerFade,cardOpacity)
         fade(metricsFade,metricsOpacity)
         fade(chipsFade,chipsOpacity)
