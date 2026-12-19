@@ -93,7 +93,7 @@ ui.sessionStarted=os.clock()
 -- [JM-DOC] =============================================================
 do
     local path="Jamerson_Menu_Preferences.json"
-    local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseDelay=140,exerciseLimit=0,combatAimAssist=false,combatClearSight=true,combatOverlay=false,combatMode="Hold",combatKey="MouseButton2",combatPart="Head",combatMaxRange=500,combatTrackingTenths=6,combatSelectedUserId="",combatAimToggleKey="",combatOverlayToggleKey="",combatPickKey="",combatHitboxSize=10,combatHitboxToggleKey="",combatHitboxPanelKey="KeypadMultiply"}
+    local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseDelay=140,exerciseLimit=0,combatAimbot=false,combatClearSight=true,combatOverlay=false,combatMode="Hold",combatKey="MouseButton2",combatPart="Head",combatMaxRange=500,combatTrackingTenths=6,combatSelectedUserId="",combatAimToggleKey="",combatOverlayToggleKey="",combatPickKey="",combatHitboxSize=10,combatHitboxToggleKey="",combatHitboxPanelKey="KeypadMultiply"}
     -- Estas preferências podem ser restauradas sem alterar os recursos de jogo.
     ui.interfaceDefaults={
         miniStyle=1,miniHover=true,miniSize=100,miniAlpha=12,hoverDelay=0,
@@ -8689,10 +8689,10 @@ do
         Hitbox=false,
         HitboxSize=ui.preferences.combatHitboxSize,
         PlayerOverlay=ui.preferences.combatOverlay,
-        AimAssist=ui.preferences.combatAimAssist,
+        Aimbot=ui.preferences.combatAimbot,
         ClearSight=ui.preferences.combatClearSight,
-        AimAssistMode=ui.preferences.combatMode=="Toggle" and "Toggle" or "Hold",
-        AimAssistActive=false,
+        Mode=ui.preferences.combatMode=="Toggle" and "Toggle" or "Hold",
+        AimbotActive=false,
         AimPart="Head",
         AimKey=Enum.UserInputType.MouseButton2,
         MaxRange=ui.preferences.combatMaxRange,
@@ -8728,7 +8728,7 @@ do
     end
     local R={overlay={},connections={},choices={},toggleRows={},sliders={},shortcutRows={}}
     local shortcuts={
-        {id="AimAssist",title="Ativar / desativar Aim Assist",pref="combatAimToggleKey"},
+        {id="Aimbot",title="Ativar / desativar Aimbot",pref="combatAimToggleKey"},
         {id="PlayerOverlay",title="Ativar / desativar Overlay",pref="combatOverlayToggleKey"},
         {id="Pick",title="Escolher Player",pref="combatPickKey"},
         {id="Hitbox",title="Ativar / desativar Hitbox",pref="combatHitboxToggleKey",hitbox=true},
@@ -8911,12 +8911,12 @@ do
                 if not closed then R.setHitbox(not S.Hitbox,notify) end
                 return
             end
-            if key~="AimAssist" and key~="PlayerOverlay" and key~="ClearSight" then return end
+            if key~="Aimbot" and key~="PlayerOverlay" and key~="ClearSight" then return end
             S[key]=not S[key]
-            if key=="AimAssist" then
-                ui.savePreference("combatAimAssist",S[key])
+            if key=="Aimbot" then
+                ui.savePreference("combatAimbot",S[key])
                 R.aimFollow=nil
-                S.AimAssistActive=false
+                S.AimbotActive=false
             elseif key=="ClearSight" then
                 ui.savePreference("combatClearSight",S[key])
             elseif key=="PlayerOverlay" then
@@ -8933,7 +8933,7 @@ do
             if R.refresh then R.refresh() end
             if notify and ui.notifyCourse then
                 local enabled=S[key]
-                local name=key=="AimAssist" and "Aim Assist" or key=="ClearSight" and "Wallcheck" or "Overlay"
+                local name=key=="Aimbot" and "Aimbot" or key=="ClearSight" and "Wallcheck" or "Overlay"
                 local message=enabled and "Ativado" or "Desativado"
                 local color=enabled and Color3.fromRGB(123,245,155) or Color3.fromRGB(245,125,135)
                 ui.notifyCourse(name,message,enabled,color)
@@ -9167,7 +9167,7 @@ do
     end
     -- Main: todas as opções da fonte, no padrão gráfico Jamerson.
     local main=card(1,"ATIVAÇÃO")
-    toggle(main,"AimAssist","Ativar Aim Assist","Acompanha alvos somente durante a ativação.")
+    toggle(main,"Aimbot","Ativar Aimbot","Acompanha alvos somente durante a ativação.")
     local modeTitle=text(main,"Modo de ativação",18,11,dim,true)
     local modeBar=Instance.new("Frame",main)
     modeBar.Size=UDim2.new(1,0,0,33)
@@ -9181,17 +9181,17 @@ do
     holdBtn.Size=UDim2.new(0,0,0,0)
     toggleBtn.Size=UDim2.new(0,0,0,0)
     on(holdBtn.MouseButton1Click,function()
-        S.AimAssistMode="Hold"
-        ui.savePreference("combatMode",S.AimAssistMode)
+        S.AimbotMode="Hold"
+        ui.savePreference("combatMode",S.AimbotMode)
         R.aimFollow=nil
-        S.AimAssistActive=false
+        S.AimbotActive=false
         R.refresh()
     end)
     on(toggleBtn.MouseButton1Click,function()
-        S.AimAssistMode="Toggle"
-        ui.savePreference("combatMode",S.AimAssistMode)
+        S.AimbotMode="Toggle"
+        ui.savePreference("combatMode",S.AimbotMode)
         R.aimFollow=nil
-        S.AimAssistActive=false
+        S.AimbotActive=false
         R.refresh()
     end)
 
@@ -9291,13 +9291,13 @@ do
     slider(tracking,"Velocidade de rastreamento","TrackingFactor",0.1,1,0.1,function(v)
         return string.format("%.1f",v)..(v>=1 and " • instantâneo" or "")
     end)
-    local stateLabel=text(tracking,"Aim Assist desativado.",20,11,dim,false)
+    local stateLabel=text(tracking,"Aimbot desativado.",20,11,dim,false)
     R.stateLabel=stateLabel
 
     -- Visuals: equivalente às duas opções de overlay da fonte.
     local visual=card(4,"VISUAIS")
     toggle(visual,"PlayerOverlay","Overlay do player selecionado","Caixa, distância e vida em porcentagem.")
-    -- [JM-DOC] Hitbox usa os mesmos componentes e a mesma janela do Aim Assist.
+    -- [JM-DOC] Hitbox usa os mesmos componentes e a mesma janela do Aimbot.
     do
         local hitboxPage=combatScroll("HitboxSection")
         local options=card(1,"MUKA'Z EXPANDER",nil,hitboxPage)
@@ -9339,9 +9339,9 @@ do
             aimHint.Text=help
             hitboxHint.Text=help
         end
-        local aimTab=button(mainHeading,"Aim Assist",true)
+        local aimTab=button(mainHeading,"Aimbot",true)
         local hitboxTab=button(mainHeading,"Hitbox",true)
-        aimTab.Name="AimAssistTab"
+        aimTab.Name="AimbotTab"
         hitboxTab.Name="HitboxTab"
         aimTab.Position=UDim2.fromOffset(4,4)
         hitboxTab.Position=UDim2.new(0.5,-13,0,4)
@@ -9753,14 +9753,14 @@ do
     function R.showAimReady()
         R.trackingState=nil
         S.LastTarget=nil
-        if not S.AimAssist then
-            stateLabel.Text="Aim Assist desativado."
-        elseif S.AimAssistMode=="Toggle" then
-            stateLabel.Text=S.AimAssistActive and "Mira ativa (alternar)." or "Mira pronta: pressione a tecla."
+        if not S.Aimbot then
+            stateLabel.Text="Aimbot desativado."
+        elseif S.AimbotMode=="Toggle" then
+            stateLabel.Text=S.AimbotActive and "Mira ativa (alternar)." or "Mira pronta: pressione a tecla."
         else
             stateLabel.Text="Mira pronta: segure "..S.AimKey.Name.."."
         end
-        if S.AimAssist and not S.SelectedPlayer then
+        if S.Aimbot and not S.SelectedPlayer then
             stateLabel.Text="Nenhum jogador selecionado."
         end
     end
@@ -9780,8 +9780,8 @@ do
             entry.knob.Position=UDim2.fromOffset(enabled and 22 or 3,3)
             entry.knob.BackgroundColor3=enabled and Color3.fromRGB(14,14,16) or Color3.fromRGB(235,235,239)
         end
-        holdBtn.BackgroundColor3=S.AimAssistMode=="Hold" and activeBg or rowBg
-        toggleBtn.BackgroundColor3=S.AimAssistMode=="Toggle" and activeBg or rowBg
+        holdBtn.BackgroundColor3=S.AimbotMode=="Hold" and activeBg or rowBg
+        toggleBtn.BackgroundColor3=S.AimbotMode=="Toggle" and activeBg or rowBg
         playerSelectBtn.Visible=true
         playerDropdown.Visible=S.PlayerDropdownOpen
         playerDropdown.Size=UDim2.new(1,0,0,playerDropdown.Visible and 130 or 0)
@@ -9898,7 +9898,7 @@ do
         stopPicking()
         S.SelectedPlayer=other
         R.aimFollow=nil
-        S.AimAssistActive=false
+        S.AimbotActive=false
         S.LastTarget=nil
         S.PlayerDropdownOpen=false
         ui.savePreference("combatSelectedUserId",tostring(other.UserId))
@@ -9938,7 +9938,7 @@ do
         S.BindingKey=false
         S.BindingShortcut=nil
         R.aimFollow=nil
-        S.AimAssistActive=false
+        S.AimbotActive=false
         S.PlayerDropdownOpen=false
         pickActions:BindActionAtPriority(pickActionName,handlePickAction,false,
             Enum.ContextActionPriority.High.Value+1,Enum.UserInputType.MouseButton1)
@@ -10135,8 +10135,8 @@ do
         return UIS:IsKeyDown(key)
     end
     local function isActivationOn()
-        if S.PickingPlayer or not S.AimAssist then return false end
-        if S.AimAssistMode=="Toggle" then return S.AimAssistActive end
+        if S.PickingPlayer or not S.Aimbot then return false end
+        if S.AimbotMode=="Toggle" then return S.AimbotActive end
         return isPressed(S.AimKey)
     end
     -- Só verifica o segmento até a parte escolhida. Mantém a seleção durante a pausa.
@@ -10212,7 +10212,7 @@ do
         local safeFocus=S.WindowFocused and not S.MenuOpen and not GuiService.MenuIsOpen
             and not panel.Visible and UIS:GetFocusedTextBox()==nil
 
-        -- Overlay independente do Aim Assist, limitado à seleção manual.
+        -- Overlay independente do Aimbot, limitado à seleção manual.
         local selected=S.SelectedPlayer
         if not selected or selected==player or selected.Parent~=Players then selected=nil end
         for other in pairs(R.overlay) do
@@ -10283,7 +10283,7 @@ do
     on(UIS.WindowFocusReleased,function()
         S.WindowFocused=false
         R.aimFollow=nil
-        S.AimAssistActive=false
+        S.AimbotActive=false
         S.BindingShortcut=nil
         S.BindingKey=false
         R.cancelPick()
@@ -10294,7 +10294,7 @@ do
     on(GuiService.MenuOpened,function()
         S.MenuOpen=true
         R.aimFollow=nil
-        S.AimAssistActive=false
+        S.AimbotActive=false
         S.BindingShortcut=nil
         S.BindingKey=false
         R.cancelPick()
@@ -10309,7 +10309,7 @@ do
             S.SelectedPlayer=nil
             ui.savePreference("combatSelectedUserId","")
             R.aimFollow=nil
-            S.AimAssistActive=false
+            S.AimbotActive=false
             S.LastTarget=nil
             S.PlayerDropdownOpen=true
         end
@@ -10400,20 +10400,20 @@ do
             ui.savePreference("combatKey",S.AimKey.Name)
             S.BindingKey=false
             R.aimFollow=nil
-            S.AimAssistActive=false
+            S.AimbotActive=false
             R.refresh()
             return
         end
         if processed or UIS:GetFocusedTextBox()~=nil then return end
         if input.UserInputType==Enum.UserInputType.Keyboard and S.WindowFocused and not S.MenuOpen and not GuiService.MenuIsOpen then
             local key=input.KeyCode
-            if shortcutKeys.AimAssist==key then R.toggleFeature("AimAssist",true); return end
+            if shortcutKeys.Aimbot==key then R.toggleFeature("Aimbot",true); return end
             if shortcutKeys.PlayerOverlay==key then R.toggleFeature("PlayerOverlay",true); return end
             if shortcutKeys.Pick==key then R.togglePick(); return end
             if shortcutKeys.Hitbox==key then R.toggleFeature("Hitbox",true); return end
             if shortcutKeys.HitboxPanel==key then R.toggleHitboxPanel(); return end
         end
-        if not S.AimAssist or S.AimAssistMode~="Toggle" or not S.WindowFocused then
+        if not S.Aimbot or S.AimbotMode~="Toggle" or not S.WindowFocused then
             return
         end
         local matches=false
@@ -10424,7 +10424,7 @@ do
         end
         if matches then
             R.aimFollow=nil
-            S.AimAssistActive=not S.AimAssistActive
+            S.AimbotActive=not S.AimbotActive
             R.refresh()
         end
     end)
@@ -10440,16 +10440,16 @@ do
             RunService:UnbindFromRenderStep(renderName)
         end
     end)
-    ui.stopAimAssist=function()
+    ui.stopAimbot=function()
         R.cancelPick()
-        S.AimAssist=false
+        S.Aimbot=false
         R.aimFollow=nil
-        S.AimAssistActive=false
+        S.AimbotActive=false
         S.PlayerOverlay=false
         for other in pairs(R.overlay) do clearPlayer(other) end
         R.refresh()
     end
-    ui.stopReloadIndicators=ui.stopAimAssist
+    ui.stopReloadIndicators=ui.stopAimbot
     on(gui.Destroying,function()
         ui.stopHitbox()
         stopPicking()
