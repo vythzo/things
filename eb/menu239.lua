@@ -6905,8 +6905,17 @@ function ui.mountNotebook()
     end
     local shade=cover(gui,140)
     shade.Name="NotesOverlay"
+    -- O ScreenGui usa camadas globais. Ordena só o caderno, sem alterar
+    -- as demais janelas. Reserva 140–145 para a leitura e 146–148 para o diálogo.
+    local function stackNote(obj)
+        obj.ZIndex=math.max(obj.ZIndex,obj.Parent.ZIndex+1)
+        for _,child in ipairs(obj:GetChildren()) do
+            if child:IsA("GuiObject") then stackNote(child) end
+        end
+    end
     local editor=ui.surface(shade,0,0,800,540,Color3.fromRGB(22,22,26),15)
     editor.Name="NotesEditor"
+    editor.BackgroundTransparency=0
     editor.AnchorPoint=Vector2.new(0.5,0.5)
     editor.Position=UDim2.fromScale(0.5,0.5)
     editor.Active=true
@@ -6927,6 +6936,7 @@ function ui.mountNotebook()
         box.PlaceholderColor3=muted
         box.RichText=false
         box.ClipsDescendants=true
+        box.ZIndex=parent.ZIndex+1
         box.Parent=parent
         return box
     end
@@ -7291,6 +7301,7 @@ function ui.mountNotebook()
                 local snippet=label("",12,28,0,22,12,muted,b)
                 name.Size=UDim2.new(1,-22,0,22)
                 snippet.Size=name.Size
+                stackNote(b)
                 b.Activated:Connect(function()
                     if not book.pages[i] then return end
                     mount(i)
@@ -7373,7 +7384,7 @@ function ui.mountNotebook()
     newPage.TextSize=14
     local rename=button("Renomear",0,14,84,32,editTitle,false,main)
     rename.Position=UDim2.new(1,-168,0,14)
-    local confirm=cover(editor,10)
+    local confirm=cover(editor,shade.ZIndex+6)
     confirm.Name="ConfirmDeleteNote"
     local dialog=ui.surface(confirm,0,0,340,146,surface,12)
     dialog.AnchorPoint=Vector2.new(0.5,0.5)
@@ -7456,17 +7467,21 @@ function ui.mountNotebook()
     local back=button("Voltar",0,10,76,36,closeNotes,false,editor)
     back.Name="CloseNotes"
     back.Position=UDim2.new(1,-88,0,10)
+    stackNote(editor)
     layout=function()
         if not shade.Visible then return end
         local screen=gui.AbsoluteSize
         if screen.X<=0 or screen.Y<=0 then return end
         local keyboard=input.OnScreenKeyboardVisible and input.OnScreenKeyboardSize.Y or 0
-        local free=math.max(0,screen.Y-keyboard)
+        -- Mantém os controles inferiores acima da barra de itens do Roblox.
+        local bottom=math.min(72,math.max(0,screen.Y-252))
+        local free=math.max(0,screen.Y-math.max(keyboard,bottom))
         local pad=math.min(screen.X,free)<520 and 6 or 22
         local width=math.min(1060,screen.X-2*pad)
         local height=math.min(760,math.max(220,free-2*pad),screen.Y-2*pad)
         editor.Size=UDim2.fromOffset(width,height)
-        editor.Position=UDim2.new(0.5,0,0,math.max(height/2+pad,free/2))
+        local center=math.min(screen.Y/2,free-height/2-pad)
+        editor.Position=UDim2.new(0.5,0,0,math.max(height/2+pad,center))
         compact=width<680
         if not compact then showList=false end
         heading.Visible=not compact
