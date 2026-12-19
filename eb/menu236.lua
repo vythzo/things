@@ -11938,11 +11938,11 @@ do
             ui.tween(knob,0.18,{Position=target,BackgroundColor3=enabled and C.bg or C.text},"qteKnob")
         end
         if ui.qteState~=enabled or ui.qteAutoActivate~=autoActivate then
-            startToggle.Active=enabled
-            startToggle.Interactable=enabled
-            startToggle.BackgroundTransparency=enabled and 0 or 0.45
-            startLabel.TextColor3=enabled and C.text or muted
-            startKnob.BackgroundTransparency=enabled and 0 or 0.6
+            startToggle.Active=allowed
+            startToggle.Interactable=allowed
+            startToggle.BackgroundTransparency=allowed and 0 or 0.45
+            startLabel.TextColor3=allowed and C.text or muted
+            startKnob.BackgroundTransparency=allowed and 0 or 0.6
             ui.tween(startToggle,0.18,{BackgroundColor3=autoActivate and C.text or C.surface},"autoStartToggle")
             ui.tween(startKnob,0.18,{Position=UDim2.fromOffset(autoActivate and 22 or 3,3),BackgroundColor3=autoActivate and C.bg or C.text},"autoStartKnob")
             ui.qteAutoActivate=autoActivate
@@ -12334,7 +12334,7 @@ do
         return nil,"Aguardando contador do jogo"
     end
     -- [JM-DOC] Alterna o estado do módulo de exercícios.
-    local function setEnabled(value)
+    local function setEnabled(value,startNow)
         if value and (not allowed or mode~="idle" or exporting) then
             setStatusQTE(not allowed and "Disponivel apenas no mapa EB" or "Finalize o Parkour primeiro")
             return
@@ -12347,14 +12347,14 @@ do
             nextCounterSearch=0
         end
         enabled=value
-        autoActivate=enabled and ui.preferences.autoActivateExercise
+        autoActivate=enabled and (startNow==true or ui.preferences.autoActivateExercise)
         activation=nil
         if autoActivate then beginActivation() end
         ui.savePreference("autoExercise",enabled)
         ui.savePreference("autoActivateExercise",autoActivate)
         releaseHeld()
         for _,p in pairs(prompts) do p.first=nil end
-        setStatusQTE(enabled and "Aguardando exercício..." or "")
+        setStatusQTE(autoActivate and "Procurando atividades físicas..." or enabled and "Aguardando exercício..." or "")
         refresh()
     end
     -- [JM-DOC] Verifica o limite de exercícios configurado.
@@ -12417,7 +12417,12 @@ do
     end
     connect(toggle.Activated,function() setEnabled(not enabled) end)
     connect(startToggle.Activated,function()
-        if not alive or not enabled or not allowed or mode~="idle" or exporting then return end
+        if not alive then return end
+        if not enabled then
+            setEnabled(true,true)
+            return
+        end
+        if mode~="idle" or exporting then return end
         autoActivate=not autoActivate
         ui.savePreference("autoActivateExercise",autoActivate)
         activation=nil
