@@ -429,6 +429,121 @@ function ui.art.draw(parent,data,side,isLogo,z,circular)
         end
     end
 end
+-- Reduz o logo da abertura pela área coberta por cada pixel da tela.
+function ui.art.sampleLogo(side,emit)
+    local data,colors=ui.art.logoSource,ui.art.logoColors
+    local step=112/side
+    local radius=side/2
+    for y=0,side-1 do
+        local top,bottom=y*step,(y+1)*step
+        for x=0,side-1 do
+            local dx,dy=x+0.5-radius,y+0.5-radius
+            local alpha=math.clamp(radius+0.5-math.sqrt(dx*dx+dy*dy),0,1)
+            if alpha>0 then
+                local left,right=x*step,(x+1)*step
+                local r,g,b=0,0,0
+                for j=math.floor(top),math.min(111,math.ceil(bottom)-1) do
+                    local h=math.min(j+1,bottom)-math.max(j,top)
+                    for i=math.floor(left),math.min(111,math.ceil(right)-1) do
+                        local weight=h*(math.min(i+1,right)-math.max(i,left))
+                        local c=colors[string.byte(data,j*112+i+1)]
+                        r=r+weight*c[1]
+                        g=g+weight*c[2]
+                        b=b+weight*c[3]
+                    end
+                end
+                local area=step*step
+                emit(x,y,math.floor(r/area+0.5),math.floor(g/area+0.5),math.floor(b/area+0.5),alpha)
+            end
+        end
+    end
+end
+
+function ui.art.fitLogo(parent)
+    if not ui.art.logoSource then
+        ui.art.draw(parent,ui.art.logo,40,true,2,true)
+        return
+    end
+    local image,asset,layer
+    local tiles={}
+    local side,revision=0,0
+    local function paint(n)
+        if not layer then
+            local nextAsset
+            local ok=pcall(function()
+                local size=Vector2.new(n,n)
+                nextAsset=assert(game:GetService("AssetService"):CreateEditableImage({Size=size}))
+                local bytes=buffer.create(n*n*4)
+                ui.art.sampleLogo(n,function(x,y,r,g,b,a)
+                    local k=(y*n+x)*4
+                    buffer.writeu8(bytes,k,r)
+                    buffer.writeu8(bytes,k+1,g)
+                    buffer.writeu8(bytes,k+2,b)
+                    buffer.writeu8(bytes,k+3,math.floor(a*255+0.5))
+                end)
+                nextAsset:WritePixelsBuffer(Vector2.zero,size,bytes)
+                image=image or Instance.new("ImageLabel")
+                image.BackgroundTransparency=1
+                image.Size=UDim2.fromScale(1,1)
+                image.ZIndex=2
+                image.ImageContent=Content.fromObject(nextAsset)
+                image.Parent=parent
+            end)
+            if ok then
+                if asset then asset:Destroy() end
+                asset=nextAsset
+                return
+            end
+            if nextAsset then nextAsset:Destroy() end
+            if asset then return end
+            if image then image:Destroy() end
+            layer=Instance.new("CanvasGroup")
+            layer.BackgroundTransparency=1
+            layer.Size=UDim2.fromScale(1,1)
+            layer.ZIndex=2
+            layer.Parent=parent
+        end
+        -- Sem EditableImage, reutiliza os blocos e limita o custo da prévia.
+        n=math.min(n,57)
+        local used=0
+        ui.art.sampleLogo(n,function(x,y,r,g,b,a)
+            used=used+1
+            local tile=tiles[used] or Instance.new("Frame",layer)
+            tiles[used]=tile
+            tile.BorderSizePixel=0
+            tile.ZIndex=2
+            tile.BackgroundColor3=Color3.fromRGB(r,g,b)
+            tile.BackgroundTransparency=1-a
+            tile.Position=UDim2.fromScale(x/n,y/n)
+            tile.Size=UDim2.fromScale(1/n,1/n)
+            tile.Visible=true
+        end)
+        for i=used+1,#tiles do tiles[i].Visible=false end
+    end
+    local function target()
+        local width=parent.AbsoluteSize.X
+        return math.clamp(math.floor((width>0 and width or parent.Size.X.Offset)+0.5),1,112)
+    end
+    side=target()
+    paint(side)
+    parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+        revision=revision+1
+        local ticket=revision
+        if target()==side then return end
+        task.delay(0.09,function()
+            if ticket~=revision or not parent.Parent then return end
+            local n=target()
+            if n~=side then
+                paint(n)
+                side=n
+            end
+        end)
+    end)
+    parent.Destroying:Connect(function()
+        revision=revision+1
+        if asset then asset:Destroy(); asset=nil end
+    end)
+end
 gui.Destroying:Connect(function()
     for _,asset in ipairs(ui.art.live) do pcall(function() asset:Destroy() end) end
     table.clear(ui.art.live)
@@ -516,6 +631,7 @@ do
             local j=i*6+1
             colors[i]={tonumber(palette:sub(j,j+1),16),tonumber(palette:sub(j+2,j+3),16),tonumber(palette:sub(j+4,j+5),16)}
         end
+        ui.art.logoSource,ui.art.logoColors=pixels,colors
         local asset,image
         local ok=pcall(function()
             local size=Vector2.new(112,112)
@@ -5343,7 +5459,7 @@ function ui.buildMinimized()
         local face={root=parent,bars={}}
         face.logo=ui.surface(parent,9,5,28,28)
         face.logo.BackgroundTransparency=1
-        ui.art.draw(face.logo,ui.art.logo,40,true,2,true)
+        ui.art.fitLogo(face.logo)
         face.title=label("Jamerson's Menu",46,2,195,18,13,bright,parent)
         face.title.Font=Enum.Font.GothamBold
         face.game=label("",46,19,195,15,11,secondaryText,parent)
