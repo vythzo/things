@@ -93,7 +93,7 @@ ui.sessionStarted=os.clock()
 -- [JM-DOC] =============================================================
 do
     local path="Jamerson_Menu_Preferences.json"
-    local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseType=1,exerciseDelay=140,exerciseLimit=0,combatAimAssist=false,combatClearSight=true,combatOverlay=false,combatMode="Hold",combatKey="MouseButton2",combatPart="Head",combatMaxRange=500,combatTrackingTenths=6,combatSelectedUserId="",combatAimToggleKey="",combatOverlayToggleKey="",combatPickKey="",combatHitboxSize=10,combatHitboxToggleKey="",combatHitboxPanelKey="KeypadMultiply"}
+    local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseDelay=140,exerciseLimit=0,combatAimAssist=false,combatClearSight=true,combatOverlay=false,combatMode="Hold",combatKey="MouseButton2",combatPart="Head",combatMaxRange=500,combatTrackingTenths=6,combatSelectedUserId="",combatAimToggleKey="",combatOverlayToggleKey="",combatPickKey="",combatHitboxSize=10,combatHitboxToggleKey="",combatHitboxPanelKey="KeypadMultiply"}
     -- Estas preferências podem ser restauradas sem alterar os recursos de jogo.
     ui.interfaceDefaults={
         miniStyle=1,miniHover=true,miniSize=100,miniAlpha=12,hoverDelay=0,
@@ -108,7 +108,7 @@ do
         miniStyle={1,5},miniSize={50,150},miniAlpha={0,80},hoverDelay={0,1500},
         miniX={0,10000},miniY={-1,10000},menuScale={70,130},menuAlpha={0,80},
         motionSpeed={50,200},settingsSection={1,4},toastCorner={1,4},toastSeconds={2,10},toastAlpha={0,80},
-        profile={1,4},sceneLevel={1,14},playerLevel={1,14},autoSelectionVariant={1,4},exerciseType={1,3},exerciseDelay={0,2000},exerciseLimit={0,999999},combatMaxRange={50,2000},combatTrackingTenths={1,10}}
+        profile={1,4},sceneLevel={1,14},playerLevel={1,14},autoSelectionVariant={1,4},exerciseDelay={0,2000},exerciseLimit={0,999999},combatMaxRange={50,2000},combatTrackingTenths={1,10}}
     local available=type(readfile)=="function" and type(writefile)=="function"
     local dirty=false
     local queued=false
@@ -11834,13 +11834,6 @@ do
     local delayMs, count, generation, sequence = ui.preferences.exerciseDelay, 0, 0, 0
     local exerciseLimit=ui.preferences.exerciseLimit
     local autoActivate,activation=false,nil
-    local exercises={
-        {label="Polichinelos",id="Polichinelos"},
-        {label="Flexões",id="Flexoes"},
-        {label="Barras",id="Barras"},
-    }
-    local exerciseType=ui.preferences.exerciseType
-    local exerciseButtons={}
     local nextStopAt=0
     local actualCount=nil
     local counterSource=nil
@@ -11918,32 +11911,6 @@ do
     local function setStatusQTE(text)
         if alive and qstatus.Text~=text then qstatus.Text=text end
     end
-    local function refreshExerciseType()
-        for i,b in ipairs(exerciseButtons) do
-            local selected=i==exerciseType
-            b.BackgroundColor3=selected and C.text or Color3.fromRGB(48,48,48)
-            b.TextColor3=selected and C.bg or C.text
-            b.BackgroundTransparency=selected and 0.04 or 0.24
-            b.AutoButtonColor=not selected
-        end
-    end
-    for i,exercise in ipairs(exercises) do
-        local b=button(exercise.label,14+(i-1)*106,67,100,27,function()
-            if not alive or exerciseType==i then return end
-            exerciseType=i
-            ui.savePreference("exerciseType",i)
-            refreshExerciseType()
-            -- Uma escolha nova não interrompe uma atividade já enviada.
-            if activation and activation.step=="pending" and not activation.error then
-                activation.exercise=exercise
-            elseif autoActivate then
-                setStatusQTE("Próximo início: "..exercise.label)
-            end
-        end,false,exercisePage)
-        b.Name="Exercise"..exercise.id
-        exerciseButtons[i]=b
-    end
-    refreshExerciseType()
     -- [JM-DOC] Sincroniza os controles de exercícios.
     local function refresh()
         local target=enabled and UDim2.fromOffset(22,3) or UDim2.fromOffset(3,3)
@@ -12102,8 +12069,6 @@ do
         return key=="polichinelos" or key=="polichinelo" or key=="flexoes" or key=="flexao"
             or key=="barras" or key=="barra" or key=="jumpingjacks" or key=="pushups" or key=="pullups"
     end
-    -- O início de Polichinelos foi confirmado. Os demais IDs e "Stop"
-    -- seguem o mesmo protocolo presumido, ainda sem confirmação no servidor.
     local function exerciseEvent()
         local remotes=game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
         local event=remotes and remotes:FindFirstChild("Polichinelos")
@@ -12113,7 +12078,7 @@ do
     -- A confirmação continua dependendo de uma entrada visível do QTE.
     local pollExercise
     local function beginActivation()
-        local a={step="pending",exercise=exercises[exerciseType],deadline=os.clock()+5,scanAt=0}
+        local a={step="pending",deadline=os.clock()+5,scanAt=0}
         activation=a
         task.defer(function()
             if alive and autoActivate and activation==a and a.step=="pending" and gui.Parent then
@@ -12140,19 +12105,19 @@ do
         local event=exerciseEvent()
         if not event then
             a.scanAt=t+0.25
-            return "Aguardando "..a.exercise.label.."..."
+            return "Aguardando início..."
         end
         -- Marca o envio antes da chamada para impedir duplicação entre os ciclos.
         a.busy=true
         a.step="sent"
         local ok,err=pcall(function()
-            event:FireServer("Start",a.exercise.id)
+            event:FireServer("Start","Polichinelos")
         end)
         a.busy=false
         if activation~=a then return end
         if not ok then
-            warn("[Exercícios] "..a.exercise.label..": "..tostring(err))
-            a.error="Falha ao iniciar "..a.exercise.label
+            warn("[Exercícios] Iniciar: "..tostring(err))
+            a.error="Falha ao iniciar o exercício"
             return a.error
         end
         nextStopAt=0
@@ -12295,7 +12260,7 @@ do
         activation=nil
         if value then
             beginActivation()
-            setStatusQTE("Aguardando "..exercises[exerciseType].label.."...")
+            setStatusQTE("Aguardando início...")
         else
             setStatusQTE(enabled and "Aguardando exercício..." or "")
         end
@@ -12385,7 +12350,7 @@ do
         end
         setStatusQTE("Parada solicitada")
     end
-    local stopButton=button("Desativar",342,67,108,27,stopExercise,false,exercisePage)
+    local stopButton=button("Desativar",14,67,436,27,stopExercise,false,exercisePage)
     stopButton.Name="StopExercise"
     stopButton.Active=allowed
     stopButton.Interactable=allowed
