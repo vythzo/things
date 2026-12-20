@@ -1,4 +1,4 @@
--- [JM-DOC] JAMERSON MENU 244 | GUIA DE MANUTENÇÃO (PT-BR)
+-- [JM-DOC] JAMERSON MENU 243 | GUIA DE MANUTENÇÃO (PT-BR)
 -- [JM-DOC] Este arquivo reúne UI, serviços, estado, gravações e módulos do menu.
 -- [JM-DOC] ÍNDICE: use Ctrl+F e pesquise [JM-01] até [JM-36].
 -- [JM-DOC] [JM-01] INICIALIZAÇÃO
@@ -96,7 +96,8 @@ do
     local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseDelay=140,exerciseLimit=0,combatAimbot=false,combatNearest=false,combatIgnoreTeam=false,combatNearestKey="",combatIgnoreTeamKey="",combatClearSight=true,combatOverlay=false,combatOverlayAll=false,combatOverlayAllKey="",combatMode="Hold",combatKey="MouseButton2",combatPart="Head",combatMaxRange=500,combatTrackingTenths=6,combatSwitchDelayTenths=5,combatSelectedUserId="",combatAimToggleKey="",combatOverlayToggleKey="",combatPickKey="",combatHitboxSize=10,combatHitboxPart="HumanoidRootPart",combatHitboxVisuals=true,combatHitboxToggleKey="",combatHitboxPanelKey="KeypadMultiply",
         combatHitboxColor="6EE1FF",combatHitboxColorKey="",combatHitboxEnabled=false,combatHitboxUserId="",combatHitboxPage=false,
         combatHitboxIndividual=false,combatHitboxIndividualKey="",combatHitboxPlayersKey="",combatHitboxNextKey="",combatHitboxAllKey="",combatHitboxVisualsKey="",combatHitboxPartKey=""}
-    ui.hitboxParts={"Head","HumanoidRootPart","UpperTorso","LowerTorso","Torso"}
+    ui.hitboxParts={"HumanoidRootPart","Head"}
+    ui.hitboxMaxSize=10
     -- Estas preferências podem ser restauradas sem alterar os recursos de jogo.
     ui.interfaceDefaults={
         miniStyle=1,miniHover=true,miniSize=100,miniAlpha=12,hoverDelay=0,
@@ -124,7 +125,7 @@ do
         if type(default)=="number" then
             if value~=value or value==math.huge or value==-math.huge then return default end
             if key=="combatHitboxSize" then
-                return value>0 and value<=2048 and value or default
+                return value>0 and math.min(value,ui.hitboxMaxSize) or default
             end
             local range=ranges[key]
             return math.clamp(math.floor(value+0.5),range[1],range[2])
@@ -761,7 +762,7 @@ Instance.new("UICorner",ui.brand).CornerRadius=UDim.new(0,7)
 ui.art.draw(ui.brand,ui.art.logo,40,true,2,true)
 ui.title=label("JAMERSON'S MENU",52,12,230,16,12,Color3.fromRGB(245,245,248))
 ui.title.Font=Enum.Font.GothamBold
-ui.subtitle=label("3.244",52,28,230,13,9,Color3.fromRGB(144,144,151))
+ui.subtitle=label("3.243",52,28,230,13,9,Color3.fromRGB(144,144,151))
 ui.subtitle.Font=Enum.Font.Gotham
 ui.headerLine=ui.surface(panel,12,55,732,1,Color3.fromRGB(43,43,47))
 ui.navTitle=label("NAVEGAÇÃO",14,8,150,20,11,muted,ui.sidebar)
@@ -2062,11 +2063,17 @@ function Optimization.mount(host,saved,onPreference,onLiteMode,onCard)
         end
     end
 
+    local handle={}
     do
         -- Uma máscara por personagem. Clones podem ser ocultos ou simplificados.
         local collection=game:GetService("CollectionService")
         local masks,bindings,playerNames={},{},{}
         local hideAll,radius,clones=false,0,false
+        -- Os visuais externos ao avatar seguem a mesma decisão de distância e margem.
+        function handle:isPlayerHidden(model)
+            local state=masks[model]
+            return hideAll or (state~=nil and state.kind=="player")
+        end
         local joined,leaving,pulse
         local function restore(state,obj)
             local rec=state.original[obj]
@@ -2569,7 +2576,6 @@ function Optimization.mount(host,saved,onPreference,onLiteMode,onCard)
     end
 
     -- Remover esta aba não deve remover a janela, a página hospedeira nem os irmãos.
-    local handle={}
     local visibilitySignals={}
     local function clearVisibilitySignals()
         for _,connection in ipairs(visibilitySignals) do connection:Disconnect() end
@@ -2647,6 +2653,11 @@ return Optimization
 
     end
     local optimization=buildOptimizationModule()
+    function ui.shouldRenderPlayer(model)
+        local handle=ui.optimizationHandle
+        return model~=nil and model:IsDescendantOf(workspace)
+            and (not handle or not handle:isPlayerHidden(model))
+    end
     ui.mountOptimization=function()
         if ui.optimizationHandle then return end
         local ok,handle=pcall(optimization.mount,ui.optimizationPage,ui.preferences,
@@ -9453,7 +9464,7 @@ do
                 if n and n>0 and n<=maxVal then
                     R.setHitboxSize(n)
                 else
-                    ui.notifyCourse("Hitbox","Use um tamanho maior que 0 e até 2048.",false)
+                    ui.notifyCourse("Hitbox","Use um tamanho maior que 0 e até "..maxVal.." studs.",false)
                 end
                 draw()
             end)
@@ -9464,7 +9475,7 @@ do
             if editable then
                 -- A escala logarítmica reserva mais espaço para ajustes em valores pequenos.
                 local n=minVal*(maxVal/minVal)^ratio
-                local scale=n<20 and 1/step or 1
+                local scale=1/step
                 R.setHitboxSize(math.clamp(math.round(n*scale)/scale,minVal,maxVal))
                 draw()
                 return
@@ -9517,8 +9528,8 @@ do
             end
         end
         -- A caixa acompanha a posição, a rotação e o tamanho da parte sem alterar a colisão.
-        local function updateVisual(record)
-            if not S.HitboxVisuals then
+        local function updateVisual(record,character)
+            if not S.HitboxVisuals or not ui.shouldRenderPlayer(character) then
                 if record.box then removeVisual(record) end
                 return
             end
@@ -9546,49 +9557,62 @@ do
             removeVisual(record)
             record.volume:Destroy()
         end
-        -- R6 só tem Torso. Para as duas metades, desloca o centro no eixo local da peça.
-        local function basePart(char,name)
-            local part=char:FindFirstChild(name)
-            if part and part:IsA("BasePart") then return part end
-        end
+        -- "Torso" é o rótulo de HumanoidRootPart em R6 e R15.
         local function resolvePart(char,name)
             if not char then return end
-            local part=basePart(char,name)
-            if part then return part,part.CFrame end
-            if name=="UpperTorso" or name=="LowerTorso" then
-                local torso=basePart(char,"Torso")
-                if torso then
-                    local offset=torso.Size.Y*(name=="UpperTorso" and 0.25 or -0.25)
-                    return torso,torso.CFrame*CFrame.new(0,offset,0)
-                end
-            elseif name=="Torso" then
-                local upper=basePart(char,"UpperTorso")
-                local lower=basePart(char,"LowerTorso")
-                if upper and lower then return upper,upper.CFrame:Lerp(lower.CFrame,0.5) end
-                local torso=upper or lower
-                if torso then return torso,torso.CFrame end
-            end
+            local part=char:FindFirstChild(name)
+            if part and part:IsA("BasePart") then return part,part.CFrame end
         end
-        -- Só o volume auxiliar é transparente. Não modifica a malha, as juntas nem a roupa.
-        local function makeVolume(char,pose,size)
+        -- Teste local no Studio. Não modifica o avatar nem envia acertos ao servidor.
+        local testInStudio=RunService:IsStudio()
+        local function makeVolume(pose,size)
             local volume=Instance.new("Part")
             volume.Name="JamersonHitboxVolume"
             volume.Anchored=true
             volume.CanCollide=false
-            volume.CanTouch=false
-            volume.CanQuery=true
+            volume.CanTouch=testInStudio
+            volume.CanQuery=testInStudio
             volume.CastShadow=false
             volume.Transparency=1
             volume.Size=size
             volume.CFrame=pose
-            volume.Parent=char
+            volume.Parent=ui.worldVisuals
             return volume
         end
-        function R.hitboxVolume(other)
-            local record=session and session.players[other]
-            return record and record.volume
+        local function reportTest(other,action)
+            local message=action.." • @"..other.Name
+            print("[Hitbox local] "..message)
+            ui.notifyCourse("Hitbox local",message,true)
+        end
+        local function startTest(s)
+            local params=RaycastParams.new()
+            params.FilterType=Enum.RaycastFilterType.Exclude
+            s.overlap=OverlapParams.new()
+            s.overlap.FilterType=Enum.RaycastFilterType.Include
+            s.overlap.MaxParts=1
+            s.nextCheck=0
+            s.input=UIS.InputBegan:Connect(function(input,processed)
+                if session~=s or closed or ui.hidden or processed or S.PickingPlayer
+                    or S.MenuOpen or UIS:GetFocusedTextBox() then return end
+                local mouse=input.UserInputType==Enum.UserInputType.MouseButton1
+                if not mouse and input.UserInputType~=Enum.UserInputType.Touch then return end
+                local camera=workspace.CurrentCamera
+                if not camera then return end
+                local point=mouse and UIS:GetMouseLocation() or input.Position
+                local ray=camera:ViewportPointToRay(point.X,point.Y)
+                params.FilterDescendantsInstances=player.Character and {player.Character} or {}
+                local hit=workspace:Raycast(ray.Origin,ray.Direction*4096,params)
+                if not hit then return end
+                for other,record in pairs(s.players) do
+                    if record and hit.Instance==record.volume then
+                        reportTest(other,mouse and "Clique" or "Toque na tela")
+                        return
+                    end
+                end
+            end)
         end
         local function stopEffect(s)
+            if s.input then s.input:Disconnect(); s.input=nil end
             if s.frame then s.frame:Disconnect(); s.frame=nil end
             if s.join then s.join:Disconnect(); s.join=nil end
             if s.leave then s.leave:Disconnect(); s.leave=nil end
@@ -9597,29 +9621,46 @@ do
         end
         local function updateParts(s)
             local partName=ui.preferences.combatHitboxPart
+            -- A caixa se move por CFrame. Touched sozinho não detecta toda entrada.
+            local check=s.overlap and not ui.hidden and os.clock()>=s.nextCheck
+            if check then
+                s.nextCheck=os.clock()+0.1
+                s.overlap.FilterDescendantsInstances=player.Character and {player.Character} or {}
+            end
             for other,record in pairs(s.players) do
                 local included=not S.HitboxIndividual or S.HitboxPlayer==other
                 local char=included and other.Character or nil
                 local root,pose=resolvePart(char,partName)
-                if record and (record.root~=root or record.volume.Parent~=char) then
+                if record and (record.root~=root or record.volume.Parent~=ui.worldVisuals) then
                     restore(record)
                     record=false
                     s.players[other]=false
                 end
                 if root then
                     if not record then
-                        record={root=root,volume=makeVolume(char,pose,s.size)}
+                        record={root=root,volume=makeVolume(pose,s.size)}
                         s.players[other]=record
                     end
                     local volume=record.volume
                     if volume.Size~=s.size then volume.Size=s.size end
                     if volume.CFrame~=pose then volume.CFrame=pose end
-                    updateVisual(record)
+                    updateVisual(record,char)
+                    if check then
+                        local inside=player.Character and volume:IsDescendantOf(workspace)
+                            and #workspace:GetPartsInPart(volume,s.overlap)>0
+                        if inside and record.inside~=player.Character then
+                            reportTest(other,"Contato")
+                        end
+                        record.inside=inside and player.Character or nil
+                    elseif ui.hidden then
+                        record.inside=nil
+                    end
                 end
             end
         end
         local function startEffect(s)
             if s.frame then return end
+            if testInStudio then startTest(s) end
             local function add(other)
                 if other~=player and s.players[other]==nil then s.players[other]=false end
             end
@@ -9642,7 +9683,7 @@ do
             end)
         end
         function R.setHitboxSize(n)
-            if not (n>0 and n<=2048) then return end
+            if not (n>0 and n<=ui.hitboxMaxSize) then return end
             S.HitboxSize=n
             if session then session.size=Vector3.new(n,n,n) end
             ui.savePreference("combatHitboxSize",n)
@@ -9853,7 +9894,7 @@ do
         local hitboxPage=combatScroll("HitboxSection")
         local options=card(1,"MUKA'Z EXPANDER",nil,hitboxPage)
         options.Name="HitboxOptions"
-        local switch=toggle(options,"Hitbox","Ativar Hitbox")
+        local switch=toggle(options,"Hitbox",RunService:IsStudio() and "Testar hitbox local" or "Mostrar hitbox visual")
         switch.Name="HitboxSwitch"
         toggle(options,"HitboxVisuals","Visuals").Name="HitboxVisualsSwitch"
         -- Cor do Visuals. A arte original é carregada apenas na primeira abertura.
@@ -10322,12 +10363,13 @@ do
                 if not hitboxPage.Visible then R.showHitboxPlayers(false) end
             end)
         end
-        slider(options,"Tamanho (studs)","HitboxSize",0.1,2048,0.1,function(value)
+        slider(options,"Tamanho (studs)","HitboxSize",0.1,ui.hitboxMaxSize,0.1,function(value)
             local digits=string.format("%.6f",value):gsub("0+$",""):gsub("%.$","")
             if digits=="0" and value>0 then return "<0,000001" end
             return (digits:gsub("%.",","))
         end)
         do
+            local labels={HumanoidRootPart="Torso",Head="Head"}
             local rows={}
             local toggleList=button(options,"")
             toggleList.Name="HitboxDropdown"
@@ -10346,9 +10388,9 @@ do
                 end
                 list.Visible=open
                 local selected=ui.preferences.combatHitboxPart
-                toggleList.Text="Parte da hitbox: "..selected..(open and "  ▲" or "  ▼")
+                toggleList.Text="Parte da hitbox: "..labels[selected]..(open and "  ▲" or "  ▼")
                 for name,row in pairs(rows) do
-                    row.Text=name..(name==selected and "  ✓" or "")
+                    row.Text=labels[name]..(name==selected and "  ✓" or "")
                     row.BackgroundColor3=name==selected and activeBg or rowBg
                 end
             end
@@ -10358,10 +10400,10 @@ do
                 local item=ui.hitboxParts[index%#ui.hitboxParts+1]
                 ui.savePreference("combatHitboxPart",item)
                 showList(false)
-                ui.notifyCourse("Hitbox",item,true)
+                ui.notifyCourse("Hitbox",labels[item],true)
             end
             for i,item in ipairs(ui.hitboxParts) do
-                local row=button(list,item)
+                local row=button(list,labels[item])
                 rows[item]=row
                 row.Size=UDim2.new(1,0,0,27)
                 row.LayoutOrder=i
@@ -11037,7 +11079,7 @@ do
     -- O jogador mais próximo do cursor recebe o destaque até mudar a proximidade.
     local function updatePickHighlight()
         local other=nearestPlayerToCursor()
-        if not other then clearPickHighlight(); return end
+        if not other or not ui.shouldRenderPlayer(other.Character) then clearPickHighlight(); return end
         if hoverPlayer==other and hoverHighlight and hoverHighlight.Adornee==other.Character then return end
         clearPickHighlight()
         hoverPlayer=other
@@ -11170,38 +11212,20 @@ do
         Vector3.new(-1,1,1),Vector3.new(-1,1,-1),
         Vector3.new(-1,-1,1),Vector3.new(-1,-1,-1)
     }
-    -- Não deixa a caixa auxiliar aumentar a moldura do personagem.
-    local function avatarBounds(character,root,volume)
-        if not volume or volume.Parent~=character then return character:GetBoundingBox() end
-        local basis=root.CFrame
-        local lo,hi
-        for _,part in ipairs(character:GetChildren()) do
-            if part~=volume and part:IsA("BasePart") then
-                local rel=basis:ToObjectSpace(part.CFrame)
-                local x,y,z,a,b,c,d,e,f,g,h,i=rel:GetComponents()
-                local half=part.Size*0.5
-                local span=Vector3.new(
-                    math.abs(a)*half.X+math.abs(b)*half.Y+math.abs(c)*half.Z,
-                    math.abs(d)*half.X+math.abs(e)*half.Y+math.abs(f)*half.Z,
-                    math.abs(g)*half.X+math.abs(h)*half.Y+math.abs(i)*half.Z)
-                local center=Vector3.new(x,y,z)
-                lo=lo and lo:Min(center-span) or center-span
-                hi=hi and hi:Max(center+span) or center+span
-            end
-        end
-        if not lo then return basis,root.Size end
-        return basis*CFrame.new((lo+hi)*0.5),hi-lo
-    end
     local function drawOverlay(other,camera,localRoot)
         local character=other.Character
+        if not ui.shouldRenderPlayer(character) then
+            hiddenPlayer(other)
+            return
+        end
         local hum=character and character:FindFirstChildOfClass("Humanoid")
         local root=character and character:FindFirstChild("HumanoidRootPart")
-        if not character or not character:IsDescendantOf(workspace) or not hum or hum.Health<=0
+        if not hum or hum.Health<=0
             or not root or not root:IsA("BasePart") or not localRoot then
             clearPlayer(other)
             return
         end
-        local cf,size=avatarBounds(character,root,R.hitboxVolume(other))
+        local cf,size=character:GetBoundingBox()
         local half=size*0.5
         local minX,minY,maxX,maxY=math.huge,math.huge,-math.huge,-math.huge
         for _,sign in ipairs(bboxSigns) do
