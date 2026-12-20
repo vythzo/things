@@ -93,7 +93,7 @@ ui.sessionStarted=os.clock()
 -- [JM-DOC] =============================================================
 do
     local path="Jamerson_Menu_Preferences.json"
-    local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseDelay=140,exerciseLimit=0,combatAimbot=false,combatNearest=false,combatIgnoreTeam=false,combatNearestKey="",combatIgnoreTeamKey="",combatClearSight=true,combatOverlay=false,combatMode="Hold",combatKey="MouseButton2",combatPart="Head",combatMaxRange=500,combatTrackingTenths=6,combatSwitchDelayTenths=5,combatSelectedUserId="",combatAimToggleKey="",combatOverlayToggleKey="",combatPickKey="",combatHitboxSize=10,combatHitboxPart="HumanoidRootPart",combatHitboxVisuals=true,combatHitboxToggleKey="",combatHitboxPanelKey="KeypadMultiply",
+    local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseDelay=140,exerciseLimit=0,combatAimbot=false,combatNearest=false,combatIgnoreTeam=false,combatNearestKey="",combatIgnoreTeamKey="",combatClearSight=true,combatOverlay=false,combatOverlayAll=false,combatOverlayAllKey="",combatMode="Hold",combatKey="MouseButton2",combatPart="Head",combatMaxRange=500,combatTrackingTenths=6,combatSwitchDelayTenths=5,combatSelectedUserId="",combatAimToggleKey="",combatOverlayToggleKey="",combatPickKey="",combatHitboxSize=10,combatHitboxPart="HumanoidRootPart",combatHitboxVisuals=true,combatHitboxToggleKey="",combatHitboxPanelKey="KeypadMultiply",
         combatHitboxColor="6EE1FF",combatHitboxColorKey="",combatHitboxEnabled=false,combatHitboxUserId="",combatHitboxPage=false,
         combatHitboxIndividual=false,combatHitboxIndividualKey="",combatHitboxPlayersKey="",combatHitboxNextKey="",combatHitboxAllKey="",combatHitboxVisualsKey="",combatHitboxPartKey=""}
     ui.hitboxParts={"Head","HumanoidRootPart","UpperTorso","LowerTorso","Torso"}
@@ -187,7 +187,7 @@ do
 end
 do
     local allowed={Insert=true,Home=true,End=true,PageUp=true,PageDown=true,RightShift=true,RightAlt=true}
-    local bindings={"combatKey","combatAimToggleKey","combatNearestKey","combatIgnoreTeamKey","combatOverlayToggleKey","combatPickKey","combatHitboxToggleKey","combatHitboxPanelKey",
+    local bindings={"combatKey","combatAimToggleKey","combatNearestKey","combatIgnoreTeamKey","combatOverlayToggleKey","combatOverlayAllKey","combatPickKey","combatHitboxToggleKey","combatHitboxPanelKey",
         "combatHitboxColorKey","combatHitboxIndividualKey","combatHitboxPlayersKey","combatHitboxNextKey","combatHitboxAllKey","combatHitboxVisualsKey","combatHitboxPartKey"}
     function ui.validMenuKey(name)
         if name=="G" then return true end
@@ -9064,7 +9064,8 @@ do
         HitboxColor=Color3.fromHex(ui.preferences.combatHitboxColor),
         HitboxSize=ui.preferences.combatHitboxSize,
         HitboxVisuals=ui.preferences.combatHitboxVisuals,
-        PlayerOverlay=ui.preferences.combatOverlay,
+        PlayerOverlay=ui.preferences.combatOverlay and not ui.preferences.combatOverlayAll,
+        OverlayAll=ui.preferences.combatOverlayAll,
         Aimbot=ui.preferences.combatAimbot,
         ClearSight=ui.preferences.combatClearSight,
         Nearest=ui.preferences.combatNearest,
@@ -9125,7 +9126,8 @@ do
     end
     local shortcuts={
         {id="Aimbot",title="Ativar / desativar Aimbot",pref="combatAimToggleKey"},
-        {id="PlayerOverlay",title="Ativar / desativar Overlay",pref="combatOverlayToggleKey"},
+        {id="PlayerOverlay",title="Overlay do jogador selecionado",pref="combatOverlayToggleKey"},
+        {id="OverlayAll",title="Overlay de todos os jogadores",pref="combatOverlayAllKey"},
         {id="Pick",title="Escolher Player",pref="combatPickKey"},
         {id="Nearest",title="Jogador mais perto",pref="combatNearestKey"},
         {id="IgnoreTeam",title="Ignorar time",pref="combatIgnoreTeamKey"},
@@ -9346,7 +9348,7 @@ do
                 end
                 return
             end
-            if key~="Aimbot" and key~="PlayerOverlay" and key~="ClearSight" then return end
+            if key~="Aimbot" and key~="PlayerOverlay" and key~="OverlayAll" and key~="ClearSight" then return end
             S[key]=not S[key]
             if key=="Aimbot" then
                 ui.savePreference("combatAimbot",S[key])
@@ -9354,10 +9356,14 @@ do
                 S.AimbotActive=false
             elseif key=="ClearSight" then
                 ui.savePreference("combatClearSight",S[key])
-            elseif key=="PlayerOverlay" then
-                ui.savePreference("combatOverlay",S[key])
+            elseif key=="PlayerOverlay" or key=="OverlayAll" then
+                if S[key] then
+                    if key=="OverlayAll" then S.PlayerOverlay=false else S.OverlayAll=false end
+                end
+                ui.savePreference("combatOverlay",S.PlayerOverlay)
+                ui.savePreference("combatOverlayAll",S.OverlayAll)
             end
-            if key=="PlayerOverlay" and not S.PlayerOverlay then
+            if (key=="PlayerOverlay" or key=="OverlayAll") and not S.PlayerOverlay and not S.OverlayAll then
                 for plr in pairs(R.overlay) do
                     local objects=R.overlay[plr]
                     if objects.frame then objects.frame:Destroy() end
@@ -9368,7 +9374,7 @@ do
             if R.refresh then R.refresh() end
             if notify and ui.notifyCourse then
                 local enabled=S[key]
-                local name=key=="Aimbot" and "Aimbot" or key=="ClearSight" and "Wallcheck" or "Overlay"
+                local name=key=="Aimbot" and "Aimbot" or key=="ClearSight" and "Wallcheck" or key=="OverlayAll" and "Overlay de todos" or "Overlay"
                 local message=enabled and "Ativado" or "Desativado"
                 local color=enabled and Color3.fromRGB(123,245,155) or Color3.fromRGB(245,125,135)
                 ui.notifyCourse(name,message,enabled,color)
@@ -9520,7 +9526,7 @@ do
                 local box=Instance.new("SelectionBox")
                 record.box=box
                 box.Name="JamersonHitboxVisual"
-                box.Adornee=record.root
+                box.Adornee=record.volume
                 box.Transparency=0.08
                 box.SurfaceTransparency=0.89
                 box.Parent=ui.worldVisuals
@@ -9538,15 +9544,49 @@ do
         local function restore(record)
             if not record then return end
             removeVisual(record)
-            local root=record.root
-            local ok,err=pcall(function()
-                root.Size=record.size
-                root.Transparency=record.alpha
-                root.Color=record.color
-                root.Material=record.material
-                root.CanCollide=record.collide
-            end)
-            if not ok then warn("[Hitbox] "..tostring(err)) end
+            record.volume:Destroy()
+        end
+        -- R6 só tem Torso. Para as duas metades, desloca o centro no eixo local da peça.
+        local function basePart(char,name)
+            local part=char:FindFirstChild(name)
+            if part and part:IsA("BasePart") then return part end
+        end
+        local function resolvePart(char,name)
+            if not char then return end
+            local part=basePart(char,name)
+            if part then return part,part.CFrame end
+            if name=="UpperTorso" or name=="LowerTorso" then
+                local torso=basePart(char,"Torso")
+                if torso then
+                    local offset=torso.Size.Y*(name=="UpperTorso" and 0.25 or -0.25)
+                    return torso,torso.CFrame*CFrame.new(0,offset,0)
+                end
+            elseif name=="Torso" then
+                local upper=basePart(char,"UpperTorso")
+                local lower=basePart(char,"LowerTorso")
+                if upper and lower then return upper,upper.CFrame:Lerp(lower.CFrame,0.5) end
+                local torso=upper or lower
+                if torso then return torso,torso.CFrame end
+            end
+        end
+        -- Só o volume auxiliar é transparente. Não modifica a malha, as juntas nem a roupa.
+        local function makeVolume(char,pose,size)
+            local volume=Instance.new("Part")
+            volume.Name="JamersonHitboxVolume"
+            volume.Anchored=true
+            volume.CanCollide=false
+            volume.CanTouch=false
+            volume.CanQuery=true
+            volume.CastShadow=false
+            volume.Transparency=1
+            volume.Size=size
+            volume.CFrame=pose
+            volume.Parent=char
+            return volume
+        end
+        function R.hitboxVolume(other)
+            local record=session and session.players[other]
+            return record and record.volume
         end
         local function stopEffect(s)
             if s.frame then s.frame:Disconnect(); s.frame=nil end
@@ -9560,25 +9600,20 @@ do
             for other,record in pairs(s.players) do
                 local included=not S.HitboxIndividual or S.HitboxPlayer==other
                 local char=included and other.Character or nil
-                -- A troca restaura a parte anterior, mesmo se a nova não existir neste personagem.
-                local root=char and char:FindFirstChild(partName)
-                if root and not root:IsA("BasePart") then root=nil end
-                if record and record.root~=root then
+                local root,pose=resolvePart(char,partName)
+                if record and (record.root~=root or record.volume.Parent~=char) then
                     restore(record)
                     record=false
                     s.players[other]=false
                 end
                 if root then
                     if not record then
-                        record={root=root,size=root.Size,alpha=root.Transparency,
-                            color=root.Color,material=root.Material,collide=root.CanCollide}
+                        record={root=root,volume=makeVolume(char,pose,s.size)}
                         s.players[other]=record
                     end
-                    if root.Size~=s.size then root.Size=s.size end
-                    if root.Transparency~=1 then root.Transparency=1 end
-                    if root.Color~=s.blue then root.Color=s.blue end
-                    if root.Material~=Enum.Material.Neon then root.Material=Enum.Material.Neon end
-                    if root.CanCollide then root.CanCollide=false end
+                    local volume=record.volume
+                    if volume.Size~=s.size then volume.Size=s.size end
+                    if volume.CFrame~=pose then volume.CFrame=pose end
                     updateVisual(record)
                 end
             end
@@ -9623,7 +9658,7 @@ do
             if value then
                 if closed or session then return end
                 local size=S.HitboxSize
-                session={players={},size=Vector3.new(size,size,size),blue=BrickColor.new("Really blue").Color}
+                session={players={},size=Vector3.new(size,size,size)}
                 S.Hitbox=true
                 local ok,err=pcall(startEffect,session)
                 if not ok then
@@ -9811,7 +9846,8 @@ do
 
     -- Visuals: equivalente às duas opções de overlay da fonte.
     local visual=card(4,"VISUAIS")
-    toggle(visual,"PlayerOverlay","Overlay do player selecionado","Caixa, distância e vida em porcentagem.")
+    toggle(visual,"PlayerOverlay","Overlay do jogador selecionado")
+    toggle(visual,"OverlayAll","Overlay de todos os jogadores").Name="CombatOverlayAll"
     -- [JM-DOC] Hitbox usa os mesmos componentes e a mesma janela do Aimbot.
     do
         local hitboxPage=combatScroll("HitboxSection")
@@ -11134,29 +11170,56 @@ do
         Vector3.new(-1,1,1),Vector3.new(-1,1,-1),
         Vector3.new(-1,-1,1),Vector3.new(-1,-1,-1)
     }
+    -- Não deixa a caixa auxiliar aumentar a moldura do personagem.
+    local function avatarBounds(character,root,volume)
+        if not volume or volume.Parent~=character then return character:GetBoundingBox() end
+        local basis=root.CFrame
+        local lo,hi
+        for _,part in ipairs(character:GetChildren()) do
+            if part~=volume and part:IsA("BasePart") then
+                local rel=basis:ToObjectSpace(part.CFrame)
+                local x,y,z,a,b,c,d,e,f,g,h,i=rel:GetComponents()
+                local half=part.Size*0.5
+                local span=Vector3.new(
+                    math.abs(a)*half.X+math.abs(b)*half.Y+math.abs(c)*half.Z,
+                    math.abs(d)*half.X+math.abs(e)*half.Y+math.abs(f)*half.Z,
+                    math.abs(g)*half.X+math.abs(h)*half.Y+math.abs(i)*half.Z)
+                local center=Vector3.new(x,y,z)
+                lo=lo and lo:Min(center-span) or center-span
+                hi=hi and hi:Max(center+span) or center+span
+            end
+        end
+        if not lo then return basis,root.Size end
+        return basis*CFrame.new((lo+hi)*0.5),hi-lo
+    end
     local function drawOverlay(other,camera,localRoot)
         local character=other.Character
         local hum=character and character:FindFirstChildOfClass("Humanoid")
         local root=character and character:FindFirstChild("HumanoidRootPart")
-        if not character or not hum or hum.Health<=0 or not root or not localRoot then
+        if not character or not character:IsDescendantOf(workspace) or not hum or hum.Health<=0
+            or not root or not root:IsA("BasePart") or not localRoot then
             clearPlayer(other)
             return
         end
-        local cf,size=character:GetBoundingBox()
+        local cf,size=avatarBounds(character,root,R.hitboxVolume(other))
         local half=size*0.5
         local minX,minY,maxX,maxY=math.huge,math.huge,-math.huge,-math.huge
         for _,sign in ipairs(bboxSigns) do
             local point=cf:PointToWorldSpace(Vector3.new(
                 sign.X*half.X,sign.Y*half.Y,sign.Z*half.Z))
-            local projection,onScreen=camera:WorldToViewportPoint(point)
-            if not onScreen or projection.Z<=0 then hiddenPlayer(other);return end
+            local projection=camera:WorldToViewportPoint(point)
+            if projection.Z<=0 then hiddenPlayer(other);return end
             minX=math.min(minX,projection.X)
             maxX=math.max(maxX,projection.X)
             minY=math.min(minY,projection.Y)
             maxY=math.max(maxY,projection.Y)
         end
+        local viewport=camera.ViewportSize
         local width,height=maxX-minX,maxY-minY
-        if width<1 or height<1 then hiddenPlayer(other);return end
+        if width<1 or height<1 or maxX<0 or maxY<0 or minX>viewport.X or minY>viewport.Y then
+            hiddenPlayer(other)
+            return
+        end
         local entry=R.overlay[other] or createOverlay(other)
         local inset=gui.IgnoreGuiInset and Vector2.zero or GuiService:GetGuiInset()
         entry.frame.Position=UDim2.fromOffset(minX-inset.X,minY-inset.Y)
@@ -11283,6 +11346,7 @@ do
         end
         local camera=workspace.CurrentCamera
         if not camera then
+            for other in pairs(R.overlay) do hiddenPlayer(other) end
             autoTarget,switchStartedAt=nil,nil
             R.aimFollow=nil
             if R.trackingState then R.showAimReady() end
@@ -11317,13 +11381,20 @@ do
         elseif R.canTarget(S.SelectedPlayer) then
             selected=S.SelectedPlayer
         end
+        -- O modo global não altera a seleção da mira ou da hitbox.
         for other in pairs(R.overlay) do
-            if other~=selected or not S.PlayerOverlay then clearPlayer(other) end
+            if other.Parent~=Players or (not S.OverlayAll and (not S.PlayerOverlay or other~=selected)) then
+                clearPlayer(other)
+            elseif not safeFocus then
+                hiddenPlayer(other)
+            end
         end
-        if S.PlayerOverlay and selected and safeFocus then
+        if safeFocus and S.OverlayAll then
+            for _,other in ipairs(Players:GetPlayers()) do
+                if other~=player then drawOverlay(other,camera,ownRoot) end
+            end
+        elseif safeFocus and S.PlayerOverlay and selected then
             drawOverlay(selected,camera,ownRoot)
-        elseif selected then
-            hiddenPlayer(selected)
         end
 
         if not active then
@@ -11520,6 +11591,7 @@ do
             local key=input.KeyCode
             if shortcutKeys.Aimbot==key then R.toggleFeature("Aimbot",true); return end
             if shortcutKeys.PlayerOverlay==key then R.toggleFeature("PlayerOverlay",true); return end
+            if shortcutKeys.OverlayAll==key then R.toggleFeature("OverlayAll",true); return end
             if shortcutKeys.Pick==key then R.togglePick(); return end
             if shortcutKeys.Nearest==key then R.toggleFeature("Nearest",true); return end
             if shortcutKeys.IgnoreTeam==key then R.toggleFeature("IgnoreTeam",true); return end
@@ -11566,6 +11638,7 @@ do
         R.aimFollow=nil
         S.AimbotActive=false
         S.PlayerOverlay=false
+        S.OverlayAll=false
         for other in pairs(R.overlay) do clearPlayer(other) end
         R.refresh()
     end
