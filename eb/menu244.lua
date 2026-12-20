@@ -93,11 +93,10 @@ ui.sessionStarted=os.clock()
 -- [JM-DOC] =============================================================
 do
     local path="Jamerson_Menu_Preferences.json"
-    local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseDelay=140,exerciseLimit=0,combatAimbot=false,combatNearest=false,combatIgnoreTeam=false,combatNearestKey="",combatIgnoreTeamKey="",combatClearSight=true,combatOverlay=false,combatOverlayAll=false,combatOverlayAllKey="",combatMode="Hold",combatKey="MouseButton2",combatPart="Head",combatMaxRange=500,combatTrackingTenths=6,combatSwitchDelayTenths=5,combatSelectedUserId="",combatAimToggleKey="",combatOverlayToggleKey="",combatPickKey="",combatHitboxSize=10,combatHitboxPart="HumanoidRootPart",combatHitboxVisuals=true,combatHitboxToggleKey="",combatHitboxPanelKey="KeypadMultiply",
+    local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseDelay=140,exerciseLimit=0,combatAimbot=false,combatNearest=false,combatIgnoreTeam=false,combatNearestKey="",combatIgnoreTeamKey="",combatClearSight=true,combatOverlay=false,combatMode="Hold",combatKey="MouseButton2",combatPart="Head",combatMaxRange=500,combatTrackingTenths=6,combatSwitchDelayTenths=5,combatSelectedUserId="",combatAimToggleKey="",combatOverlayToggleKey="",combatPickKey="",combatHitboxSize=10,combatHitboxPart="HumanoidRootPart",combatHitboxVisuals=true,combatHitboxToggleKey="",combatHitboxPanelKey="KeypadMultiply",
         combatHitboxColor="6EE1FF",combatHitboxColorKey="",combatHitboxEnabled=false,combatHitboxUserId="",combatHitboxPage=false,
         combatHitboxIndividual=false,combatHitboxIndividualKey="",combatHitboxPlayersKey="",combatHitboxNextKey="",combatHitboxAllKey="",combatHitboxVisualsKey="",combatHitboxPartKey=""}
-    ui.hitboxParts={"HumanoidRootPart","Head"}
-    ui.hitboxMaxSize=10
+    ui.hitboxParts={"HumanoidRootPart"}
     -- Estas preferências podem ser restauradas sem alterar os recursos de jogo.
     ui.interfaceDefaults={
         miniStyle=1,miniHover=true,miniSize=100,miniAlpha=12,hoverDelay=0,
@@ -125,7 +124,7 @@ do
         if type(default)=="number" then
             if value~=value or value==math.huge or value==-math.huge then return default end
             if key=="combatHitboxSize" then
-                return value>0 and math.min(value,ui.hitboxMaxSize) or default
+                return value>0 and value<=2048 and value or default
             end
             local range=ranges[key]
             return math.clamp(math.floor(value+0.5),range[1],range[2])
@@ -188,7 +187,7 @@ do
 end
 do
     local allowed={Insert=true,Home=true,End=true,PageUp=true,PageDown=true,RightShift=true,RightAlt=true}
-    local bindings={"combatKey","combatAimToggleKey","combatNearestKey","combatIgnoreTeamKey","combatOverlayToggleKey","combatOverlayAllKey","combatPickKey","combatHitboxToggleKey","combatHitboxPanelKey",
+    local bindings={"combatKey","combatAimToggleKey","combatNearestKey","combatIgnoreTeamKey","combatOverlayToggleKey","combatPickKey","combatHitboxToggleKey","combatHitboxPanelKey",
         "combatHitboxColorKey","combatHitboxIndividualKey","combatHitboxPlayersKey","combatHitboxNextKey","combatHitboxAllKey","combatHitboxVisualsKey","combatHitboxPartKey"}
     function ui.validMenuKey(name)
         if name=="G" then return true end
@@ -762,7 +761,7 @@ Instance.new("UICorner",ui.brand).CornerRadius=UDim.new(0,7)
 ui.art.draw(ui.brand,ui.art.logo,40,true,2,true)
 ui.title=label("JAMERSON'S MENU",52,12,230,16,12,Color3.fromRGB(245,245,248))
 ui.title.Font=Enum.Font.GothamBold
-ui.subtitle=label("3.244",52,28,230,13,9,Color3.fromRGB(144,144,151))
+ui.subtitle=label("244",52,28,230,13,9,Color3.fromRGB(144,144,151))
 ui.subtitle.Font=Enum.Font.Gotham
 ui.headerLine=ui.surface(panel,12,55,732,1,Color3.fromRGB(43,43,47))
 ui.navTitle=label("NAVEGAÇÃO",14,8,150,20,11,muted,ui.sidebar)
@@ -2063,17 +2062,11 @@ function Optimization.mount(host,saved,onPreference,onLiteMode,onCard)
         end
     end
 
-    local handle={}
     do
         -- Uma máscara por personagem. Clones podem ser ocultos ou simplificados.
         local collection=game:GetService("CollectionService")
         local masks,bindings,playerNames={},{},{}
         local hideAll,radius,clones=false,0,false
-        -- Os visuais externos ao avatar seguem a mesma decisão de distância e margem.
-        function handle:isPlayerHidden(model)
-            local state=masks[model]
-            return hideAll or (state~=nil and state.kind=="player")
-        end
         local joined,leaving,pulse
         local function restore(state,obj)
             local rec=state.original[obj]
@@ -2576,6 +2569,7 @@ function Optimization.mount(host,saved,onPreference,onLiteMode,onCard)
     end
 
     -- Remover esta aba não deve remover a janela, a página hospedeira nem os irmãos.
+    local handle={}
     local visibilitySignals={}
     local function clearVisibilitySignals()
         for _,connection in ipairs(visibilitySignals) do connection:Disconnect() end
@@ -2653,11 +2647,6 @@ return Optimization
 
     end
     local optimization=buildOptimizationModule()
-    function ui.shouldRenderPlayer(model)
-        local handle=ui.optimizationHandle
-        return model~=nil and model:IsDescendantOf(workspace)
-            and (not handle or not handle:isPlayerHidden(model))
-    end
     ui.mountOptimization=function()
         if ui.optimizationHandle then return end
         local ok,handle=pcall(optimization.mount,ui.optimizationPage,ui.preferences,
@@ -9074,9 +9063,9 @@ do
         HitboxPlayer=nil,
         HitboxColor=Color3.fromHex(ui.preferences.combatHitboxColor),
         HitboxSize=ui.preferences.combatHitboxSize,
+        HitboxHDClones=false,
         HitboxVisuals=ui.preferences.combatHitboxVisuals,
-        PlayerOverlay=ui.preferences.combatOverlay and not ui.preferences.combatOverlayAll,
-        OverlayAll=ui.preferences.combatOverlayAll,
+        PlayerOverlay=ui.preferences.combatOverlay,
         Aimbot=ui.preferences.combatAimbot,
         ClearSight=ui.preferences.combatClearSight,
         Nearest=ui.preferences.combatNearest,
@@ -9137,8 +9126,7 @@ do
     end
     local shortcuts={
         {id="Aimbot",title="Ativar / desativar Aimbot",pref="combatAimToggleKey"},
-        {id="PlayerOverlay",title="Overlay do jogador selecionado",pref="combatOverlayToggleKey"},
-        {id="OverlayAll",title="Overlay de todos os jogadores",pref="combatOverlayAllKey"},
+        {id="PlayerOverlay",title="Ativar / desativar Overlay",pref="combatOverlayToggleKey"},
         {id="Pick",title="Escolher Player",pref="combatPickKey"},
         {id="Nearest",title="Jogador mais perto",pref="combatNearestKey"},
         {id="IgnoreTeam",title="Ignorar time",pref="combatIgnoreTeamKey"},
@@ -9336,6 +9324,10 @@ do
                 end
                 return
             end
+            if key=="HitboxHDClones" then
+                if not closed then R.setHitboxHDClones(not S.HitboxHDClones) end
+                return
+            end
             if key=="HitboxVisuals" then
                 if closed then return end
                 S.HitboxVisuals=not S.HitboxVisuals
@@ -9359,7 +9351,7 @@ do
                 end
                 return
             end
-            if key~="Aimbot" and key~="PlayerOverlay" and key~="OverlayAll" and key~="ClearSight" then return end
+            if key~="Aimbot" and key~="PlayerOverlay" and key~="ClearSight" then return end
             S[key]=not S[key]
             if key=="Aimbot" then
                 ui.savePreference("combatAimbot",S[key])
@@ -9367,14 +9359,10 @@ do
                 S.AimbotActive=false
             elseif key=="ClearSight" then
                 ui.savePreference("combatClearSight",S[key])
-            elseif key=="PlayerOverlay" or key=="OverlayAll" then
-                if S[key] then
-                    if key=="OverlayAll" then S.PlayerOverlay=false else S.OverlayAll=false end
-                end
-                ui.savePreference("combatOverlay",S.PlayerOverlay)
-                ui.savePreference("combatOverlayAll",S.OverlayAll)
+            elseif key=="PlayerOverlay" then
+                ui.savePreference("combatOverlay",S[key])
             end
-            if (key=="PlayerOverlay" or key=="OverlayAll") and not S.PlayerOverlay and not S.OverlayAll then
+            if key=="PlayerOverlay" and not S.PlayerOverlay then
                 for plr in pairs(R.overlay) do
                     local objects=R.overlay[plr]
                     if objects.frame then objects.frame:Destroy() end
@@ -9385,7 +9373,7 @@ do
             if R.refresh then R.refresh() end
             if notify and ui.notifyCourse then
                 local enabled=S[key]
-                local name=key=="Aimbot" and "Aimbot" or key=="ClearSight" and "Wallcheck" or key=="OverlayAll" and "Overlay de todos" or "Overlay"
+                local name=key=="Aimbot" and "Aimbot" or key=="ClearSight" and "Wallcheck" or "Overlay"
                 local message=enabled and "Ativado" or "Desativado"
                 local color=enabled and Color3.fromRGB(123,245,155) or Color3.fromRGB(245,125,135)
                 ui.notifyCourse(name,message,enabled,color)
@@ -9464,7 +9452,7 @@ do
                 if n and n>0 and n<=maxVal then
                     R.setHitboxSize(n)
                 else
-                    ui.notifyCourse("Hitbox","Use um tamanho maior que 0 e até "..maxVal.." studs.",false)
+                    ui.notifyCourse("Hitbox","Use um tamanho maior que 0 e até 2048.",false)
                 end
                 draw()
             end)
@@ -9475,7 +9463,7 @@ do
             if editable then
                 -- A escala logarítmica reserva mais espaço para ajustes em valores pequenos.
                 local n=minVal*(maxVal/minVal)^ratio
-                local scale=1/step
+                local scale=n<20 and 1/step or 1
                 R.setHitboxSize(math.clamp(math.round(n*scale)/scale,minVal,maxVal))
                 draw()
                 return
@@ -9528,8 +9516,8 @@ do
             end
         end
         -- A caixa acompanha a posição, a rotação e o tamanho da parte sem alterar a colisão.
-        local function updateVisual(record,character)
-            if not S.HitboxVisuals or not ui.shouldRenderPlayer(character) then
+        local function updateVisual(record)
+            if not S.HitboxVisuals then
                 if record.box then removeVisual(record) end
                 return
             end
@@ -9537,7 +9525,7 @@ do
                 local box=Instance.new("SelectionBox")
                 record.box=box
                 box.Name="JamersonHitboxVisual"
-                box.Adornee=record.volume
+                box.Adornee=record.root
                 box.Transparency=0.08
                 box.SurfaceTransparency=0.89
                 box.Parent=ui.worldVisuals
@@ -9555,64 +9543,157 @@ do
         local function restore(record)
             if not record then return end
             removeVisual(record)
-            record.volume:Destroy()
+            local root=record.root
+            local ok,err=pcall(function()
+                root.Size=record.size
+                root.Transparency=record.alpha
+                root.Color=record.color
+                root.Material=record.material
+                root.CanCollide=record.collide
+            end)
+            if not ok then warn("[Hitbox] "..tostring(err)) end
         end
-        -- "Torso" é o rótulo de HumanoidRootPart em R6 e R15.
-        local function resolvePart(char,name)
-            if not char then return end
-            local part=char:FindFirstChild(name)
-            if part and part:IsA("BasePart") then return part,part.CFrame end
+        -- Teste dos clones do HD Admin, independente da seleção de jogadores.
+        local function cloneRoot(hum)
+            local model=hum.Parent
+            if not model or not model:IsA("Model") or hum.Health<=0
+                or not model:IsDescendantOf(workspace) or model:FindFirstChildOfClass("Humanoid")~=hum then return end
+            local name=model.Name:lower():gsub("[%s_%-]","")
+            local marked=name=="hdadminclone" or name:match("^.+'shdadminclone$")
+                or model:GetAttribute("HDAdminClone")==true or model:HasTag("HDAdminClone")
+            local node=model
+            while node and node~=workspace do
+                if node:IsA("Tool") or node:IsA("Camera") or node==ui.worldVisuals
+                    or node.Name=="JamersonTASGhost" or node.Name=="TASV8_StartPoint"
+                    or node:HasTag("NPC") or node:GetAttribute("IsNPC")==true
+                    or (node:IsA("Model") and Players:GetPlayerFromCharacter(node)) then return end
+                if not marked then
+                    local folder=node.Name:lower():gsub("[%s_%-]","")
+                    marked=folder=="hdadminclones" or folder=="hdadminclone"
+                end
+                node=node.Parent
+            end
+            if not marked then return end
+            local root=model:FindFirstChild("HumanoidRootPart")
+            if root and root:IsA("BasePart") then return root end
         end
-        -- Teste local no Studio. Não modifica o avatar nem envia acertos ao servidor.
-        local testInStudio=RunService:IsStudio()
-        local function makeVolume(pose,size)
-            local volume=Instance.new("Part")
-            volume.Name="JamersonHitboxVolume"
-            volume.Anchored=true
-            volume.CanCollide=false
-            volume.CanTouch=testInStudio
-            volume.CanQuery=testInStudio
-            volume.CastShadow=false
-            volume.Transparency=1
-            volume.Size=size
-            volume.CFrame=pose
-            volume.Parent=ui.worldVisuals
-            return volume
-        end
-        local function reportTest(other,action)
-            local message=action.." • @"..other.Name
-            print("[Hitbox local] "..message)
-            ui.notifyCourse("Hitbox local",message,true)
-        end
-        local function startTest(s)
+        -- Só ancorar depois de tocar o chão, antes de aumentar o tamanho da raiz.
+        local function grounded(hum)
+            if hum.FloorMaterial~=Enum.Material.Air then return true end
+            local model=hum.Parent
             local params=RaycastParams.new()
             params.FilterType=Enum.RaycastFilterType.Exclude
-            s.overlap=OverlapParams.new()
-            s.overlap.FilterType=Enum.RaycastFilterType.Include
-            s.overlap.MaxParts=1
-            s.nextCheck=0
-            s.input=UIS.InputBegan:Connect(function(input,processed)
-                if session~=s or closed or ui.hidden or processed or S.PickingPlayer
-                    or S.MenuOpen or UIS:GetFocusedTextBox() then return end
-                local mouse=input.UserInputType==Enum.UserInputType.MouseButton1
-                if not mouse and input.UserInputType~=Enum.UserInputType.Touch then return end
-                local camera=workspace.CurrentCamera
-                if not camera then return end
-                local point=mouse and UIS:GetMouseLocation() or input.Position
-                local ray=camera:ViewportPointToRay(point.X,point.Y)
-                params.FilterDescendantsInstances=player.Character and {player.Character} or {}
-                local hit=workspace:Raycast(ray.Origin,ray.Direction*4096,params)
-                if not hit then return end
-                for other,record in pairs(s.players) do
-                    if record and hit.Instance==record.volume then
-                        reportTest(other,mouse and "Clique" or "Toque na tela")
-                        return
-                    end
+            params.FilterDescendantsInstances={model}
+            params.RespectCanCollide=true
+            for _,name in ipairs({"LeftFoot","RightFoot","Left Leg","Right Leg"}) do
+                local foot=model:FindFirstChild(name)
+                if foot and foot:IsA("BasePart") then
+                    local distance=foot.Size.Y*0.5+0.15
+                    local hit=workspace:Raycast(foot.Position,Vector3.new(0,-distance,0),params)
+                    if hit and hit.Normal.Y>0.5 then return true end
                 end
-            end)
+            end
+            return false
+        end
+        local held={}
+        local function restoreClone(record)
+            if not record or not record.active then return end
+            record.active=false
+            removeVisual(record)
+            local root=record.root
+            root.Size=record.size
+            root.Transparency=record.alpha
+            root.CanQuery=record.query
+            root.CanCollide=record.collide
+        end
+        local function releaseClone(record)
+            if not record or held[record.hum]~=record then return end
+            held[record.hum]=nil
+            for _,conn in ipairs(record.connections) do conn:Disconnect() end
+            restoreClone(record)
+            record.root.Anchored=record.wasAnchored and record.hum.Health>0
+        end
+        local function holdClone(hum,root)
+            local record=held[hum]
+            if record and record.root~=root then releaseClone(record); record=nil end
+            if not record then
+                if not grounded(hum) then return end
+                record={hum=hum,root=root,wasAnchored=root.Anchored}
+                local function release() releaseClone(record) end
+                local function checkRig()
+                    if cloneRoot(hum)~=root then release() end
+                end
+                record.connections={
+                    hum.Died:Connect(release),
+                    hum.HealthChanged:Connect(function(hp) if hp<=0 then release() end end),
+                    hum.AncestryChanged:Connect(checkRig),
+                    root.AncestryChanged:Connect(checkRig)
+                }
+                held[hum]=record
+            end
+            if not record.active then
+                record.size,record.alpha=root.Size,root.Transparency
+                record.collide,record.query=root.CanCollide,root.CanQuery
+                record.active=true
+            end
+            return record
+        end
+        local function clearClones(s)
+            if not s.hd then return end
+            s.hdAdd:Disconnect()
+            s.hdRemove:Disconnect()
+            for _,record in pairs(s.hd) do restoreClone(record) end
+            s.hd,s.hdAdd,s.hdRemove=nil,nil,nil
+        end
+        local function updateClones(s)
+            if not S.HitboxHDClones then return end
+            if not s.hd then
+                local rigs={}
+                s.hd=rigs
+                local function track(obj)
+                    if obj:IsA("Humanoid") and rigs[obj]==nil then rigs[obj]=false end
+                end
+                s.hdAdd=workspace.DescendantAdded:Connect(track)
+                s.hdRemove=workspace.DescendantRemoving:Connect(function(obj)
+                    if rigs[obj]~=nil then
+                        releaseClone(rigs[obj])
+                        rigs[obj]=nil
+                    end
+                end)
+                for _,obj in ipairs(workspace:GetDescendants()) do track(obj) end
+                s.nextHD=0
+            end
+            local now=os.clock()
+            if now<s.nextHD then return end
+            s.nextHD=now+0.1
+            for hum,record in pairs(s.hd) do
+                local root=cloneRoot(hum)
+                if record and (record.root~=root or held[hum]~=record) then
+                    releaseClone(record)
+                    record=nil
+                    s.hd[hum]=false
+                end
+                if root and not record then
+                    record=holdClone(hum,root)
+                    s.hd[hum]=record or false
+                end
+                if record then
+                    if not root.Anchored then root.Anchored=true end
+                    if root.CanCollide then root.CanCollide=false end
+                    if not root.CanQuery then root.CanQuery=true end
+                    if root.Transparency~=1 then root.Transparency=1 end
+                    if root.Size~=s.size then root.Size=s.size end
+                    updateVisual(record)
+                end
+            end
+        end
+        function R.setHitboxHDClones(enabled)
+            S.HitboxHDClones=enabled
+            if session and not enabled then clearClones(session) end
+            R.refresh()
         end
         local function stopEffect(s)
-            if s.input then s.input:Disconnect(); s.input=nil end
+            clearClones(s)
             if s.frame then s.frame:Disconnect(); s.frame=nil end
             if s.join then s.join:Disconnect(); s.join=nil end
             if s.leave then s.leave:Disconnect(); s.leave=nil end
@@ -9620,47 +9701,36 @@ do
             table.clear(s.players)
         end
         local function updateParts(s)
+            updateClones(s)
             local partName=ui.preferences.combatHitboxPart
-            -- A caixa se move por CFrame. Touched sozinho não detecta toda entrada.
-            local check=s.overlap and not ui.hidden and os.clock()>=s.nextCheck
-            if check then
-                s.nextCheck=os.clock()+0.1
-                s.overlap.FilterDescendantsInstances=player.Character and {player.Character} or {}
-            end
             for other,record in pairs(s.players) do
                 local included=not S.HitboxIndividual or S.HitboxPlayer==other
                 local char=included and other.Character or nil
-                local root,pose=resolvePart(char,partName)
-                if record and (record.root~=root or record.volume.Parent~=ui.worldVisuals) then
+                -- A troca restaura a parte anterior, mesmo se a nova não existir neste personagem.
+                local root=char and char:FindFirstChild(partName)
+                if root and not root:IsA("BasePart") then root=nil end
+                if record and record.root~=root then
                     restore(record)
                     record=false
                     s.players[other]=false
                 end
                 if root then
                     if not record then
-                        record={root=root,volume=makeVolume(pose,s.size)}
+                        record={root=root,size=root.Size,alpha=root.Transparency,
+                            color=root.Color,material=root.Material,collide=root.CanCollide}
                         s.players[other]=record
                     end
-                    local volume=record.volume
-                    if volume.Size~=s.size then volume.Size=s.size end
-                    if volume.CFrame~=pose then volume.CFrame=pose end
-                    updateVisual(record,char)
-                    if check then
-                        local inside=player.Character and volume:IsDescendantOf(workspace)
-                            and #workspace:GetPartsInPart(volume,s.overlap)>0
-                        if inside and record.inside~=player.Character then
-                            reportTest(other,"Contato")
-                        end
-                        record.inside=inside and player.Character or nil
-                    elseif ui.hidden then
-                        record.inside=nil
-                    end
+                    if root.Size~=s.size then root.Size=s.size end
+                    if root.Transparency~=1 then root.Transparency=1 end
+                    if root.Color~=s.blue then root.Color=s.blue end
+                    if root.Material~=Enum.Material.Neon then root.Material=Enum.Material.Neon end
+                    if root.CanCollide then root.CanCollide=false end
+                    updateVisual(record)
                 end
             end
         end
         local function startEffect(s)
             if s.frame then return end
-            if testInStudio then startTest(s) end
             local function add(other)
                 if other~=player and s.players[other]==nil then s.players[other]=false end
             end
@@ -9683,7 +9753,7 @@ do
             end)
         end
         function R.setHitboxSize(n)
-            if not (n>0 and n<=ui.hitboxMaxSize) then return end
+            if not (n>0 and n<=2048) then return end
             S.HitboxSize=n
             if session then session.size=Vector3.new(n,n,n) end
             ui.savePreference("combatHitboxSize",n)
@@ -9699,7 +9769,7 @@ do
             if value then
                 if closed or session then return end
                 local size=S.HitboxSize
-                session={players={},size=Vector3.new(size,size,size)}
+                session={players={},size=Vector3.new(size,size,size),blue=BrickColor.new("Really blue").Color}
                 S.Hitbox=true
                 local ok,err=pcall(startEffect,session)
                 if not ok then
@@ -9887,15 +9957,15 @@ do
 
     -- Visuals: equivalente às duas opções de overlay da fonte.
     local visual=card(4,"VISUAIS")
-    toggle(visual,"PlayerOverlay","Overlay do jogador selecionado")
-    toggle(visual,"OverlayAll","Overlay de todos os jogadores").Name="CombatOverlayAll"
+    toggle(visual,"PlayerOverlay","Overlay do player selecionado","Caixa, distância e vida em porcentagem.")
     -- [JM-DOC] Hitbox usa os mesmos componentes e a mesma janela do Aimbot.
     do
         local hitboxPage=combatScroll("HitboxSection")
         local options=card(1,"MUKA'Z EXPANDER",nil,hitboxPage)
         options.Name="HitboxOptions"
-        local switch=toggle(options,"Hitbox",RunService:IsStudio() and "Testar hitbox local" or "Mostrar hitbox visual")
+        local switch=toggle(options,"Hitbox","Ativar Hitbox")
         switch.Name="HitboxSwitch"
+        toggle(options,"HitboxHDClones","Clones").Name="HitboxHDClonesSwitch"
         toggle(options,"HitboxVisuals","Visuals").Name="HitboxVisualsSwitch"
         -- Cor do Visuals. A arte original é carregada apenas na primeira abertura.
         do
@@ -10363,13 +10433,12 @@ do
                 if not hitboxPage.Visible then R.showHitboxPlayers(false) end
             end)
         end
-        slider(options,"Tamanho (studs)","HitboxSize",0.1,ui.hitboxMaxSize,0.1,function(value)
+        slider(options,"Tamanho (studs)","HitboxSize",0.1,2048,0.1,function(value)
             local digits=string.format("%.6f",value):gsub("0+$",""):gsub("%.$","")
             if digits=="0" and value>0 then return "<0,000001" end
             return (digits:gsub("%.",","))
         end)
         do
-            local labels={HumanoidRootPart="Torso",Head="Head"}
             local rows={}
             local toggleList=button(options,"")
             toggleList.Name="HitboxDropdown"
@@ -10388,9 +10457,9 @@ do
                 end
                 list.Visible=open
                 local selected=ui.preferences.combatHitboxPart
-                toggleList.Text="Parte da hitbox: "..labels[selected]..(open and "  ▲" or "  ▼")
+                toggleList.Text="Parte da hitbox: "..selected..(open and "  ▲" or "  ▼")
                 for name,row in pairs(rows) do
-                    row.Text=labels[name]..(name==selected and "  ✓" or "")
+                    row.Text=name..(name==selected and "  ✓" or "")
                     row.BackgroundColor3=name==selected and activeBg or rowBg
                 end
             end
@@ -10400,10 +10469,10 @@ do
                 local item=ui.hitboxParts[index%#ui.hitboxParts+1]
                 ui.savePreference("combatHitboxPart",item)
                 showList(false)
-                ui.notifyCourse("Hitbox",labels[item],true)
+                ui.notifyCourse("Hitbox",item,true)
             end
             for i,item in ipairs(ui.hitboxParts) do
-                local row=button(list,labels[item])
+                local row=button(list,item)
                 rows[item]=row
                 row.Size=UDim2.new(1,0,0,27)
                 row.LayoutOrder=i
@@ -11079,7 +11148,7 @@ do
     -- O jogador mais próximo do cursor recebe o destaque até mudar a proximidade.
     local function updatePickHighlight()
         local other=nearestPlayerToCursor()
-        if not other or not ui.shouldRenderPlayer(other.Character) then clearPickHighlight(); return end
+        if not other then clearPickHighlight(); return end
         if hoverPlayer==other and hoverHighlight and hoverHighlight.Adornee==other.Character then return end
         clearPickHighlight()
         hoverPlayer=other
@@ -11214,14 +11283,9 @@ do
     }
     local function drawOverlay(other,camera,localRoot)
         local character=other.Character
-        if not ui.shouldRenderPlayer(character) then
-            hiddenPlayer(other)
-            return
-        end
         local hum=character and character:FindFirstChildOfClass("Humanoid")
         local root=character and character:FindFirstChild("HumanoidRootPart")
-        if not hum or hum.Health<=0
-            or not root or not root:IsA("BasePart") or not localRoot then
+        if not character or not hum or hum.Health<=0 or not root or not localRoot then
             clearPlayer(other)
             return
         end
@@ -11231,19 +11295,15 @@ do
         for _,sign in ipairs(bboxSigns) do
             local point=cf:PointToWorldSpace(Vector3.new(
                 sign.X*half.X,sign.Y*half.Y,sign.Z*half.Z))
-            local projection=camera:WorldToViewportPoint(point)
-            if projection.Z<=0 then hiddenPlayer(other);return end
+            local projection,onScreen=camera:WorldToViewportPoint(point)
+            if not onScreen or projection.Z<=0 then hiddenPlayer(other);return end
             minX=math.min(minX,projection.X)
             maxX=math.max(maxX,projection.X)
             minY=math.min(minY,projection.Y)
             maxY=math.max(maxY,projection.Y)
         end
-        local viewport=camera.ViewportSize
         local width,height=maxX-minX,maxY-minY
-        if width<1 or height<1 or maxX<0 or maxY<0 or minX>viewport.X or minY>viewport.Y then
-            hiddenPlayer(other)
-            return
-        end
+        if width<1 or height<1 then hiddenPlayer(other);return end
         local entry=R.overlay[other] or createOverlay(other)
         local inset=gui.IgnoreGuiInset and Vector2.zero or GuiService:GetGuiInset()
         entry.frame.Position=UDim2.fromOffset(minX-inset.X,minY-inset.Y)
@@ -11370,7 +11430,6 @@ do
         end
         local camera=workspace.CurrentCamera
         if not camera then
-            for other in pairs(R.overlay) do hiddenPlayer(other) end
             autoTarget,switchStartedAt=nil,nil
             R.aimFollow=nil
             if R.trackingState then R.showAimReady() end
@@ -11405,20 +11464,13 @@ do
         elseif R.canTarget(S.SelectedPlayer) then
             selected=S.SelectedPlayer
         end
-        -- O modo global não altera a seleção da mira ou da hitbox.
         for other in pairs(R.overlay) do
-            if other.Parent~=Players or (not S.OverlayAll and (not S.PlayerOverlay or other~=selected)) then
-                clearPlayer(other)
-            elseif not safeFocus then
-                hiddenPlayer(other)
-            end
+            if other~=selected or not S.PlayerOverlay then clearPlayer(other) end
         end
-        if safeFocus and S.OverlayAll then
-            for _,other in ipairs(Players:GetPlayers()) do
-                if other~=player then drawOverlay(other,camera,ownRoot) end
-            end
-        elseif safeFocus and S.PlayerOverlay and selected then
+        if S.PlayerOverlay and selected and safeFocus then
             drawOverlay(selected,camera,ownRoot)
+        elseif selected then
+            hiddenPlayer(selected)
         end
 
         if not active then
@@ -11615,7 +11667,6 @@ do
             local key=input.KeyCode
             if shortcutKeys.Aimbot==key then R.toggleFeature("Aimbot",true); return end
             if shortcutKeys.PlayerOverlay==key then R.toggleFeature("PlayerOverlay",true); return end
-            if shortcutKeys.OverlayAll==key then R.toggleFeature("OverlayAll",true); return end
             if shortcutKeys.Pick==key then R.togglePick(); return end
             if shortcutKeys.Nearest==key then R.toggleFeature("Nearest",true); return end
             if shortcutKeys.IgnoreTeam==key then R.toggleFeature("IgnoreTeam",true); return end
@@ -11662,7 +11713,6 @@ do
         R.aimFollow=nil
         S.AimbotActive=false
         S.PlayerOverlay=false
-        S.OverlayAll=false
         for other in pairs(R.overlay) do clearPlayer(other) end
         R.refresh()
     end
