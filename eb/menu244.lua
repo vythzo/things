@@ -761,7 +761,7 @@ Instance.new("UICorner",ui.brand).CornerRadius=UDim.new(0,7)
 ui.art.draw(ui.brand,ui.art.logo,40,true,2,true)
 ui.title=label("JAMERSON'S MENU",52,12,230,16,12,Color3.fromRGB(245,245,248))
 ui.title.Font=Enum.Font.GothamBold
-ui.subtitle=label("244",52,28,230,13,9,Color3.fromRGB(144,144,151))
+ui.subtitle=label("247",52,28,230,13,9,Color3.fromRGB(144,144,151))
 ui.subtitle.Font=Enum.Font.Gotham
 ui.headerLine=ui.surface(panel,12,55,732,1,Color3.fromRGB(43,43,47))
 ui.navTitle=label("NAVEGAÇÃO",14,8,150,20,11,muted,ui.sidebar)
@@ -1540,6 +1540,13 @@ function Optimization.mount(host,saved,onPreference,onLiteMode,onCard)
         local function within(position,origin,limit)
             local delta=position-origin
             return delta:Dot(delta)<=limit*limit
+        end
+        -- A caixa visual usa o alcance atual de Cenário, medido até seu centro.
+        function ui.withinSceneRange(position)
+            local radius=distances[level]
+            if radius==0 then return true end
+            local eye,avatar=origins()
+            return (eye and within(position,eye,radius)) or (avatar and within(position,avatar,radius)) or false
         end
         local function outside(rec,origin,characterOrigin,radius)
             local limit=radius+rec.extent+(hiddenParts[rec.part] and -12 or 12)
@@ -2569,7 +2576,7 @@ function Optimization.mount(host,saved,onPreference,onLiteMode,onCard)
     end
 
     -- Remover esta aba não deve remover a janela, a página hospedeira nem os irmãos.
-    local handle={}
+    local handle={withinSceneRange=ui.withinSceneRange}
     local visibilitySignals={}
     local function clearVisibilitySignals()
         for _,connection in ipairs(visibilitySignals) do connection:Disconnect() end
@@ -9063,7 +9070,6 @@ do
         HitboxPlayer=nil,
         HitboxColor=Color3.fromHex(ui.preferences.combatHitboxColor),
         HitboxSize=ui.preferences.combatHitboxSize,
-        HitboxHDClones=false,
         HitboxVisuals=ui.preferences.combatHitboxVisuals,
         PlayerOverlay=ui.preferences.combatOverlay,
         Aimbot=ui.preferences.combatAimbot,
@@ -9324,10 +9330,6 @@ do
                 end
                 return
             end
-            if key=="HitboxHDClones" then
-                if not closed then R.setHitboxHDClones(not S.HitboxHDClones) end
-                return
-            end
             if key=="HitboxVisuals" then
                 if closed then return end
                 S.HitboxVisuals=not S.HitboxVisuals
@@ -9517,7 +9519,8 @@ do
         end
         -- A caixa acompanha a posição, a rotação e o tamanho da parte sem alterar a colisão.
         local function updateVisual(record)
-            if not S.HitboxVisuals then
+            local scene=ui.optimizationHandle
+            if not S.HitboxVisuals or (scene and not scene.withinSceneRange(record.root.Position)) then
                 if record.box then removeVisual(record) end
                 return
             end
@@ -9553,147 +9556,7 @@ do
             end)
             if not ok then warn("[Hitbox] "..tostring(err)) end
         end
-        -- Teste dos clones do HD Admin, independente da seleção de jogadores.
-        local function cloneRoot(hum)
-            local model=hum.Parent
-            if not model or not model:IsA("Model") or hum.Health<=0
-                or not model:IsDescendantOf(workspace) or model:FindFirstChildOfClass("Humanoid")~=hum then return end
-            local name=model.Name:lower():gsub("[%s_%-]","")
-            local marked=name=="hdadminclone" or name:match("^.+'shdadminclone$")
-                or model:GetAttribute("HDAdminClone")==true or model:HasTag("HDAdminClone")
-            local node=model
-            while node and node~=workspace do
-                if node:IsA("Tool") or node:IsA("Camera") or node==ui.worldVisuals
-                    or node.Name=="JamersonTASGhost" or node.Name=="TASV8_StartPoint"
-                    or node:HasTag("NPC") or node:GetAttribute("IsNPC")==true
-                    or (node:IsA("Model") and Players:GetPlayerFromCharacter(node)) then return end
-                if not marked then
-                    local folder=node.Name:lower():gsub("[%s_%-]","")
-                    marked=folder=="hdadminclones" or folder=="hdadminclone"
-                end
-                node=node.Parent
-            end
-            if not marked then return end
-            local root=model:FindFirstChild("HumanoidRootPart")
-            if root and root:IsA("BasePart") then return root end
-        end
-        -- Só ancorar depois de tocar o chão, antes de aumentar o tamanho da raiz.
-        local function grounded(hum)
-            if hum.FloorMaterial~=Enum.Material.Air then return true end
-            local model=hum.Parent
-            local params=RaycastParams.new()
-            params.FilterType=Enum.RaycastFilterType.Exclude
-            params.FilterDescendantsInstances={model}
-            params.RespectCanCollide=true
-            for _,name in ipairs({"LeftFoot","RightFoot","Left Leg","Right Leg"}) do
-                local foot=model:FindFirstChild(name)
-                if foot and foot:IsA("BasePart") then
-                    local distance=foot.Size.Y*0.5+0.15
-                    local hit=workspace:Raycast(foot.Position,Vector3.new(0,-distance,0),params)
-                    if hit and hit.Normal.Y>0.5 then return true end
-                end
-            end
-            return false
-        end
-        local held={}
-        local function restoreClone(record)
-            if not record or not record.active then return end
-            record.active=false
-            removeVisual(record)
-            local root=record.root
-            root.Size=record.size
-            root.Transparency=record.alpha
-            root.CanQuery=record.query
-            root.CanCollide=record.collide
-        end
-        local function releaseClone(record)
-            if not record or held[record.hum]~=record then return end
-            held[record.hum]=nil
-            for _,conn in ipairs(record.connections) do conn:Disconnect() end
-            restoreClone(record)
-            record.root.Anchored=record.wasAnchored and record.hum.Health>0
-        end
-        local function holdClone(hum,root)
-            local record=held[hum]
-            if record and record.root~=root then releaseClone(record); record=nil end
-            if not record then
-                if not grounded(hum) then return end
-                record={hum=hum,root=root,wasAnchored=root.Anchored}
-                local function release() releaseClone(record) end
-                local function checkRig()
-                    if cloneRoot(hum)~=root then release() end
-                end
-                record.connections={
-                    hum.Died:Connect(release),
-                    hum.HealthChanged:Connect(function(hp) if hp<=0 then release() end end),
-                    hum.AncestryChanged:Connect(checkRig),
-                    root.AncestryChanged:Connect(checkRig)
-                }
-                held[hum]=record
-            end
-            if not record.active then
-                record.size,record.alpha=root.Size,root.Transparency
-                record.collide,record.query=root.CanCollide,root.CanQuery
-                record.active=true
-            end
-            return record
-        end
-        local function clearClones(s)
-            if not s.hd then return end
-            s.hdAdd:Disconnect()
-            s.hdRemove:Disconnect()
-            for _,record in pairs(s.hd) do restoreClone(record) end
-            s.hd,s.hdAdd,s.hdRemove=nil,nil,nil
-        end
-        local function updateClones(s)
-            if not S.HitboxHDClones then return end
-            if not s.hd then
-                local rigs={}
-                s.hd=rigs
-                local function track(obj)
-                    if obj:IsA("Humanoid") and rigs[obj]==nil then rigs[obj]=false end
-                end
-                s.hdAdd=workspace.DescendantAdded:Connect(track)
-                s.hdRemove=workspace.DescendantRemoving:Connect(function(obj)
-                    if rigs[obj]~=nil then
-                        releaseClone(rigs[obj])
-                        rigs[obj]=nil
-                    end
-                end)
-                for _,obj in ipairs(workspace:GetDescendants()) do track(obj) end
-                s.nextHD=0
-            end
-            local now=os.clock()
-            if now<s.nextHD then return end
-            s.nextHD=now+0.1
-            for hum,record in pairs(s.hd) do
-                local root=cloneRoot(hum)
-                if record and (record.root~=root or held[hum]~=record) then
-                    releaseClone(record)
-                    record=nil
-                    s.hd[hum]=false
-                end
-                if root and not record then
-                    record=holdClone(hum,root)
-                    s.hd[hum]=record or false
-                end
-                if record then
-                    if not root.Anchored then root.Anchored=true end
-                    if root.CanCollide then root.CanCollide=false end
-                    if not root.CanQuery then root.CanQuery=true end
-                    if root.Transparency~=1 then root.Transparency=1 end
-                    if root.Size~=s.size then root.Size=s.size end
-                    updateVisual(record)
-                end
-            end
-        end
-        function R.setHitboxHDClones(enabled)
-            S.HitboxHDClones=enabled
-            if session and not enabled then clearClones(session) end
-            R.refresh()
-        end
         local function stopEffect(s)
-            clearClones(s)
             if s.frame then s.frame:Disconnect(); s.frame=nil end
             if s.join then s.join:Disconnect(); s.join=nil end
             if s.leave then s.leave:Disconnect(); s.leave=nil end
@@ -9701,7 +9564,6 @@ do
             table.clear(s.players)
         end
         local function updateParts(s)
-            updateClones(s)
             local partName=ui.preferences.combatHitboxPart
             for other,record in pairs(s.players) do
                 local included=not S.HitboxIndividual or S.HitboxPlayer==other
@@ -9965,7 +9827,6 @@ do
         options.Name="HitboxOptions"
         local switch=toggle(options,"Hitbox","Ativar Hitbox")
         switch.Name="HitboxSwitch"
-        toggle(options,"HitboxHDClones","Clones").Name="HitboxHDClonesSwitch"
         toggle(options,"HitboxVisuals","Visuals").Name="HitboxVisualsSwitch"
         -- Cor do Visuals. A arte original é carregada apenas na primeira abertura.
         do
