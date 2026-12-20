@@ -1,4 +1,4 @@
--- [JM-DOC] JAMERSON MENU 243 | GUIA DE MANUTENÇÃO (PT-BR)
+-- [JM-DOC] JAMERSON MENU 244 | GUIA DE MANUTENÇÃO (PT-BR)
 -- [JM-DOC] Este arquivo reúne UI, serviços, estado, gravações e módulos do menu.
 -- [JM-DOC] ÍNDICE: use Ctrl+F e pesquise [JM-01] até [JM-36].
 -- [JM-DOC] [JM-01] INICIALIZAÇÃO
@@ -762,7 +762,7 @@ Instance.new("UICorner",ui.brand).CornerRadius=UDim.new(0,7)
 ui.art.draw(ui.brand,ui.art.logo,40,true,2,true)
 ui.title=label("JAMERSON'S MENU",52,12,230,16,12,Color3.fromRGB(245,245,248))
 ui.title.Font=Enum.Font.GothamBold
-ui.subtitle=label("3.243",52,28,230,13,9,Color3.fromRGB(144,144,151))
+ui.subtitle=label("3.244",52,28,230,13,9,Color3.fromRGB(144,144,151))
 ui.subtitle.Font=Enum.Font.Gotham
 ui.headerLine=ui.surface(panel,12,55,732,1,Color3.fromRGB(43,43,47))
 ui.navTitle=label("NAVEGAÇÃO",14,8,150,20,11,muted,ui.sidebar)
