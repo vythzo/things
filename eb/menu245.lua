@@ -96,7 +96,7 @@ do
     local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoTimerMessage=false,autoTimerDelayMs=0,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseDelay=140,exerciseLimit=0,combatAimbot=false,combatNearest=false,combatIgnoreTeam=false,combatNearestKey="",combatIgnoreTeamKey="",combatClearSight=true,combatOverlay=false,combatMode="Hold",combatKey="MouseButton2",combatPart="Head",combatMaxRange=500,combatTrackingTenths=6,combatSwitchDelayTenths=5,combatSelectedUserId="",combatAimToggleKey="",combatOverlayToggleKey="",combatPickKey="",combatHitboxSize=10,combatHitboxPart="HumanoidRootPart",combatHitboxVisuals=true,combatHitboxToggleKey="",combatHitboxPanelKey="KeypadMultiply",
         combatHitboxColor="6EE1FF",combatHitboxColorKey="",combatHitboxEnabled=false,combatHitboxUserId="",combatHitboxPage=false,
         combatHitboxIndividual=false,combatHitboxIndividualKey="",combatHitboxPlayersKey="",combatHitboxNextKey="",combatHitboxAllKey="",combatHitboxVisualsKey="",combatHitboxPartKey=""}
-    ui.hitboxParts={"HumanoidRootPart"}
+    ui.hitboxParts={"Head","HumanoidRootPart"}
     -- Estas preferências podem ser restauradas sem alterar os recursos de jogo.
     ui.interfaceDefaults={
         miniStyle=1,miniHover=true,miniSize=100,miniAlpha=12,hoverDelay=0,
