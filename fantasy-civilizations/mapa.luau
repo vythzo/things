@@ -54,7 +54,8 @@ end
 local at = UDim2.fromOffset
 local gui = create("ScreenGui", host, {Name = "MenuAnaliseFC", ResetOnSpawn = false,
     ZIndexBehavior = Enum.ZIndexBehavior.Sibling})
-local menu = box(gui, at(24, 64), at(250, 90), panel)
+local menuHeight = 138
+local menu = box(gui, at(24, 64), at(250, menuHeight), panel)
 menu.ClipsDescendants = true
 round(menu, 7)
 local header = box(menu, at(0, 0), at(250, 36), bar)
@@ -68,6 +69,18 @@ toggle.BackgroundTransparency = 0
 round(toggle, 12)
 local knob = box(toggle, at(4, 3), at(18, 18), ink)
 round(knob, 9)
+
+-- Sem uma fonte pré-impacto e uma ação de defesa da build, o controle fica indisponível.
+local blockerRow = box(menu, at(0, 85), at(250, 50), panel)
+local blockerLabel = label(blockerRow, "Bloqueador", at(16, 0), at(142, 22), 15)
+blockerLabel.TextXAlignment = Enum.TextXAlignment.Left
+local blockerStatus = label(blockerRow, "Aguardando API de combate", at(16, 22), at(218, 18), 12)
+blockerStatus.TextXAlignment = Enum.TextXAlignment.Left
+blockerStatus.TextColor3 = rgb(187, 193, 194)
+local blockerTrack = box(blockerRow, at(186, 5), at(48, 24), rgb(65, 71, 73))
+round(blockerTrack, 12)
+local blockerKnob = box(blockerTrack, at(4, 3), at(18, 18), rgb(158, 165, 165))
+round(blockerKnob, 9)
 
 local map = box(gui, UDim2.new(1, -12, 1, -12), at(214, 250), panel)
 map.AnchorPoint = Vector2.new(1, 1)
@@ -239,8 +252,9 @@ toggle.Activated:Connect(function() setActive(not active) end)
 local collapsed = false
 minimize.Activated:Connect(function()
     collapsed = not collapsed
-    menu.Size = at(250, collapsed and 36 or 90)
+    menu.Size = at(250, collapsed and 36 or menuHeight)
     toggle.Visible = not collapsed
+    blockerRow.Visible = not collapsed
     minimize.Text = collapsed and "+" or "−"
 end)
 
