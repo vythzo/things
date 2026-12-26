@@ -1,9 +1,43 @@
--- LocalScript em StarterPlayer > StarterPlayerScripts.
--- Para efeitos personalizados, aplique a tag "VFX" à peça, decal, luz ou GUI visual.
+-- Execute este arquivo diretamente no cliente, com a partida aberta.
 local Players = game:GetService("Players")
 local Lighting = game:GetService("Lighting")
 local CollectionService = game:GetService("CollectionService")
 local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+local existing = playerGui:FindFirstChild("EB_SemVFX")
+if existing then return end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "EB_SemVFX"
+gui.ResetOnSpawn = false
+gui.DisplayOrder = 100
+gui.Parent = playerGui
+
+local panel = Instance.new("Frame")
+panel.AnchorPoint = Vector2.new(1, 0)
+panel.Position = UDim2.new(1, -16, 0, 12)
+panel.Size = UDim2.fromOffset(180, 36)
+panel.BackgroundColor3 = Color3.fromRGB(20, 20, 22)
+panel.BorderSizePixel = 0
+panel.Parent = gui
+Instance.new("UICorner", panel)
+
+local function button(text, x, width)
+    local item = Instance.new("TextButton")
+    item.Text = text
+    item.Position = UDim2.fromOffset(x, 0)
+    item.Size = UDim2.fromOffset(width, 36)
+    item.Font = Enum.Font.GothamMedium
+    item.TextSize = 13
+    item.TextColor3 = Color3.fromRGB(244, 243, 240)
+    item.BackgroundTransparency = 1
+    item.Parent = panel
+    return item
+end
+
+local toggle = button("Filtro VFX ligado", 0, 144)
+local close = button("×", 144, 36)
+local enabled = false
+local connections = {}
 local roots = {workspace, Lighting, playerGui}
 
 local disabled = {Enabled = false}
@@ -39,7 +73,7 @@ local function propertiesFor(obj)
 end
 
 local function apply(obj)
-    if active[obj] then return end
+    if not enabled or active[obj] then return end
     local props = propertiesFor(obj)
     if not props then return end
 
@@ -76,15 +110,39 @@ local function inScope(obj)
     return false
 end
 
-CollectionService:GetInstanceAddedSignal("VFX"):Connect(function(obj)
-    if inScope(obj) then apply(obj) end
+local function connect(signal, callback)
+    table.insert(connections, signal:Connect(callback))
+end
+
+local function setEnabled(value)
+    enabled = value
+    toggle.Text = enabled and "Filtro VFX ligado" or "Filtro VFX desligado"
+    if enabled then
+        for _, root in ipairs(roots) do
+            for _, obj in ipairs(root:GetDescendants()) do apply(obj) end
+        end
+    else
+        for obj in pairs(active) do release(obj) end
+    end
+end
+
+connect(CollectionService:GetInstanceAddedSignal("VFX"), function(obj)
+    if enabled and inScope(obj) then apply(obj) end
 end)
-CollectionService:GetInstanceRemovedSignal("VFX"):Connect(function(obj)
-    if not propertiesFor(obj) then release(obj) end
+connect(CollectionService:GetInstanceRemovedSignal("VFX"), function(obj)
+    if active[obj] and not propertiesFor(obj) then release(obj) end
+end)
+for _, root in ipairs(roots) do
+    connect(root.DescendantAdded, apply)
+    connect(root.DescendantRemoving, release)
+end
+
+connect(toggle.Activated, function() setEnabled(not enabled) end)
+connect(close.Activated, function() gui:Destroy() end)
+connect(gui.Destroying, function()
+    enabled = false
+    for _, connection in ipairs(connections) do connection:Disconnect() end
+    for obj in pairs(active) do release(obj) end
 end)
 
-for _, root in ipairs(roots) do
-    root.DescendantAdded:Connect(apply)
-    root.DescendantRemoving:Connect(release)
-    for _, obj in ipairs(root:GetDescendants()) do apply(obj) end
-end
+setEnabled(true)
