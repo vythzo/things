@@ -1,5 +1,5 @@
 -- Execute diretamente no cliente. F8 encerra o filtro até a próxima execução.
-local VIEW_DEPTH = 24 -- studs à frente da câmera
+local VIEW_RADIUS = 24 -- studs ao redor da câmera
 local PARTS_PER_FRAME = 128
 local Players = game:GetService("Players")
 local Lighting = game:GetService("Lighting")
@@ -30,28 +30,6 @@ local running = true
 local connections = {}
 local roots = {workspace, Lighting, playerGui}
 
-local backdrop = Instance.new("Part")
-backdrop.Name = "EB_SemVFX_Fundo"
-backdrop.Anchored = true
-backdrop.CanCollide = false
-backdrop.CanTouch = false
-backdrop.CanQuery = false
-backdrop.CastShadow = false
-backdrop.Material = Enum.Material.SmoothPlastic
-backdrop.Color = Color3.new(0, 0, 0)
-backdrop.Size = Vector3.new(2048, 2048, 0.1)
-local offset = CFrame.new(0, 0, -VIEW_DEPTH - 0.05)
-
-local function positionBackdrop()
-    local camera = workspace.CurrentCamera
-    if camera then
-        backdrop.CFrame = camera:GetRenderCFrame() * offset
-        if not backdrop.Parent then backdrop.Parent = workspace end
-    elseif backdrop.Parent then
-        backdrop.Parent = nil
-    end
-end
-
 local disabled = {Enabled = false}
 local invisible = {Visible = false}
 local hiddenParticles = {Enabled = false, Transparency = NumberSequence.new(1)}
@@ -69,7 +47,7 @@ local native = {
     ForceField = invisible,
     Sky = {CelestialBodiesShown = false, StarCount = 0},
     Lighting = {
-        GlobalShadows = false, Brightness = 0, Ambient = Color3.fromRGB(145, 145, 145),
+        GlobalShadows = false, Ambient = Color3.fromRGB(145, 145, 145),
         OutdoorAmbient = Color3.fromRGB(145, 145, 145),
         EnvironmentDiffuseScale = 0, EnvironmentSpecularScale = 0,
     },
@@ -140,7 +118,7 @@ end
 local function updatePart(entry, eye)
     local part = entry.part
     local distance = (part.Position - eye).Magnitude
-    if entry.tagged or distance > VIEW_DEPTH + part.Size.Magnitude * 0.5 then
+    if entry.tagged or distance > VIEW_RADIUS + part.Size.Magnitude * 0.5 then
         local current = part.LocalTransparencyModifier
         if current ~= 1 then
             entry.previous = current
@@ -152,7 +130,7 @@ local function updatePart(entry, eye)
 end
 
 local function added(obj)
-    if not running or obj == backdrop then return end
+    if not running then return end
     if obj:IsA("BasePart") and not obj:IsA("Terrain") and obj:IsDescendantOf(workspace) then
         if index[obj] then return end
         local entry = {part = obj, tagged = CollectionService:HasTag(obj, "VFX")}
@@ -191,9 +169,7 @@ local function shutdown()
     if not running then return end
     running = false
     Actions:UnbindAction("EB_SemVFX_F8")
-    RunService:UnbindFromRenderStep("EB_SemVFX_Camera")
     for _, connection in ipairs(connections) do connection:Disconnect() end
-    backdrop:Destroy()
     for _, entry in ipairs(parts) do restorePart(entry) end
     for obj in pairs(active) do release(obj) end
     marker:Destroy()
@@ -227,8 +203,6 @@ for _, root in ipairs(roots) do
 end
 
 apply(Lighting)
-positionBackdrop()
-RunService:BindToRenderStep("EB_SemVFX_Camera", Enum.RenderPriority.Camera.Value + 1, positionBackdrop)
 connect(RunService.Heartbeat, function()
     local camera = workspace.CurrentCamera
     if not running or not camera then return end
@@ -239,4 +213,4 @@ connect(RunService.Heartbeat, function()
         cursor = cursor + 1
     end
 end)
-print("[SemVFX] Ativo sem menu. Alcance de " .. VIEW_DEPTH .. " studs. F8 encerra.")
+print("[SemVFX] Ativo sem menu. Alcance de " .. VIEW_RADIUS .. " studs. F8 encerra.")
