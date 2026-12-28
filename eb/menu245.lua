@@ -11732,6 +11732,39 @@ function ui.cancelRestrainedCourse()
     if ui.clearInterruptedCourse then ui.clearInterruptedCourse(notice) end
     return true
 end
+-- Compartilha a leitura do sinal de Hint entre o timer e o verificador de comandos.
+function ui.connectHDHint(receiveHint)
+    local storage=game:GetService("ReplicatedStorage")
+    local clientName="HDAdminClient"
+    local hint,hintConnection
+    local function bindHint()
+        local client=storage:FindFirstChild(clientName)
+        local signals=client and client:FindFirstChild("Signals")
+        local target=signals and signals:FindFirstChild("Hint")
+        if target==hint then return end
+        if hintConnection then
+            hintConnection:Disconnect()
+            local index=table.find(connections,hintConnection)
+            if index then table.remove(connections,index) end
+            hintConnection=nil
+        end
+        hint=target
+        if hint and hint:IsA("RemoteEvent") then
+            hintConnection=connect(hint.OnClientEvent,receiveHint)
+        elseif hint and hint:IsA("BindableEvent") then
+            hintConnection=connect(hint.Event,receiveHint)
+        end
+    end
+    connect(storage.DescendantAdded,function(obj)
+        if obj.Name=="Hint" or obj.Name=="Signals" or obj.Name==clientName then bindHint() end
+    end)
+    connect(storage.DescendantRemoving,function(obj)
+        if hint and (obj==hint or hint:IsDescendantOf(obj)) then
+            task.defer(function() if not closed and gui.Parent then bindHint() end end)
+        end
+    end)
+    bindHint()
+end
 function ui.setupAutoTimer(page,onTimerStarted)
     -- Usa eventos recebidos pelo cliente e a contagem na tela. Não envia comandos.
     local early=ui.preferences.autoTimerMessage
@@ -11952,36 +11985,7 @@ function ui.setupAutoTimer(page,onTimerStarted)
         timerStatus.Text="Countdown recebido • "..delayMs.." ms"
         if delayMs==0 then tryStart(value,now) end
     end
-    local storage=game:GetService("ReplicatedStorage")
-    local clientName="HDAdminClient"
-    local hint,hintConnection
-    local function bindHint()
-        local client=storage:FindFirstChild(clientName)
-        local signals=client and client:FindFirstChild("Signals")
-        local target=signals and signals:FindFirstChild("Hint")
-        if target==hint then return end
-        if hintConnection then
-            hintConnection:Disconnect()
-            local index=table.find(connections,hintConnection)
-            if index then table.remove(connections,index) end
-            hintConnection=nil
-        end
-        hint=target
-        if hint and hint:IsA("RemoteEvent") then
-            hintConnection=connect(hint.OnClientEvent,receiveHint)
-        elseif hint and hint:IsA("BindableEvent") then
-            hintConnection=connect(hint.Event,receiveHint)
-        end
-    end
-    connect(storage.DescendantAdded,function(obj)
-        if obj.Name=="Hint" or obj.Name=="Signals" or obj.Name==clientName then bindHint() end
-    end)
-    connect(storage.DescendantRemoving,function(obj)
-        if hint and (obj==hint or hint:IsDescendantOf(obj)) then
-            task.defer(function() if not closed and gui.Parent then bindHint() end end)
-        end
-    end)
-    bindHint()
+    ui.connectHDHint(receiveHint)
     local function checkTimer()
         if not autoTimer or closed or not gui.Parent then return end
         local now=os.clock()
@@ -13658,11 +13662,32 @@ do
         end
         return prev[#b]
     end
-    -- [JM-DOC] Extrai o texto usado na análise do comando.
+    -- O prefixo é pessoal. Reconhece o final do primeiro token, inclusive a cor do hint.
+    local hintNames={h=true,hint=true}
+    for color in ("r red o orange y yellow g green dg darkgreen b blue db darkblue p purple pk pink bk black w white"):gmatch("%S+") do
+        hintNames["h"..color]=true
+        hintNames["hint"..color]=true
+    end
     local function commandText(raw)
-        if type(raw)~="string" then return raw end
-        local body=raw:match("^;[hH][A-Za-z]* (.*)$")
-        return body or raw
+        local token,body=raw:match("^%s*(%S+)%s+(.*)$")
+        if token then
+            token=token:lower()
+            for name in pairs(hintNames) do
+                if token:sub(-#name)==name then return body,true end
+            end
+        end
+        return raw,false
+    end
+    -- Remove apenas a marcação visual. Espaços, pontuação e letras do comando continuam na análise.
+    local function hintText(text)
+        if not text:find("<",1,true) then return text end
+        text=text:gsub("<[bB][rR]%s*/?%s*>","\n")
+        return (text:gsub("</?([%a]+)([^>]*)>",function(name,attrs)
+            name=name:lower()
+            if (name=="font" or name=="stroke") and (attrs=="" or attrs:match("^%s")) then return "" end
+            if attrs=="" and (name=="b" or name=="i" or name=="u" or name=="s") then return "" end
+            return nil
+        end))
     end
     local separated=false
     local confusables={
@@ -13757,6 +13782,7 @@ do
     local chatAvailable=false
     local counts={good=0,bad=0,warning=0}
     local history,seen,seenOrder={},{},{}
+    local echoes={}
     local HISTORY_LIMIT=30
     local sequence=0
     -- [JM-DOC] Obtém o nome exibido do remetente.
@@ -13795,7 +13821,8 @@ do
     -- [JM-DOC] Altera o estado de funcionamento do verificador.
     local function setEnabled(value)
         enabled=value==true
-        if enabled and not chatAvailable then ui.notifyCourse("Volver's","Chat indisponível",false) end
+        table.clear(echoes)
+        if enabled and not chatAvailable then ui.notifyCourse("Volver's","Verificando apenas hints do HD Admin.",true) end
         paintSwitch(toggle,knob,enabled,"volvers")
     end
     connect(toggle.Activated,function() setEnabled(not enabled) end)
@@ -13803,6 +13830,31 @@ do
         separated=not separated
         paintSwitch(punctuationToggle,punctuationKnob,separated,"volversSeparated")
     end)
+    -- Um envio pode chegar pelo chat e pelo Hint, em qualquer ordem.
+    -- Cada par consome um registro. Repetições pela mesma origem continuam distintas.
+    local function isEcho(raw,sender,source)
+        local now=os.clock()
+        while echoes[1] and now-echoes[1].at>3 do table.remove(echoes,1) end
+        for i,item in ipairs(echoes) do
+            if item.source~=source and item.sender==sender and item.raw==raw then
+                table.remove(echoes,i)
+                return true
+            end
+        end
+        if #echoes>=60 then table.remove(echoes,1) end
+        echoes[#echoes+1]={at=now,source=source,sender=sender,raw=raw}
+        return false
+    end
+    local function recordCommand(raw,sender,source)
+        local valid=classify(raw)
+        if valid==nil or (source and isEcho(raw,sender,source)) then return end
+        if valid=="confusable" then counts.warning+=1 elseif valid==true then counts.good+=1 else counts.bad+=1 end
+        correctCount.Text="Corretos: "..counts.good
+        warningCount.Text="Suspeitos: "..counts.warning
+        incorrectCount.Text="Incorretos: "..counts.bad
+        appendLog(raw,sender,valid)
+        ui.notifyCourse(valid=="confusable" and "Volver's | Suspeito" or valid==false and "Volver's | Incorreto" or "Volver's | Correto",raw,valid==true,valid=="confusable" and C.warning or nil)
+    end
     local chat=game:GetService("TextChatService")
     local chatOk,signal=pcall(function() return chat.MessageReceived end)
     if chatOk and signal then
@@ -13811,9 +13863,6 @@ do
             if not enabled or closed or message.Status~=Enum.TextChatMessageStatus.Success then return end
             local channel=message.TextChannel
             if channel and channel.Name:sub(1,11)=="RBXWhisper:" then return end
-            local raw=commandText(message.Text)
-            local valid=classify(raw)
-            if valid==nil then return end
             local id=message.MessageId
             if id and id~="" then
                 if seen[id] then return end
@@ -13821,19 +13870,26 @@ do
                 seenOrder[#seenOrder+1]=id
                 if #seenOrder>60 then seen[table.remove(seenOrder,1)]=nil end
             end
-            if valid=="confusable" then counts.warning+=1 elseif valid==true then counts.good+=1 else counts.bad+=1 end
-            correctCount.Text="Corretos: "..counts.good
-            warningCount.Text="Suspeitos: "..counts.warning
-            incorrectCount.Text="Incorretos: "..counts.bad
-            appendLog(raw,senderName(message),valid)
-            ui.notifyCourse(valid=="confusable" and "Volver's | Suspeito" or valid==false and "Volver's | Incorreto" or "Volver's | Correto",raw,valid==true,valid=="confusable" and C.warning or nil)
+            local raw=message.Text
+            if not message.TextSource then raw=hintText(raw) end
+            local body,wrapped=commandText(raw)
+            recordCommand(wrapped and hintText(body) or body,senderName(message),wrapped and "chat")
         end)
     end
+    ui.connectHDHint(function(kind,description)
+        if not enabled or closed then return end
+        if type(kind)=="table" then kind,description=kind[1],kind[2] end
+        if kind~="Standard" or type(description)~="string" then return end
+        local text=hintText(description)
+        local name,body=text:match("^@?([%w_]+): (.*)$")
+        recordCommand(body or text,name and "@"..name or "HD Admin","hint")
+    end)
     connect(gui.Destroying,function()
         enabled=false
         table.clear(history)
         table.clear(seen)
         table.clear(seenOrder)
+        table.clear(echoes)
     end)
 end
 ui.loading.stage()
