@@ -94,9 +94,10 @@ ui.sessionStarted=os.clock()
 do
     local path="Jamerson_Menu_Preferences.json"
     local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoTimerMessage=false,autoTimerDelayMs=0,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseDelay=140,exerciseLimit=0,CombatAimbot=false,CombatNearest=false,CombatIgnoreTeam=false,CombatNearestKey="",CombatIgnoreTeamKey="",CombatClearSight=true,CombatOverlay=false,CombatMode="Hold",CombatKey="MouseButton2",CombatPart="Head",CombatMaxRange=500,CombatTrackingTenths=6,CombatSwitchDelayTenths=5,CombatSelectedUserId="",CombatAimToggleKey="",CombatOverlayToggleKey="",CombatPickKey="",CombatHitboxSize=10,CombatHitboxPart="HumanoidRootPart",CombatHitboxVisuals=true,CombatHitboxToggleKey="",CombatHitboxPanelKey="KeypadMultiply",
-        CombatHitboxColor="6EE1FF",CombatHitboxColorKey="",CombatHitboxEnabled=false,CombatHitboxUserId="",CombatHitboxPage=false,
+        CombatHitboxHeadSize=4,CombatHitboxColor="6EE1FF",CombatHitboxColorKey="",CombatHitboxEnabled=false,CombatHitboxUserId="",CombatHitboxPage=false,
         CombatHitboxIndividual=false,CombatHitboxIndividualKey="",CombatHitboxPlayersKey="",CombatHitboxNextKey="",CombatHitboxAllKey="",CombatHitboxVisualsKey="",CombatHitboxPartKey=""}
     ui.HitboxParts={"Head","HumanoidRootPart"}
+    ui.hitboxSizeLimits={Head=6.3,HumanoidRootPart=10}
     -- Estas preferências podem ser restauradas sem alterar os recursos de jogo.
     ui.interfaceDefaults={
         miniStyle=1,miniHover=true,miniSize=100,miniAlpha=12,hoverDelay=0,
@@ -123,8 +124,9 @@ do
         if key=="CombatHitboxPart" and not table.find(ui.HitboxParts,value) then return default end
         if type(default)=="number" then
             if value~=value or value==math.huge or value==-math.huge then return default end
-            if key=="CombatHitboxSize" then
-                return value>0 and value<=2048 and value or default
+            if key=="CombatHitboxSize" or key=="CombatHitboxHeadSize" then
+                local limit=key=="CombatHitboxHeadSize" and ui.hitboxSizeLimits.Head or ui.hitboxSizeLimits.HumanoidRootPart
+                return value>0 and math.min(value,limit) or default
             end
             local range=ranges[key]
             return math.clamp(math.floor(value+0.5),range[1],range[2])
@@ -143,6 +145,9 @@ do
                 local value=data[key]
                 if key=="sceneLevel" and value==nil and type(data.renderLevel)=="number" then
                     value=math.clamp(data.renderLevel,1,11)+3
+                elseif key=="CombatHitboxHeadSize" and value==nil and data.CombatHitboxPart=="Head" then
+                    -- Preferências antigas guardavam um único tamanho para as duas partes.
+                    value=data.CombatHitboxSize
                 end
                 values[key]=normalize(key,value)
             end
@@ -9097,13 +9102,6 @@ do
     }
     -- Restaurar opções salvas; a ativação momentânea nunca é gravada.
     do
-        -- No JM antigo a cabeça usava o mesmo BodySize das outras partes.
-        if ui.preferences.CombatHitboxHeadSize==nil then
-            if ui.preferences.CombatHitboxPart=="Head" and ui.preferences.CombatHitboxSize then
-                S.HeadSize=S.HitboxSize
-            end
-            ui.savePreference("CombatHitboxHeadSize",S.HeadSize)
-        end
         local validParts={Head=true,HumanoidRootPart=true,UpperTorso=true,LowerTorso=true,Torso=true}
         if validParts[ui.preferences.CombatPart] then
             S.AimPart=ui.preferences.CombatPart
@@ -9400,7 +9398,10 @@ do
     function R.BodySizeHitbox()
         return ui.preferences.CombatHitboxPart=="Head" and S.HeadSize or S.HitboxSize
     end
-    local function slider(parent,title,key,minVal,maxVal,step,format)
+    local function hitboxSizeLimit()
+        return ui.hitboxSizeLimits[ui.preferences.CombatHitboxPart]
+    end
+    local function slider(parent,title,key,minVal,maximum,step,format)
         local root=Instance.new("Frame")
         root.Name="CombatSlider_"..key
         root.BackgroundTransparency=1
@@ -9458,6 +9459,7 @@ do
         local dragging=false
         local function draw()
             local value=editable and R.BodySizeHitbox() or S[key]
+            local maxVal=editable and maximum() or maximum
             local ratio=(value-minVal)/(maxVal-minVal)
             if editable then ratio=math.log(value/minVal)/math.log(maxVal/minVal) end
             ratio=math.clamp(ratio,0,1)
@@ -9471,21 +9473,20 @@ do
                 if valueLabel.Text==format(R.BodySizeHitbox()) then return end
                 local raw=valueLabel.Text:gsub(",",".")
                 local n=tonumber(raw)
-                if n and n>0 and n<=maxVal then
-                    R.setHitboxSize(n)
-                else
-                    ui.notifyCourse("Hitbox","Use um BodySize maior que 0 e até 2048.",false)
+                if not n or not R.setHitboxSize(n) then
+                    ui.notifyCourse("Hitbox","Use um tamanho maior que 0 e até "..format(maximum())..".",false)
                 end
                 draw()
             end)
         end
         local function apply(x)
             if track.AbsoluteSize.X<=0 then return end
+            local maxVal=editable and maximum() or maximum
             local ratio=math.clamp((x-track.AbsolutePosition.X)/track.AbsoluteSize.X,0,1)
             if editable then
                 -- A escala logarítmica reserva mais espaço para ajustes em valores pequenos.
                 local n=minVal*(maxVal/minVal)^ratio
-                local scale=n<20 and 1/step or 1
+                local scale=1/step
                 R.setHitboxSize(math.clamp(math.round(n*scale)/scale,minVal,maxVal))
                 draw()
                 return
@@ -9650,7 +9651,7 @@ do
             end)
         end
         function R.setHitboxSize(n)
-            if not (n>0 and n<=2048) then return end
+            if not (n>0 and n<=hitboxSizeLimit()) then return false end
             if ui.preferences.CombatHitboxPart=="Head" then
                 S.HeadSize=n
                 ui.savePreference("CombatHitboxHeadSize",n)
@@ -9658,6 +9659,7 @@ do
                 S.HitboxSize=n
                 ui.savePreference("CombatHitboxSize",n)
             end
+            return true
         end
         local function unload()
             local current=session
@@ -10333,7 +10335,7 @@ do
                 if not HitboxPage.Visible then R.showHitboxPlayers(false) end
             end)
         end
-        slider(options,"Tamanho","HitboxSize",0.1,2048,0.1,function(value)
+        slider(options,"Tamanho","HitboxSize",0.1,hitboxSizeLimit,0.1,function(value)
             local digits=string.format("%.6f",value):gsub("0+$",""):gsub("%.$","")
             if digits=="0" and value>0 then return "<0,000001" end
             return (digits:gsub("%.",","))
@@ -10342,6 +10344,9 @@ do
             local rows={}
             local toggleList=button(options,"")
             toggleList.Name="HitboxDropdown"
+            local function partLabel(name)
+                return name=="HumanoidRootPart" and "Torso" or name
+            end
             local list=Instance.new("Frame",options)
             list.Name="HitboxDropdownList"
             list.BackgroundTransparency=1
@@ -10357,9 +10362,9 @@ do
                 end
                 list.Visible=open
                 local selected=ui.preferences.CombatHitboxPart
-                toggleList.Text="Parte da Hitbox: "..selected..(open and "  ▲" or "  ▼")
+                toggleList.Text="Parte da Hitbox: "..partLabel(selected)..(open and "  ▲" or "  ▼")
                 for name,row in pairs(rows) do
-                    row.Text=name..(name==selected and "  ✓" or "")
+                    row.Text=partLabel(name)..(name==selected and "  ✓" or "")
                     row.BackgroundColor3=name==selected and activeBg or rowBg
                 end
             end
@@ -10377,10 +10382,10 @@ do
                 local index=table.find(parts,ui.preferences.CombatHitboxPart) or 0
                 local item=parts[index%#parts+1]
                 selectPart(item)
-                ui.notifyCourse("Hitbox",item,true)
+                ui.notifyCourse("Hitbox",partLabel(item),true)
             end
             for i,item in ipairs(parts) do
-                local row=button(list,item)
+                local row=button(list,partLabel(item))
                 rows[item]=row
                 row.Size=UDim2.new(1,0,0,27)
                 row.LayoutOrder=i
