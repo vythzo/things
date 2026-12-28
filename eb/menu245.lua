@@ -30,7 +30,7 @@
 -- [JM-DOC] [JM-24] OUTROS: FREECAM
 -- [JM-DOC] [JM-25] TAS: CONTROLES RÁPIDOS
 -- [JM-DOC] [JM-26] TAS: BIBLIOTECA
--- [JM-DOC] [JM-28] COMBATE: ASSISTÊNCIA PVP
+-- [JM-DOC] [JM-28] CombatE: ASSISTÊNCIA PVP
 -- [JM-DOC] [JM-29] PARKOUR: AUTO TIMER
 -- [JM-DOC] [JM-30] PARKOUR: AUTO SELEÇÃO
 -- [JM-DOC] [JM-31] PARKOUR E CONFIGURAÇÕES
@@ -93,10 +93,10 @@ ui.sessionStarted=os.clock()
 -- [JM-DOC] =============================================================
 do
     local path="Jamerson_Menu_Preferences.json"
-    local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoTimerMessage=false,autoTimerDelayMs=0,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseDelay=140,exerciseLimit=0,combatAimbot=false,combatNearest=false,combatIgnoreTeam=false,combatNearestKey="",combatIgnoreTeamKey="",combatClearSight=true,combatOverlay=false,combatMode="Hold",combatKey="MouseButton2",combatPart="Head",combatMaxRange=500,combatTrackingTenths=6,combatSwitchDelayTenths=5,combatSelectedUserId="",combatAimToggleKey="",combatOverlayToggleKey="",combatPickKey="",combatHitboxSize=10,combatHitboxPart="HumanoidRootPart",combatHitboxVisuals=true,combatHitboxToggleKey="",combatHitboxPanelKey="KeypadMultiply",
-        combatHitboxColor="6EE1FF",combatHitboxColorKey="",combatHitboxEnabled=false,combatHitboxUserId="",combatHitboxPage=false,
-        combatHitboxIndividual=false,combatHitboxIndividualKey="",combatHitboxPlayersKey="",combatHitboxNextKey="",combatHitboxAllKey="",combatHitboxVisualsKey="",combatHitboxPartKey=""}
-    ui.hitboxParts={"Head","HumanoidRootPart"}
+    local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoTimerMessage=false,autoTimerDelayMs=0,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseDelay=140,exerciseLimit=0,CombatAimbot=false,CombatNearest=false,CombatIgnoreTeam=false,CombatNearestKey="",CombatIgnoreTeamKey="",CombatClearSight=true,CombatOverlay=false,CombatMode="Hold",CombatKey="MouseButton2",CombatPart="Head",CombatMaxRange=500,CombatTrackingTenths=6,CombatSwitchDelayTenths=5,CombatSelectedUserId="",CombatAimToggleKey="",CombatOverlayToggleKey="",CombatPickKey="",CombatHitboxSize=10,CombatHitboxPart="HumanoidRootPart",CombatHitboxVisuals=true,CombatHitboxToggleKey="",CombatHitboxPanelKey="KeypadMultiply",
+        CombatHitboxColor="6EE1FF",CombatHitboxColorKey="",CombatHitboxEnabled=false,CombatHitboxUserId="",CombatHitboxPage=false,
+        CombatHitboxIndividual=false,CombatHitboxIndividualKey="",CombatHitboxPlayersKey="",CombatHitboxNextKey="",CombatHitboxAllKey="",CombatHitboxVisualsKey="",CombatHitboxPartKey=""}
+    ui.HitboxParts={"Head","HumanoidRootPart"}
     -- Estas preferências podem ser restauradas sem alterar os recursos de jogo.
     ui.interfaceDefaults={
         miniStyle=1,miniHover=true,miniSize=100,miniAlpha=12,hoverDelay=0,
@@ -111,7 +111,7 @@ do
         miniStyle={1,5},miniSize={50,150},miniAlpha={0,80},hoverDelay={0,1500},
         miniX={0,10000},miniY={-1,10000},menuScale={70,130},menuAlpha={0,80},
         motionSpeed={50,200},settingsSection={1,4},toastCorner={1,4},toastSeconds={2,10},toastAlpha={0,80},
-        profile={1,4},sceneLevel={1,14},playerLevel={1,14},autoSelectionVariant={1,4},autoTimerDelayMs={0,5000},exerciseDelay={0,2000},exerciseLimit={0,999999},combatMaxRange={50,2000},combatTrackingTenths={1,10},combatSwitchDelayTenths={0,50}}
+        profile={1,4},sceneLevel={1,14},playerLevel={1,14},autoSelectionVariant={1,4},autoTimerDelayMs={0,5000},exerciseDelay={0,2000},exerciseLimit={0,999999},CombatMaxRange={50,2000},CombatTrackingTenths={1,10},CombatSwitchDelayTenths={0,50}}
     local available=type(readfile)=="function" and type(writefile)=="function"
     local dirty=false
     local queued=false
@@ -119,11 +119,11 @@ do
     local function normalize(key,value)
         local default=defaults[key]
         if type(value)~=type(default) then return default end
-        if key=="combatHitboxColor" and not value:match("^%x%x%x%x%x%x$") then return default end
-        if key=="combatHitboxPart" and not table.find(ui.hitboxParts,value) then return default end
+        if key=="CombatHitboxColor" and not value:match("^%x%x%x%x%x%x$") then return default end
+        if key=="CombatHitboxPart" and not table.find(ui.HitboxParts,value) then return default end
         if type(default)=="number" then
             if value~=value or value==math.huge or value==-math.huge then return default end
-            if key=="combatHitboxSize" then
+            if key=="CombatHitboxSize" then
                 return value>0 and value<=2048 and value or default
             end
             local range=ranges[key]
@@ -187,8 +187,8 @@ do
 end
 do
     local allowed={Insert=true,Home=true,End=true,PageUp=true,PageDown=true,RightShift=true,RightAlt=true}
-    local bindings={"combatKey","combatAimToggleKey","combatNearestKey","combatIgnoreTeamKey","combatOverlayToggleKey","combatPickKey","combatHitboxToggleKey","combatHitboxPanelKey",
-        "combatHitboxColorKey","combatHitboxIndividualKey","combatHitboxPlayersKey","combatHitboxNextKey","combatHitboxAllKey","combatHitboxVisualsKey","combatHitboxPartKey"}
+    local bindings={"CombatKey","CombatAimToggleKey","CombatNearestKey","CombatIgnoreTeamKey","CombatOverlayToggleKey","CombatPickKey","CombatHitboxToggleKey","CombatHitboxPanelKey",
+        "CombatHitboxColorKey","CombatHitboxIndividualKey","CombatHitboxPlayersKey","CombatHitboxNextKey","CombatHitboxAllKey","CombatHitboxVisualsKey","CombatHitboxPartKey"}
     function ui.validMenuKey(name)
         if name=="G" then return true end
         if not (allowed[name] or name:match("^[A-Z]$") or name:match("^F[2-8]$")) then return false end
@@ -895,10 +895,10 @@ ui.settingsPage.Name="TASLinks"
 ui.settingsPage.BackgroundTransparency=1
 ui.settingsPage.Visible=false
 ui.optimizationPage=makePage("Optimization")
-ui.combatPage=makePage("Combat")
+ui.CombatPage=makePage("Combat")
 ui.volversPage=makePage("Volvers")
 ui.othersPage=makePage("Others")
-ui.surface(ui.combatPage,0,0,464,286,nil,10,true)
+ui.surface(ui.CombatPage,0,0,464,286,nil,10,true)
 ui.surface(ui.volversPage,0,0,464,286,nil,10,true)
 ui.othersList=ui.surface(ui.othersPage,0,0,464,286)
 ui.othersList.Name="OthersList"
@@ -2698,7 +2698,7 @@ do
                 if entry.tween then entry.tween:Cancel() end
                 table.remove(ui.contentHover,i)
             else
-                local floating=ui.combatFloatingWindow
+                local floating=ui.CombatFloatingWindow
                 local inFloating=floating and floating.Visible and frame:IsDescendantOf(floating)
                 local hovered=enabled and (panel.Visible or inFloating) and (not ui.optimizationLiteMode or frame:GetAttribute("CombatHover")==true) and contains(frame,point)
                 local ancestor=frame
@@ -5489,7 +5489,7 @@ local function refreshTabs()
         if ui.endSettingsInput then ui.endSettingsInput() end
     end
     if ui.preferences.rememberTab then ui.savePreference("lastTab",activeTab) end
-    local pages={Home=ui.homePage,Parkour=parkourPage,Parkours=ui.parkourPage,Exercicios=exercisePage,Settings=ui.preferencesPage,Optimization=ui.optimizationPage,Combat=ui.combatPage,Volvers=ui.volversPage,Others=ui.othersPage}
+    local pages={Home=ui.homePage,Parkour=parkourPage,Parkours=ui.parkourPage,Exercicios=exercisePage,Settings=ui.preferencesPage,Optimization=ui.optimizationPage,Combat=ui.CombatPage,Volvers=ui.volversPage,Others=ui.othersPage}
     local desired=not collapsed and pages[activeTab] or nil
     local reopening=not collapsed and not ui.openMotion.wasOpen
     local changed=desired~=nil and (ui.page~=desired or reopening)
@@ -5508,7 +5508,7 @@ local function refreshTabs()
     ui.pageTitle.Visible=not collapsed
     ui.footer.Visible=not collapsed
     ui.footer.Position=UDim2.fromOffset(198,activeTab=="Parkours" and 496 or 486)
-    local tabInfo={{ui.homeTab,"Home"},{parkourTab,"Parkour"},{ui.parkoursTab,"Parkours"},{exerciseTab,"Exercicios"},{ui.combatTab,"Combat"},{ui.volversTab,"Volvers"},{ui.optimizationTab,"Optimization"},{ui.othersTab,"Others"},{ui.settingsTab,"Settings"}}
+    local tabInfo={{ui.homeTab,"Home"},{parkourTab,"Parkour"},{ui.parkoursTab,"Parkours"},{exerciseTab,"Exercicios"},{ui.CombatTab,"Combat"},{ui.volversTab,"Volvers"},{ui.optimizationTab,"Optimization"},{ui.othersTab,"Others"},{ui.settingsTab,"Settings"}}
     for _,entry in ipairs(tabInfo) do
         local selected=activeTab==entry[2]
         ui.tween(entry[1],0.18,{BackgroundColor3=selected and Color3.fromRGB(55,55,55) or Color3.fromRGB(18,18,18),BackgroundTransparency=selected and 0.28 or 1},entry[2])
@@ -6813,7 +6813,7 @@ ui.homeTab=nav("Início",34,"Home")
 parkourTab=nav("TAS",75,"Parkour")
 ui.parkoursTab=nav("Parkour",116,"Parkours")
 exerciseTab=nav("Exercícios",157,"Exercicios")
-ui.combatTab=nav("Combate",198,"Combat")
+ui.CombatTab=nav("Combate",198,"Combat")
 ui.volversTab=nav("Volver's",239,"Volvers")
 ui.optimizationTab=nav("Otimização",280,"Optimization")
 ui.othersTab=nav("Outros",321,"Others")
@@ -9053,36 +9053,38 @@ refreshLibrary = function(force)
     ui.filterLibrary()
 end
 -- [JM-DOC] =============================================================
--- [JM-DOC] [JM-28] COMBATE: UNIVERSAL TOOLS INTEGRADO
+-- [JM-DOC] [JM-28] CombatE: UNIVERSAL TOOLS INTEGRADO
 -- [JM-DOC] Implementação integral das funções Main + Visuals do arquivo fornecido.
 -- [JM-DOC] Usa interface Jamerson, sem Modal remota e sem Drawing externo.
 -- [JM-DOC] =============================================================
-local combatOK,combatErr=xpcall(function()
+local CombatOK,CombatErr=xpcall(function()
 do
-    local page=ui.combatPage
+    local page=ui.CombatPage
     local UIS=game:GetService("UserInputService")
     local GuiService=game:GetService("GuiService")
     local HttpService=game:GetService("HttpService")
     local renderName="JamersonUniversalCombat_"..HttpService:GenerateGUID(false)
     local S={
         Hitbox=false,
-        HitboxIndividual=ui.preferences.combatHitboxIndividual,
+        HitboxIndividual=ui.preferences.CombatHitboxIndividual,
         HitboxPlayer=nil,
-        HitboxColor=Color3.fromHex(ui.preferences.combatHitboxColor),
-        HitboxSize=ui.preferences.combatHitboxSize,
-        HitboxVisuals=ui.preferences.combatHitboxVisuals,
-        PlayerOverlay=ui.preferences.combatOverlay,
-        Aimbot=ui.preferences.combatAimbot,
-        ClearSight=ui.preferences.combatClearSight,
-        Nearest=ui.preferences.combatNearest,
-        IgnoreTeam=ui.preferences.combatIgnoreTeam,
-        AimbotMode=ui.preferences.combatMode=="Toggle" and "Toggle" or "Hold",
+        HitboxColor=Color3.fromHex(ui.preferences.CombatHitboxColor),
+        HitboxSize=ui.preferences.CombatHitboxSize or 10,
+        HeadSize=ui.preferences.CombatHitboxHeadSize or 4,
+        WallCheck=ui.preferences.CombatHitboxWallCheck~=false,
+        HitboxVisuals=ui.preferences.CombatHitboxVisuals,
+        PlayerOverlay=ui.preferences.CombatOverlay,
+        Aimbot=ui.preferences.CombatAimbot,
+        ClearSight=ui.preferences.CombatClearSight,
+        Nearest=ui.preferences.CombatNearest,
+        IgnoreTeam=ui.preferences.CombatIgnoreTeam,
+        AimbotMode=ui.preferences.CombatMode=="Toggle" and "Toggle" or "Hold",
         AimbotActive=false,
         AimPart="Head",
         AimKey=Enum.UserInputType.MouseButton2,
-        MaxRange=ui.preferences.combatMaxRange,
-        TrackingFactor=ui.preferences.combatTrackingTenths/10,
-        SwitchDelay=ui.preferences.combatSwitchDelayTenths/10,
+        MaxRange=ui.preferences.CombatMaxRange,
+        TrackingFactor=ui.preferences.CombatTrackingTenths/10,
+        SwitchDelay=ui.preferences.CombatSwitchDelayTenths/10,
         WindowFocused=true,
         MenuOpen=GuiService.MenuIsOpen,
         BindingKey=false,
@@ -9095,32 +9097,39 @@ do
     }
     -- Restaurar opções salvas; a ativação momentânea nunca é gravada.
     do
-        local validParts={Head=true,HumanoidRootPart=true,UpperTorso=true,LowerTorso=true,Torso=true}
-        if validParts[ui.preferences.combatPart] then
-            S.AimPart=ui.preferences.combatPart
+        -- No JM antigo a cabeça usava o mesmo BodySize das outras partes.
+        if ui.preferences.CombatHitboxHeadSize==nil then
+            if ui.preferences.CombatHitboxPart=="Head" and ui.preferences.CombatHitboxSize then
+                S.HeadSize=S.HitboxSize
+            end
+            ui.savePreference("CombatHitboxHeadSize",S.HeadSize)
         end
-        if ui.preferences.combatKey~="MouseButton2" then
-            local ok,key=pcall(function() return Enum.KeyCode[ui.preferences.combatKey] end)
+        local validParts={Head=true,HumanoidRootPart=true,UpperTorso=true,LowerTorso=true,Torso=true}
+        if validParts[ui.preferences.CombatPart] then
+            S.AimPart=ui.preferences.CombatPart
+        end
+        if ui.preferences.CombatKey~="MouseButton2" then
+            local ok,key=pcall(function() return Enum.KeyCode[ui.preferences.CombatKey] end)
             if ok and key and key~=Enum.KeyCode.Unknown then S.AimKey=key end
         end
         -- Restaurar a escolha somente se o jogador ainda estiver nesta sessão.
         for _,other in ipairs(Players:GetPlayers()) do
-            if other~=player and tostring(other.UserId)==ui.preferences.combatSelectedUserId then
+            if other~=player and tostring(other.UserId)==ui.preferences.CombatSelectedUserId then
                 S.SelectedPlayer=other
                 break
             end
         end
-        if not S.SelectedPlayer then ui.savePreference("combatSelectedUserId","") end
+        if not S.SelectedPlayer then ui.savePreference("CombatSelectedUserId","") end
         if S.HitboxIndividual then
             for _,other in ipairs(Players:GetPlayers()) do
-                if other~=player and tostring(other.UserId)==ui.preferences.combatHitboxUserId then
+                if other~=player and tostring(other.UserId)==ui.preferences.CombatHitboxUserId then
                     S.HitboxPlayer=other
                     break
                 end
             end
             if not S.HitboxPlayer then
-                ui.savePreference("combatHitboxUserId","")
-                ui.savePreference("combatHitboxEnabled",false)
+                ui.savePreference("CombatHitboxUserId","")
+                ui.savePreference("CombatHitboxEnabled",false)
             end
         end
     end
@@ -9131,20 +9140,20 @@ do
         return not S.IgnoreTeam or player.Neutral or other.Neutral or player.Team==nil or player.Team~=other.Team
     end
     local shortcuts={
-        {id="Aimbot",title="Ativar / desativar Aimbot",pref="combatAimToggleKey"},
-        {id="PlayerOverlay",title="Ativar / desativar Overlay",pref="combatOverlayToggleKey"},
-        {id="Pick",title="Escolher Player",pref="combatPickKey"},
-        {id="Nearest",title="Jogador mais perto",pref="combatNearestKey"},
-        {id="IgnoreTeam",title="Ignorar time",pref="combatIgnoreTeamKey"},
-        {id="Hitbox",title="Ativar / desativar Hitbox",pref="combatHitboxToggleKey",hitbox=true},
-        {id="HitboxPanel",title="Mostrar / ocultar painel",pref="combatHitboxPanelKey",hitbox=true},
-        {id="HitboxIndividual",title="Jogador individual",pref="combatHitboxIndividualKey",hitbox=true},
-        {id="HitboxPlayers",title="Abrir / fechar lista de jogadores",pref="combatHitboxPlayersKey",hitbox=true},
-        {id="HitboxNext",title="Próximo jogador",pref="combatHitboxNextKey",hitbox=true},
-        {id="HitboxAll",title="Selecionar todos",pref="combatHitboxAllKey",hitbox=true},
-        {id="HitboxColor",title="Abrir / fechar cor do Visuals",pref="combatHitboxColorKey",hitbox=true},
-        {id="HitboxVisuals",title="Ativar / desativar Visuals",pref="combatHitboxVisualsKey",hitbox=true},
-        {id="HitboxPart",title="Próxima parte da hitbox",pref="combatHitboxPartKey",hitbox=true}
+        {id="Aimbot",title="Ativar / desativar Aimbot",pref="CombatAimToggleKey"},
+        {id="PlayerOverlay",title="Ativar / desativar Overlay",pref="CombatOverlayToggleKey"},
+        {id="Pick",title="Escolher Player",pref="CombatPickKey"},
+        {id="Nearest",title="Jogador mais perto",pref="CombatNearestKey"},
+        {id="IgnoreTeam",title="Ignorar time",pref="CombatIgnoreTeamKey"},
+        {id="Hitbox",title="Ativar / desativar Hitbox",pref="CombatHitboxToggleKey",Hitbox=true},
+        {id="HitboxPanel",title="Mostrar / ocultar painel",pref="CombatHitboxPanelKey",Hitbox=true},
+        {id="HitboxIndividual",title="Jogador individual",pref="CombatHitboxIndividualKey",Hitbox=true},
+        {id="HitboxPlayers",title="Abrir / fechar lista de jogadores",pref="CombatHitboxPlayersKey",Hitbox=true},
+        {id="HitboxNext",title="Próximo jogador",pref="CombatHitboxNextKey",Hitbox=true},
+        {id="HitboxAll",title="Selecionar todos",pref="CombatHitboxAllKey",Hitbox=true},
+        {id="HitboxColor",title="Abrir / fechar cor do Visuals",pref="CombatHitboxColorKey",Hitbox=true},
+        {id="HitboxVisuals",title="Ativar / desativar Visuals",pref="CombatHitboxVisualsKey",Hitbox=true},
+        {id="HitboxPart",title="Próxima parte da Hitbox",pref="CombatHitboxPartKey",Hitbox=true}
     }
     local shortcutKeys={}
     local reservedKeys={G=true,Escape=true,Backspace=true,Unknown=true}
@@ -9238,14 +9247,14 @@ do
     end
 
     -- As duas abas viajam juntas entre o menu e a janela destacada.
-    local combatContent=Instance.new("Frame",page)
-    combatContent.Name="CombatSections"
-    combatContent.BackgroundTransparency=1
-    combatContent.Size=UDim2.fromScale(1,1)
-    local mainHeading=ui.surface(combatContent,2,1,0,36,cardBg,9)
+    local CombatContent=Instance.new("Frame",page)
+    CombatContent.Name="CombatSections"
+    CombatContent.BackgroundTransparency=1
+    CombatContent.Size=UDim2.fromScale(1,1)
+    local mainHeading=ui.surface(CombatContent,2,1,0,36,cardBg,9)
     mainHeading.Name="CombatSectionTabs"
     mainHeading.Size=UDim2.new(1,-5,0,36)
-    local function combatScroll(name)
+    local function CombatScroll(name)
         local scroll=Instance.new("ScrollingFrame")
         scroll.Name=name
         scroll.Position=UDim2.fromOffset(0,44)
@@ -9260,7 +9269,7 @@ do
         scroll.ScrollingDirection=Enum.ScrollingDirection.Y
         scroll.AutomaticCanvasSize=Enum.AutomaticSize.Y
         scroll.CanvasSize=UDim2.fromOffset(0,0)
-        scroll.Parent=combatContent
+        scroll.Parent=CombatContent
         local list=Instance.new("UIListLayout",scroll)
         list.SortOrder=Enum.SortOrder.LayoutOrder
         list.Padding=UDim.new(0,8)
@@ -9271,7 +9280,7 @@ do
         pad.PaddingRight=UDim.new(0,7)
         return scroll
     end
-    local scroll=combatScroll("UniversalCombatScroll")
+    local scroll=CombatScroll("UniversalCombatScroll")
     local function card(order,heading,subtitle,host)
         local panelCard=ui.surface(host or scroll,0,0,452,0,cardBg,10,true)
         panelCard.Name="CombatCard"..order
@@ -9330,10 +9339,17 @@ do
                 end
                 return
             end
+            if key=="WallCheck" then
+                if closed then return end
+                S.WallCheck=not S.WallCheck
+                ui.savePreference("CombatHitboxWallCheck",S.WallCheck)
+                R.refresh()
+                return
+            end
             if key=="HitboxVisuals" then
                 if closed then return end
                 S.HitboxVisuals=not S.HitboxVisuals
-                ui.savePreference("combatHitboxVisuals",S.HitboxVisuals)
+                ui.savePreference("CombatHitboxVisuals",S.HitboxVisuals)
                 R.refresh()
                 if notify then ui.notifyCourse("Visuals",S.HitboxVisuals and "Ativado" or "Desativado",S.HitboxVisuals) end
                 return
@@ -9341,7 +9357,7 @@ do
             if key=="Nearest" or key=="IgnoreTeam" then
                 if closed then return end
                 S[key]=not S[key]
-                ui.savePreference(key=="Nearest" and "combatNearest" or "combatIgnoreTeam",S[key])
+                ui.savePreference(key=="Nearest" and "CombatNearest" or "CombatIgnoreTeam",S[key])
                 R.aimFollow=nil
                 if S.PickingPlayer then R.cancelPick() end
                 if S.Nearest then S.PlayerDropdownOpen=false end
@@ -9356,13 +9372,13 @@ do
             if key~="Aimbot" and key~="PlayerOverlay" and key~="ClearSight" then return end
             S[key]=not S[key]
             if key=="Aimbot" then
-                ui.savePreference("combatAimbot",S[key])
+                ui.savePreference("CombatAimbot",S[key])
                 R.aimFollow=nil
                 S.AimbotActive=false
             elseif key=="ClearSight" then
-                ui.savePreference("combatClearSight",S[key])
+                ui.savePreference("CombatClearSight",S[key])
             elseif key=="PlayerOverlay" then
-                ui.savePreference("combatOverlay",S[key])
+                ui.savePreference("CombatOverlay",S[key])
             end
             if key=="PlayerOverlay" and not S.PlayerOverlay then
                 for plr in pairs(R.overlay) do
@@ -9375,11 +9391,14 @@ do
             if R.refresh then R.refresh() end
             if notify and ui.notifyCourse then
                 local enabled=S[key]
-                local name=key=="Aimbot" and "Aimbot" or key=="ClearSight" and "Wallcheck" or "Overlay"
+                local name=key=="Aimbot" and "Aimbot" or key=="ClearSight" and "WallCheck" or "Overlay"
                 local message=enabled and "Ativado" or "Desativado"
                 local color=enabled and Color3.fromRGB(123,245,155) or Color3.fromRGB(245,125,135)
                 ui.notifyCourse(name,message,enabled,color)
             end
+    end
+    function R.BodySizeHitbox()
+        return ui.preferences.CombatHitboxPart=="Head" and S.HeadSize or S.HitboxSize
     end
     local function slider(parent,title,key,minVal,maxVal,step,format)
         local root=Instance.new("Frame")
@@ -9438,23 +9457,24 @@ do
         corner(knob,7)
         local dragging=false
         local function draw()
-            local ratio=(S[key]-minVal)/(maxVal-minVal)
-            if editable then ratio=math.log(S[key]/minVal)/math.log(maxVal/minVal) end
+            local value=editable and R.BodySizeHitbox() or S[key]
+            local ratio=(value-minVal)/(maxVal-minVal)
+            if editable then ratio=math.log(value/minVal)/math.log(maxVal/minVal) end
             ratio=math.clamp(ratio,0,1)
             fill.Size=UDim2.fromScale(ratio,1)
             knob.Position=UDim2.fromScale(ratio,0.5)
-            valueLabel.Text=format(S[key])
+            valueLabel.Text=format(value)
         end
         if editable then
             on(valueLabel.FocusLost,function(_,input)
                 if input and input.KeyCode==Enum.KeyCode.Escape then draw(); return end
-                if valueLabel.Text==format(S[key]) then return end
+                if valueLabel.Text==format(R.BodySizeHitbox()) then return end
                 local raw=valueLabel.Text:gsub(",",".")
                 local n=tonumber(raw)
                 if n and n>0 and n<=maxVal then
                     R.setHitboxSize(n)
                 else
-                    ui.notifyCourse("Hitbox","Use um tamanho maior que 0 e até 2048.",false)
+                    ui.notifyCourse("Hitbox","Use um BodySize maior que 0 e até 2048.",false)
                 end
                 draw()
             end)
@@ -9473,11 +9493,11 @@ do
             local value=minVal+math.floor(((maxVal-minVal)*ratio)/step+0.5)*step
             S[key]=math.clamp(value,minVal,maxVal)
             if key=="MaxRange" then
-                ui.savePreference("combatMaxRange",S[key])
+                ui.savePreference("CombatMaxRange",S[key])
             elseif key=="TrackingFactor" then
-                ui.savePreference("combatTrackingTenths",math.round(S[key]*10))
+                ui.savePreference("CombatTrackingTenths",math.round(S[key]*10))
             elseif key=="SwitchDelay" then
-                ui.savePreference("combatSwitchDelayTenths",math.round(S[key]*10))
+                ui.savePreference("CombatSwitchDelayTenths",math.round(S[key]*10))
             end
             draw()
         end
@@ -9506,7 +9526,7 @@ do
         return root
     end
 
-    -- [JM-DOC] Muka'z Expander. A aba nativa controla a sessão, a parte e o tamanho.
+    -- [JM-DOC] Jamerson Menu 245. A aba Hitbox controla a parte, o BodySize e a WallCheck.
     do
         local session
         local function removeVisual(record)
@@ -9517,8 +9537,8 @@ do
                 record.visualColor=nil
             end
         end
-        -- A caixa acompanha a posição, a rotação e o tamanho da parte sem alterar a colisão.
-        local function updateVisual(record)
+        -- A caixa acompanha a posição, a rotação e o BodySize da parte sem alterar a colisão.
+        local function updateVisual(record,BodySize)
             local scene=ui.optimizationHandle
             if not S.HitboxVisuals or (scene and not scene.withinSceneRange(record.root.Position)) then
                 if record.box then removeVisual(record) end
@@ -9538,9 +9558,9 @@ do
                 record.box.SurfaceColor3=S.HitboxColor
                 record.visualColor=S.HitboxColor
             end
-            if record.visualSize~=S.HitboxSize then
-                record.box.LineThickness=math.clamp(S.HitboxSize*0.006,0.008,0.12)
-                record.visualSize=S.HitboxSize
+            if record.visualSize~=BodySize then
+                record.box.LineThickness=math.clamp(BodySize*0.006,0.008,0.12)
+                record.visualSize=BodySize
             end
         end
         local function restore(record)
@@ -9549,9 +9569,11 @@ do
             local root=record.root
             local ok,err=pcall(function()
                 root.Size=record.size
-                root.Transparency=record.alpha
-                root.Color=record.color
-                root.Material=record.material
+                if record.alpha~=nil then
+                    root.Transparency=record.alpha
+                    root.Color=record.color
+                    root.Material=record.material
+                end
                 root.CanCollide=record.collide
             end)
             if not ok then warn("[Hitbox] "..tostring(err)) end
@@ -9564,13 +9586,22 @@ do
             table.clear(s.players)
         end
         local function updateParts(s)
-            local partName=ui.preferences.combatHitboxPart
+            local partName=ui.preferences.CombatHitboxPart
+            local BodySize=R.BodySizeHitbox()
+            local size=Vector3.new(BodySize,BodySize,BodySize)
+            local own=player.Character
+            local origem=workspace.CurrentCamera or (own and own:FindFirstChild("Head"))
             for other,record in pairs(s.players) do
                 local included=not S.HitboxIndividual or S.HitboxPlayer==other
                 local char=included and other.Character or nil
                 -- A troca restaura a parte anterior, mesmo se a nova não existir neste personagem.
                 local root=char and char:FindFirstChild(partName)
                 if root and not root:IsA("BasePart") then root=nil end
+                if root and S.WallCheck then
+                    if not origem or not R.hasClearSight(origem,own,char,root.Position-origem.CFrame.Position,true) then
+                        root=nil
+                    end
+                end
                 if record and record.root~=root then
                     restore(record)
                     record=false
@@ -9578,16 +9609,20 @@ do
                 end
                 if root then
                     if not record then
-                        record={root=root,size=root.Size,alpha=root.Transparency,
-                            color=root.Color,material=root.Material,collide=root.CanCollide}
+                        record={root=root,size=root.Size,collide=root.CanCollide}
+                        if partName~="Head" then
+                            record.alpha,record.color,record.material=root.Transparency,root.Color,root.Material
+                        end
                         s.players[other]=record
                     end
-                    if root.Size~=s.size then root.Size=s.size end
-                    if root.Transparency~=1 then root.Transparency=1 end
-                    if root.Color~=s.blue then root.Color=s.blue end
-                    if root.Material~=Enum.Material.Neon then root.Material=Enum.Material.Neon end
+                    if root.Size~=size then root.Size=size end
+                    if partName~="Head" then
+                        if root.Transparency~=1 then root.Transparency=1 end
+                        if root.Color~=s.blue then root.Color=s.blue end
+                        if root.Material~=Enum.Material.Neon then root.Material=Enum.Material.Neon end
+                    end
                     if root.CanCollide then root.CanCollide=false end
-                    updateVisual(record)
+                    updateVisual(record,BodySize)
                 end
             end
         end
@@ -9616,9 +9651,13 @@ do
         end
         function R.setHitboxSize(n)
             if not (n>0 and n<=2048) then return end
-            S.HitboxSize=n
-            if session then session.size=Vector3.new(n,n,n) end
-            ui.savePreference("combatHitboxSize",n)
+            if ui.preferences.CombatHitboxPart=="Head" then
+                S.HeadSize=n
+                ui.savePreference("CombatHitboxHeadSize",n)
+            else
+                S.HitboxSize=n
+                ui.savePreference("CombatHitboxSize",n)
+            end
         end
         local function unload()
             local current=session
@@ -9630,8 +9669,7 @@ do
         function R.setHitbox(value,notify)
             if value then
                 if closed or session then return end
-                local size=S.HitboxSize
-                session={players={},size=Vector3.new(size,size,size),blue=BrickColor.new("Really blue").Color}
+                session={players={},blue=BrickColor.new("Really blue").Color}
                 S.Hitbox=true
                 local ok,err=pcall(startEffect,session)
                 if not ok then
@@ -9644,11 +9682,11 @@ do
                 unload()
             end
             -- unload() só faz limpeza ao fechar. A preferência acompanha apenas a escolha do usuário.
-            ui.savePreference("combatHitboxEnabled",S.Hitbox)
+            ui.savePreference("CombatHitboxEnabled",S.Hitbox)
             if not closed and R.refresh then R.refresh() end
             if S.Hitbox and S.HitboxIndividual and not S.HitboxPlayer then
                 R.showHitboxPlayers(true)
-                ui.notifyCourse("Hitbox","Escolha um jogador para aplicar a hitbox.",false)
+                ui.notifyCourse("Hitbox","Escolha um jogador para aplicar a Hitbox.",false)
             elseif notify and not closed then
                 ui.notifyCourse("Hitbox",S.Hitbox and "Ativada" or "Desativada",S.Hitbox,S.Hitbox and Color3.fromRGB(123,245,155) or Color3.fromRGB(255,197,112))
             end
@@ -9671,14 +9709,14 @@ do
     toggleBtn.Size=UDim2.new(0,0,0,0)
     on(holdBtn.MouseButton1Click,function()
         S.AimbotMode="Hold"
-        ui.savePreference("combatMode",S.AimbotMode)
+        ui.savePreference("CombatMode",S.AimbotMode)
         R.aimFollow=nil
         S.AimbotActive=false
         R.refresh()
     end)
     on(toggleBtn.MouseButton1Click,function()
         S.AimbotMode="Toggle"
-        ui.savePreference("combatMode",S.AimbotMode)
+        ui.savePreference("CombatMode",S.AimbotMode)
         R.aimFollow=nil
         S.AimbotActive=false
         R.refresh()
@@ -9796,14 +9834,14 @@ do
         choice.Size=UDim2.new(1,0,0,27)
         on(choice.MouseButton1Click,function()
             S.AimPart=partName
-            ui.savePreference("combatPart",partName)
+            ui.savePreference("CombatPart",partName)
             S.DropdownOpen=false
             R.refresh()
         end)
         table.insert(R.choices,choice)
     end
     local tracking=card(3,"RASTREAMENTO")
-    toggle(tracking,"ClearSight","Wallcheck").Name="CombatClearSight"
+    toggle(tracking,"ClearSight","WallCheck").Name="CombatClearSight"
     slider(tracking,"Alcance máximo (studs)","MaxRange",50,2000,1,function(v)
         return tostring(v).." studs"
     end)
@@ -9822,11 +9860,12 @@ do
     toggle(visual,"PlayerOverlay","Overlay do player selecionado","Caixa, distância e vida em porcentagem.")
     -- [JM-DOC] Hitbox usa os mesmos componentes e a mesma janela do Aimbot.
     do
-        local hitboxPage=combatScroll("HitboxSection")
-        local options=card(1,"MUKA'Z EXPANDER",nil,hitboxPage)
+        local HitboxPage=CombatScroll("HitboxSection")
+        local options=card(1,"Hitbox",nil,HitboxPage)
         options.Name="HitboxOptions"
         local switch=toggle(options,"Hitbox","Ativar Hitbox")
         switch.Name="HitboxSwitch"
+        toggle(options,"WallCheck","WallCheck").Name="HitboxWallCheckSwitch"
         toggle(options,"HitboxVisuals","Visuals").Name="HitboxVisualsSwitch"
         -- Cor do Visuals. A arte original é carregada apenas na primeira abertura.
         do
@@ -10086,7 +10125,7 @@ do
             end
             local function applyColor(color)
                 S.HitboxColor=color
-                ui.savePreference("combatHitboxColor",color:ToHex():upper())
+                ui.savePreference("CombatHitboxColor",color:ToHex():upper())
                 paint()
             end
             for i,field in ipairs(fields) do
@@ -10109,7 +10148,7 @@ do
             end)
             local drag,source,wasScrolling
             local function finish()
-                if drag then hitboxPage.ScrollingEnabled=wasScrolling end
+                if drag then HitboxPage.ScrollingEnabled=wasScrolling end
                 drag,source=nil,nil
             end
             local function move(point)
@@ -10132,8 +10171,8 @@ do
                     local kind=input.UserInputType
                     if drag or (kind~=Enum.UserInputType.MouseButton1 and kind~=Enum.UserInputType.Touch) then return end
                     drag,source=surface,input
-                    wasScrolling=hitboxPage.ScrollingEnabled
-                    hitboxPage.ScrollingEnabled=false
+                    wasScrolling=HitboxPage.ScrollingEnabled
+                    HitboxPage.ScrollingEnabled=false
                     move(input.Position)
                 end)
             end
@@ -10153,7 +10192,7 @@ do
                     R.showHitboxPlayers(false)
                     R.showHitboxParts(false)
                     loadWheel()
-                    hitboxPage.CanvasPosition=Vector2.zero
+                    HitboxPage.CanvasPosition=Vector2.zero
                 end
                 body.Visible=open
                 paint()
@@ -10162,8 +10201,8 @@ do
                 R.showHitboxColor(forceOpen or not body.Visible)
             end
             on(control.Activated,function() R.toggleHitboxColor(false) end)
-            on(hitboxPage:GetPropertyChangedSignal("Visible"),function()
-                if not hitboxPage.Visible then R.showHitboxColor(false) end
+            on(HitboxPage:GetPropertyChangedSignal("Visible"),function()
+                if not HitboxPage.Visible then R.showHitboxColor(false) end
             end)
             on(body:GetPropertyChangedSignal("Visible"),finish)
             on(panel:GetPropertyChangedSignal("Visible"),finish)
@@ -10224,14 +10263,14 @@ do
             end
             function R.toggleHitboxPlayers(forceOpen)
                 R.showHitboxPlayers(forceOpen or not list.Visible)
-                if list.Visible then hitboxPage.CanvasPosition=Vector2.new(0,0) end
+                if list.Visible then HitboxPage.CanvasPosition=Vector2.new(0,0) end
             end
             function R.setHitboxSelection(individual,other,notify)
                 if other and (not rows[other] or other.Parent~=Players) then return end
                 S.HitboxIndividual=individual
                 S.HitboxPlayer=individual and other or nil
-                ui.savePreference("combatHitboxIndividual",individual)
-                ui.savePreference("combatHitboxUserId",S.HitboxPlayer and tostring(S.HitboxPlayer.UserId) or "")
+                ui.savePreference("CombatHitboxIndividual",individual)
+                ui.savePreference("CombatHitboxUserId",S.HitboxPlayer and tostring(S.HitboxPlayer.UserId) or "")
                 R.showHitboxPlayers(false)
                 R.refresh()
                 if notify then
@@ -10282,7 +10321,7 @@ do
                 if wasSelected then
                     if S.Hitbox then R.setHitbox(false) end
                     S.HitboxPlayer=nil
-                    ui.savePreference("combatHitboxUserId","")
+                    ui.savePreference("CombatHitboxUserId","")
                 end
                 rows[other]:Destroy()
                 rows[other]=nil
@@ -10290,11 +10329,11 @@ do
                 if wasSelected then ui.notifyCourse("Hitbox","O jogador selecionado saiu. Hitbox desligada.",false) end
             end)
             on(selector.Activated,function() R.toggleHitboxPlayers(false) end)
-            on(hitboxPage:GetPropertyChangedSignal("Visible"),function()
-                if not hitboxPage.Visible then R.showHitboxPlayers(false) end
+            on(HitboxPage:GetPropertyChangedSignal("Visible"),function()
+                if not HitboxPage.Visible then R.showHitboxPlayers(false) end
             end)
         end
-        slider(options,"Tamanho (studs)","HitboxSize",0.1,2048,0.1,function(value)
+        slider(options,"Tamanho","HitboxSize",0.1,2048,0.1,function(value)
             local digits=string.format("%.6f",value):gsub("0+$",""):gsub("%.$","")
             if digits=="0" and value>0 then return "<0,000001" end
             return (digits:gsub("%.",","))
@@ -10317,48 +10356,55 @@ do
                     R.showHitboxPlayers(false)
                 end
                 list.Visible=open
-                local selected=ui.preferences.combatHitboxPart
-                toggleList.Text="Parte da hitbox: "..selected..(open and "  ▲" or "  ▼")
+                local selected=ui.preferences.CombatHitboxPart
+                toggleList.Text="Parte da Hitbox: "..selected..(open and "  ▲" or "  ▼")
                 for name,row in pairs(rows) do
                     row.Text=name..(name==selected and "  ✓" or "")
                     row.BackgroundColor3=name==selected and activeBg or rowBg
                 end
             end
             R.showHitboxParts=showList
-            function R.nextHitboxPart()
-                local index=table.find(ui.hitboxParts,ui.preferences.combatHitboxPart) or 0
-                local item=ui.hitboxParts[index%#ui.hitboxParts+1]
-                ui.savePreference("combatHitboxPart",item)
+            local parts=table.clone(ui.HitboxParts)
+            for _,name in ipairs({"HumanoidRootPart","Head"}) do
+                if not table.find(parts,name) then table.insert(parts,name) end
+            end
+            local function selectPart(item)
+                ui.savePreference("CombatHitboxPart",item)
+                R.sliders.HitboxSize()
                 showList(false)
+            end
+            function R.nextHitboxPart()
+                local index=table.find(parts,ui.preferences.CombatHitboxPart) or 0
+                local item=parts[index%#parts+1]
+                selectPart(item)
                 ui.notifyCourse("Hitbox",item,true)
             end
-            for i,item in ipairs(ui.hitboxParts) do
+            for i,item in ipairs(parts) do
                 local row=button(list,item)
                 rows[item]=row
                 row.Size=UDim2.new(1,0,0,27)
                 row.LayoutOrder=i
                 on(row.Activated,function()
-                    ui.savePreference("combatHitboxPart",item)
-                    showList(false)
+                    selectPart(item)
                 end)
             end
             showList(false)
             on(toggleList.Activated,function() showList(not list.Visible) end)
-            on(hitboxPage:GetPropertyChangedSignal("Visible"),function()
-                if not hitboxPage.Visible then showList(false) end
+            on(HitboxPage:GetPropertyChangedSignal("Visible"),function()
+                if not HitboxPage.Visible then showList(false) end
             end)
         end
         local keysCard=card(5,"TECLAS")
-        local hitboxKeys=card(2,"TECLAS",nil,hitboxPage)
-        hitboxKeys.Name="HitboxKeys"
+        local HitboxKeys=card(2,"TECLAS",nil,HitboxPage)
+        HitboxKeys.Name="HitboxKeys"
         local help="Esc cancela • Backspace limpa"
         local aimHint=text(keysCard,help,22,10,dim,false)
-        local hitboxHint=text(hitboxKeys,help,22,10,dim,false)
+        local HitboxHint=text(HitboxKeys,help,22,10,dim,false)
         R.shortcutHints={}
         for _,entry in ipairs(shortcuts) do
             local id=entry.id
-            local hint=entry.hitbox and hitboxHint or aimHint
-            local row=button(entry.hitbox and hitboxKeys or keysCard,entry.title)
+            local hint=entry.Hitbox and HitboxHint or aimHint
+            local row=button(entry.Hitbox and HitboxKeys or keysCard,entry.title)
             R.shortcutRows[id]=row
             R.shortcutHints[id]=hint
             on(row.Activated,function()
@@ -10376,29 +10422,29 @@ do
                 if R.refresh then R.refresh() end
             end
             aimHint.Text=help
-            hitboxHint.Text=help
+            HitboxHint.Text=help
         end
         local aimTab=button(mainHeading,"Aimbot",true)
-        local hitboxTab=button(mainHeading,"Hitbox",true)
+        local HitboxTab=button(mainHeading,"Muka'z Expander",true)
         aimTab.Name="AimbotTab"
-        hitboxTab.Name="HitboxTab"
+        HitboxTab.Name="HitboxTab"
         aimTab.Position=UDim2.fromOffset(4,4)
-        hitboxTab.Position=UDim2.new(0.5,-13,0,4)
+        HitboxTab.Position=UDim2.new(0.5,-13,0,4)
         aimTab.Size=UDim2.new(0.5,-21,0,28)
-        hitboxTab.Size=aimTab.Size
-        local function chooseSection(hitbox)
+        HitboxTab.Size=aimTab.Size
+        local function chooseSection(Hitbox)
             cancelBinding()
-            R.hitboxPageOpen=hitbox
-            ui.savePreference("combatHitboxPage",hitbox)
-            scroll.Visible=not hitbox
-            hitboxPage.Visible=hitbox
+            R.HitboxPageOpen=Hitbox
+            ui.savePreference("CombatHitboxPage",Hitbox)
+            scroll.Visible=not Hitbox
+            HitboxPage.Visible=Hitbox
             aimTab.BackgroundColor3=activeBg
-            hitboxTab.BackgroundColor3=activeBg
-            aimTab.BackgroundTransparency=hitbox and 1 or 0.14
-            hitboxTab.BackgroundTransparency=hitbox and 0.14 or 1
-            aimTab.TextColor3=hitbox and dim or ink
-            hitboxTab.TextColor3=hitbox and ink or dim
-            if hitbox then
+            HitboxTab.BackgroundColor3=activeBg
+            aimTab.BackgroundTransparency=Hitbox and 1 or 0.14
+            HitboxTab.BackgroundTransparency=Hitbox and 0.14 or 1
+            aimTab.TextColor3=Hitbox and dim or ink
+            HitboxTab.TextColor3=Hitbox and ink or dim
+            if Hitbox then
                 S.PlayerDropdownOpen=false
                 S.DropdownOpen=false
                 if R.cancelPick then R.cancelPick() end
@@ -10406,8 +10452,8 @@ do
         end
         R.chooseSection=chooseSection
         on(aimTab.Activated,function() chooseSection(false) end)
-        on(hitboxTab.Activated,function() chooseSection(true) end)
-        chooseSection(ui.preferences.combatHitboxPage)
+        on(HitboxTab.Activated,function() chooseSection(true) end)
+        chooseSection(ui.preferences.CombatHitboxPage)
     end
 
     -- [JM-DOC] Janela destacável de Combate. Reutiliza o scroll original e todas as conexões.
@@ -10434,10 +10480,10 @@ do
         edgeMotion=ui.tweenService:Create(floatingEdge,TweenInfo.new(9,Enum.EasingStyle.Linear,Enum.EasingDirection.InOut,-1,false),{Rotation=360})
         on(gui.Destroying,function() edgeMotion:Cancel() end)
     end
-    ui.combatFloatingWindow=floating
+    ui.CombatFloatingWindow=floating
     local floatingScale=Instance.new("UIScale",floating)
     floatingScale.Scale=ui.scale.Scale
-    local floatingTitle=label("COMBATE",14,8,390,24,12,ink,floating)
+    local floatingTitle=label("CombatE",14,8,390,24,12,ink,floating)
     floatingTitle.Font=Enum.Font.GothamBold
     floatingTitle.Size=UDim2.new(1,-86,0,24)
     floatingTitle.ZIndex=53
@@ -10509,7 +10555,7 @@ do
         stopResize()
         syncResizeHandles()
         dragControl.stop()
-        local t=windowTween(floating,duration or 0.32,{Size=size},"combatFloatingSize",Enum.EasingStyle.Quart,direction)
+        local t=windowTween(floating,duration or 0.32,{Size=size},"CombatFloatingSize",Enum.EasingStyle.Quart,direction)
         t.Completed:Once(function(state)
             if closed or token~=motionToken or state~=Enum.PlaybackState.Completed then return end
             transitioning=false
@@ -10529,7 +10575,7 @@ do
         if instant then
             motionToken+=1
             transitioning=false
-            for _,channel in ipairs({"combatFloatingSize","combatFloatingBody","combatFloatingFade","combatFloatingBorder","combatFloatingTitle"}) do
+            for _,channel in ipairs({"CombatFloatingSize","CombatFloatingBody","CombatFloatingFade","CombatFloatingBorder","CombatFloatingTitle"}) do
                 if ui.tweens[channel] then ui.tweens[channel]:Cancel() end
             end
             floating.BackgroundTransparency=0.17
@@ -10543,7 +10589,7 @@ do
             return
         end
         if value then
-            windowTween(body,0.25,{Position=normalBodyPos+UDim2.fromOffset(0,12)},"combatFloatingBody")
+            windowTween(body,0.25,{Position=normalBodyPos+UDim2.fromOffset(0,12)},"CombatFloatingBody")
             animateFloating(compactSize,function()
                 body.Visible=false
                 separator.Visible=false
@@ -10553,7 +10599,7 @@ do
             body.Visible=true
             separator.Visible=true
             animateFloating(expandedSize,nil,0.34)
-            windowTween(body,0.34,{Position=normalBodyPos},"combatFloatingBody")
+            windowTween(body,0.34,{Position=normalBodyPos},"CombatFloatingBody")
         end
     end
     -- [JM-DOC] Redimensionamento pelos quatro cantos: mantém o canto oposto fixo.
@@ -10586,7 +10632,7 @@ do
             end
             local function highlight(value)
                 for i,line in ipairs(accent) do
-                    ui.tween(line,0.13,{BackgroundTransparency=value and 0.15 or 0.74},"combatGrip_"..x.."_"..y.."_"..i)
+                    ui.tween(line,0.13,{BackgroundTransparency=value and 0.15 or 0.74},"CombatGrip_"..x.."_"..y.."_"..i)
                 end
             end
             on(grip.MouseEnter,function() highlight(true) end)
@@ -10642,7 +10688,7 @@ do
     end
     -- Eleva todas as camadas do conteúdo junto com a janela, preservando a ordem relativa.
     local originalLayers={}
-    local layerOffset=53-combatContent.ZIndex
+    local layerOffset=53-CombatContent.ZIndex
     local function raiseLayer(obj)
         if not obj:IsA("GuiObject") or originalLayers[obj]~=nil then return end
         originalLayers[obj]=obj.ZIndex
@@ -10654,10 +10700,10 @@ do
         originalLayers[obj]=nil
         pcall(function() obj.ZIndex=original end)
     end
-    on(combatContent.DescendantAdded,function(obj)
+    on(CombatContent.DescendantAdded,function(obj)
         if detached then raiseLayer(obj) end
     end)
-    on(combatContent.DescendantRemoving,restoreLayer)
+    on(CombatContent.DescendantRemoving,restoreLayer)
     local placeholder=ui.surface(page,2,2,452,44,cardBg,10,true)
     placeholder.Name="CombatDetachedNotice"
     placeholder.Visible=false
@@ -10681,7 +10727,7 @@ do
     end)
     function R.toggleHitboxPanel(playersList)
         if closed or transitioning or ui.minimizing or ui.hidden then return end
-        local visible=R.hitboxPageOpen and ((detached and floating.Visible and not floatingMinimized)
+        local visible=R.HitboxPageOpen and ((detached and floating.Visible and not floatingMinimized)
             or (not detached and activeTab=="Combat" and panel.Visible and not collapsed))
         if visible then
             if playersList then R.toggleHitboxPlayers(false)
@@ -10702,7 +10748,7 @@ do
     end
     function R.openHitboxColor()
         if closed or transitioning or ui.minimizing or ui.hidden then return end
-        local shown=R.hitboxPageOpen and ((detached and floating.Visible and not floatingMinimized)
+        local shown=R.HitboxPageOpen and ((detached and floating.Visible and not floatingMinimized)
             or (not detached and activeTab=="Combat" and panel.Visible and not collapsed))
         if not shown then R.toggleHitboxPanel() end
         R.toggleHitboxColor(not shown)
@@ -10713,25 +10759,25 @@ do
         local function finish()
             detached=false
             for obj in pairs(originalLayers) do restoreLayer(obj) end
-            combatContent.Parent=page
+            CombatContent.Parent=page
             floating.Visible=false
             if edgeMotion then edgeMotion:Pause() end
             setFloatingMinimized(false,true)
             placeholder.Visible=false
         end
-        windowTween(body,0.24,{Position=normalBodyPos+UDim2.fromOffset(0,14)},"combatFloatingBody")
-        windowTween(floating,0.24,{BackgroundTransparency=1},"combatFloatingFade")
-        windowTween(floatingStroke,0.24,{Transparency=1},"combatFloatingBorder")
-        windowTween(floatingTitle,0.20,{TextTransparency=1},"combatFloatingTitle")
+        windowTween(body,0.24,{Position=normalBodyPos+UDim2.fromOffset(0,14)},"CombatFloatingBody")
+        windowTween(floating,0.24,{BackgroundTransparency=1},"CombatFloatingFade")
+        windowTween(floatingStroke,0.24,{Transparency=1},"CombatFloatingBorder")
+        windowTween(floatingTitle,0.20,{TextTransparency=1},"CombatFloatingTitle")
         animateFloating(UDim2.fromOffset(264,0),finish,0.28,Enum.EasingDirection.InOut)
     end
     local function moveOut()
         if closed or detached or transitioning then return end
         detached=true
         setFloatingMinimized(false,true)
-        raiseLayer(combatContent)
-        for _,obj in ipairs(combatContent:GetDescendants()) do raiseLayer(obj) end
-        combatContent.Parent=body
+        raiseLayer(CombatContent)
+        for _,obj in ipairs(CombatContent:GetDescendants()) do raiseLayer(obj) end
+        CombatContent.Parent=body
         placeholder.Visible=true
         floating.Size=compactSize
         body.Position=normalBodyPos+UDim2.fromOffset(0,14)
@@ -10741,10 +10787,10 @@ do
         floating.Visible=true
         if edgeMotion then edgeMotion:Play() end
         animateFloating(expandedSize,nil,0.36)
-        windowTween(body,0.36,{Position=normalBodyPos},"combatFloatingBody")
-        windowTween(floating,0.25,{BackgroundTransparency=0.17},"combatFloatingFade")
-        windowTween(floatingStroke,0.25,{Transparency=0.12},"combatFloatingBorder")
-        windowTween(floatingTitle,0.22,{TextTransparency=0},"combatFloatingTitle")
+        windowTween(body,0.36,{Position=normalBodyPos},"CombatFloatingBody")
+        windowTween(floating,0.25,{BackgroundTransparency=0.17},"CombatFloatingFade")
+        windowTween(floatingStroke,0.25,{Transparency=0.12},"CombatFloatingBorder")
+        windowTween(floatingTitle,0.22,{TextTransparency=0},"CombatFloatingTitle")
     end
     local closeFloating=button(floating,"×",true)
     closeFloating.Name="CombatFloatingClose"
@@ -10772,8 +10818,8 @@ do
         on(b.MouseEnter,function() ui.tween(b,0.13,{BackgroundColor3=Color3.fromRGB(59,59,62)},channel) end)
         on(b.MouseLeave,function() ui.tween(b,0.13,{BackgroundColor3=Color3.fromRGB(34,34,36)},channel) end)
     end
-    styleWindowButton(closeFloating,"combatCloseHover")
-    styleWindowButton(minimizeFloating,"combatMinHover")
+    styleWindowButton(closeFloating,"CombatCloseHover")
+    styleWindowButton(minimizeFloating,"CombatMinHover")
     local popout=button(mainHeading,"",true)
     popout.Name="CombatPopout"
     popout.AnchorPoint=Vector2.new(1,0.5)
@@ -10782,8 +10828,8 @@ do
     popout.ZIndex=mainHeading.ZIndex+1
     popout.BackgroundColor3=Color3.fromRGB(40,40,43)
     popout.BackgroundTransparency=1
-    on(popout.MouseEnter,function() ui.tween(popout,0.13,{BackgroundTransparency=0.3},"combatPopoutHover") end)
-    on(popout.MouseLeave,function() ui.tween(popout,0.13,{BackgroundTransparency=1},"combatPopoutHover") end)
+    on(popout.MouseEnter,function() ui.tween(popout,0.13,{BackgroundTransparency=0.3},"CombatPopoutHover") end)
+    on(popout.MouseLeave,function() ui.tween(popout,0.13,{BackgroundTransparency=1},"CombatPopoutHover") end)
     local glyph=Instance.new("Frame",popout)
     glyph.Name="PopoutGlyph"
     glyph.BackgroundTransparency=1
@@ -10955,14 +11001,14 @@ do
         stopPicking()
         if S.Nearest then
             S.Nearest=false
-            ui.savePreference("combatNearest",false)
+            ui.savePreference("CombatNearest",false)
         end
         S.SelectedPlayer=other
         R.aimFollow=nil
         S.AimbotActive=false
         S.LastTarget=nil
         S.PlayerDropdownOpen=false
-        ui.savePreference("combatSelectedUserId",tostring(other.UserId))
+        ui.savePreference("CombatSelectedUserId",tostring(other.UserId))
         R.rebuildPlayers()
         R.refresh()
     end
@@ -11206,26 +11252,29 @@ do
         params.FilterType=Enum.RaycastFilterType.Exclude
         params.IgnoreWater=true
         local excluded={}
-        function R.hasClearSight(camera,own,target,direction)
-            -- Atualiza os filtros ao trocar de câmera, de personagem ou de alvo.
-            if excluded[1]~=own or excluded[2]~=target or excluded[3]~=camera or excluded[4] then
+        function R.hasClearSight(origem,own,target,direction,WallCheck)
+            -- O personagem local pode estar reaparecendo e ainda não existir.
+            if excluded[1]~=target or excluded[2]~=origem or excluded[3]~=own or excluded[4] then
                 table.clear(excluded)
-                excluded[1],excluded[2],excluded[3]=own,target,camera
+                excluded[1],excluded[2],excluded[3]=target,origem,own
                 params.FilterDescendantsInstances=excluded
             end
-            for pass=1,8 do
-                local hit=workspace:Raycast(camera.CFrame.Position,direction,params)
+            local pass=1
+            while true do
+                local hit=workspace:Raycast(origem.CFrame.Position,direction,params)
                 if not hit then return true end
                 local obj=hit.Instance
-                -- Ignora volumes invisíveis. Terreno e paredes visíveis bloqueiam a mira.
-                if obj==workspace.Terrain or not obj:IsA("BasePart") or obj.Transparency<1 then
+                if obj==workspace.Terrain or not obj:IsA("BasePart") then return false end
+                if WallCheck then
+                    if obj.CanCollide and obj.Transparency<0.9 then return false end
+                elseif obj.Transparency<1 or pass==8 then
                     return false
                 end
-                if pass==8 then return false end
+                -- Continua o raio para detectar também uma parede atrás de um enfeite.
                 excluded[#excluded+1]=obj
                 params.FilterDescendantsInstances=excluded
+                pass=pass+1
             end
-            return false
         end
     end
     -- Compara as raízes dos personagens em studs. A câmera só determina a linha de visão.
@@ -11373,7 +11422,7 @@ do
             S.LastTarget=nil
             if R.trackingState~="blocked" then
                 R.trackingState="blocked"
-                R.stateLabel.Text="Wallcheck • Mira pausada por obstáculo"
+                R.stateLabel.Text="WallCheck • Mira pausada por obstáculo"
             end
             return
         end
@@ -11424,7 +11473,7 @@ do
         clearPlayer(other)
         if S.SelectedPlayer==other then
             S.SelectedPlayer=nil
-            ui.savePreference("combatSelectedUserId","")
+            ui.savePreference("CombatSelectedUserId","")
             if not S.Nearest then
                 R.aimFollow=nil
                 S.AimbotActive=false
@@ -11516,7 +11565,7 @@ do
             else
                 return
             end
-            ui.savePreference("combatKey",S.AimKey.Name)
+            ui.savePreference("CombatKey",S.AimKey.Name)
             S.BindingKey=false
             R.aimFollow=nil
             S.AimbotActive=false
@@ -11586,14 +11635,14 @@ do
         for other in pairs(R.overlay) do clearPlayer(other) end
         for _,conn in ipairs(R.connections) do conn:Disconnect() end
     end)
-    if ui.preferences.combatHitboxEnabled and not closed then R.setHitbox(true,false) end
+    if ui.preferences.CombatHitboxEnabled and not closed then R.setHitbox(true,false) end
 end
 end,function(err)
     return tostring(err).."\n"..debug.traceback()
 end)
-if not combatOK then
-    warn("[Jamerson v"..ui.version.."] Falha na montagem da aba Combate: "..tostring(combatErr))
-    ui.combatInitializationError=combatErr
+if not CombatOK then
+    warn("[Jamerson v"..ui.version.."] Falha na montagem da aba Combate: "..tostring(CombatErr))
+    ui.CombatInitializationError=CombatErr
 end
 -- [JM-DOC] =============================================================
 -- [JM-DOC] [JM-29] PARKOUR: AUTO TIMER
