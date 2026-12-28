@@ -11899,9 +11899,10 @@ function ui.setupAutoTimer(page,onTimerStarted)
         if delayMs==0 then tryStart(value,now) end
     end
     local storage=game:GetService("ReplicatedStorage")
+    local clientName="HDAdminClient"
     local hint,hintConnection
     local function bindHint()
-        local client=storage:FindFirstChild("HDAminClient")
+        local client=storage:FindFirstChild(clientName)
         local signals=client and client:FindFirstChild("Signals")
         local target=signals and signals:FindFirstChild("Hint")
         if target==hint then return end
@@ -11919,7 +11920,7 @@ function ui.setupAutoTimer(page,onTimerStarted)
         end
     end
     connect(storage.DescendantAdded,function(obj)
-        if obj.Name=="Hint" or obj.Name=="Signals" or obj.Name=="HDAminClient" then bindHint() end
+        if obj.Name=="Hint" or obj.Name=="Signals" or obj.Name==clientName then bindHint() end
     end)
     connect(storage.DescendantRemoving,function(obj)
         if hint and (obj==hint or hint:IsDescendantOf(obj)) then
