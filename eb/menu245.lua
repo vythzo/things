@@ -11682,8 +11682,8 @@ function ui.setupAutoTimer(page,onTimerStarted)
     -- Usa eventos recebidos pelo cliente e a contagem na tela. Não envia comandos.
     local early=ui.preferences.autoTimerMessage
     local delayMs=ui.preferences.autoTimerDelayMs
-    local messageCycle
-    local lastMessageId
+    local hintUntil=0
+    local resetSource
     local autoTimer=false
     local timerValue,lastSeen,pendingStart
     local nextTimerCheck=0
@@ -11763,11 +11763,11 @@ function ui.setupAutoTimer(page,onTimerStarted)
     local timerStatus=label("",14,268,436,13,10,muted,page)
     local function waiting()
         if not autoTimer then return "" end
-        return early and "Aguardando mensagem ou contador..." or "Aguardando timer..."
+        return early and "Aguardando evento Countdown..." or "Aguardando timer..."
     end
     local modeButton,delayInput,unit
     local function paintTiming()
-        modeButton.Text=early and "Mensagem" or "Contador"
+        modeButton.Text=early and "Evento" or "Contador"
         delayInput.Visible=early
         unit.Visible=early
         delayInput.Text=tostring(delayMs)
@@ -11775,11 +11775,8 @@ function ui.setupAutoTimer(page,onTimerStarted)
     modeButton=button("",118,245,115,23,function()
         early=not early
         ui.savePreference("autoTimerMessage",early)
-        if messageCycle and not messageCycle.consumed then
-            pendingStart,messageCycle=nil,nil
-        end
+        resetSource()
         paintTiming()
-        timerStatus.Text=waiting()
     end,false,page)
     modeButton.Name="AutoTimerSource"
     delayInput=Instance.new("TextBox",page)
@@ -11834,21 +11831,24 @@ function ui.setupAutoTimer(page,onTimerStarted)
             end
         end)
     end
-    local setTimerEnabled=ui.parkourSwitch(page,"AutoTimer",246,function(value)
-        ui.savePreference("autoTimer",value)
+    resetSource=function()
         scanGeneration+=1
-        autoTimer=value
-        ui.autoTimerEnabled=value
-        pendingStart,messageCycle,lastMessageId=nil,nil,nil
+        pendingStart,hintUntil=nil,0
         timerStatus.Text=waiting()
         nextTimerCheck=0
         table.clear(candidates)
         table.clear(newLabels)
         timerValue,lastSeen=nil,nil
-        if autoTimer then seedCandidates(scanGeneration) end
+        if autoTimer and not early then seedCandidates(scanGeneration) end
+    end
+    local setTimerEnabled=ui.parkourSwitch(page,"AutoTimer",246,function(value)
+        ui.savePreference("autoTimer",value)
+        autoTimer=value
+        ui.autoTimerEnabled=value
+        resetSource()
     end)
     connect(playerGui.DescendantAdded,function(obj)
-        if autoTimer and (obj:IsA("TextLabel") or obj:IsA("TextButton")) and not obj:IsDescendantOf(gui) then
+        if autoTimer and not early and (obj:IsA("TextLabel") or obj:IsA("TextButton")) and not obj:IsDescendantOf(gui) then
             -- O nome e os pais podem ser configurados depois de Parent.
             newLabels[obj]=0
         end
@@ -11859,7 +11859,6 @@ function ui.setupAutoTimer(page,onTimerStarted)
     local function tryStart(value,now)
         local attempt=pendingStart
         if not attempt or now<attempt.nextTry then return end
-        if messageCycle and messageCycle.attempt==attempt then messageCycle.consumed=true end
         if not attempt.character or player.Character~=attempt.character then
             pendingStart=nil
             timerStatus.Text="Timer cancelado • Personagem alterado"
@@ -11887,42 +11886,55 @@ function ui.setupAutoTimer(page,onTimerStarted)
         end
         timerStatus.Text="Timer "..tostring(value).."s | "..(ok and "Iniciado" or reason or "Não iniciou")
     end
-    local function receiveCommand(text,id)
-        if not early or not autoTimer or closed or not gui.Parent or type(text)~="string" then return end
-        if id and id~="" and id==lastMessageId then return end
-        -- O prefixo deve ter exatamente um caractere, mesmo em UTF-8.
-        local token,digits=text:lower():match("^%s*(%S+)%s+(%d+)%s*$")
-        if not token then return end
-        local prefix=token:match("^(.+)cd$") or token:match("^(.+)countdown$")
-        if not prefix or utf8.len(prefix)~=1 then return end
-        local value=tonumber(digits)
-        if not value or value<=0 or value==math.huge then return end
-        if id and id~="" then lastMessageId=id end
+    local function receiveHint(kind,value)
+        if not autoTimer or not early or closed or not gui.Parent then return end
+        if type(kind)=="table" then kind,value=kind[1],kind[2] end
+        if kind~="Countdown" or type(value)~="number" or not (value>=4 and value<math.huge) then return end
         local now=os.clock()
-        if timerValue or (messageCycle and now<=messageCycle.expires) then return end
+        if pendingStart or now<hintUntil then return end
+        hintUntil=now+value
         local due=now+delayMs/1000
-        local attempt={deadline=due+RETRY_WINDOW,nextTry=due,character=player.Character}
-        messageCycle={seconds=value,attempt=attempt,expires=due+3}
-        pendingStart=attempt
-        timerStatus.Text="Mensagem recebida • "..delayMs.." ms"
+        pendingStart={seconds=value,deadline=due+RETRY_WINDOW,nextTry=due,character=player.Character}
+        timerStatus.Text="Countdown recebido • "..delayMs.." ms"
         if delayMs==0 then tryStart(value,now) end
     end
-    local chatOK,received=pcall(function() return game:GetService("TextChatService").MessageReceived end)
-    if chatOK and received then
-        connect(received,function(msg)
-            if not autoTimer or not early or msg.Status~=Enum.TextChatMessageStatus.Success then return end
-            local channel=msg.TextChannel
-            if not channel or channel.Name~="RBXGeneral" then return end
-            receiveCommand(msg.Text,msg.MessageId)
-        end)
+    local storage=game:GetService("ReplicatedStorage")
+    local hint,hintConnection
+    local function bindHint()
+        local client=storage:FindFirstChild("HDAminClient")
+        local signals=client and client:FindFirstChild("Signals")
+        local target=signals and signals:FindFirstChild("Hint")
+        if target==hint then return end
+        if hintConnection then
+            hintConnection:Disconnect()
+            local index=table.find(connections,hintConnection)
+            if index then table.remove(connections,index) end
+            hintConnection=nil
+        end
+        hint=target
+        if hint and hint:IsA("RemoteEvent") then
+            hintConnection=connect(hint.OnClientEvent,receiveHint)
+        elseif hint and hint:IsA("BindableEvent") then
+            hintConnection=connect(hint.Event,receiveHint)
+        end
     end
+    connect(storage.DescendantAdded,function(obj)
+        if obj.Name=="Hint" or obj.Name=="Signals" or obj.Name=="HDAminClient" then bindHint() end
+    end)
+    connect(storage.DescendantRemoving,function(obj)
+        if hint and (obj==hint or hint:IsDescendantOf(obj)) then
+            task.defer(function() if not closed and gui.Parent then bindHint() end end)
+        end
+    end)
+    bindHint()
     local function checkTimer()
         if not autoTimer or closed or not gui.Parent then return end
         local now=os.clock()
-        if messageCycle and now>messageCycle.expires then
-            messageCycle,pendingStart=nil,nil
+        if early then
+            if pendingStart then tryStart(pendingStart.seconds,now) end
+            return
         end
-        if now<nextTimerCheck and not (messageCycle and pendingStart) then return end
+        if now<nextTimerCheck then return end
         nextTimerCheck=now+0.05
         for obj,due in pairs(newLabels) do
             if now>=due then
@@ -11933,10 +11945,6 @@ function ui.setupAutoTimer(page,onTimerStarted)
         end
         local value,baseline=sampleTimer()
         if not value or value<=0 then
-            if messageCycle and not timerValue then
-                tryStart(messageCycle.seconds,now)
-                return
-            end
             -- Uma troca breve de interface não rearma uma contagem em curso.
             -- O zero explícito, por outro lado, encerra o ciclo imediatamente.
             if not value and lastSeen and now-lastSeen<DISPLAY_GAP then return end
@@ -11947,16 +11955,7 @@ function ui.setupAutoTimer(page,onTimerStarted)
         local started=(not timerValue or value>timerValue) and (not baseline or value>baseline)
         timerValue,lastSeen=value,now
         if started then
-            -- A primeira contagem confirma a mensagem. Nunca iniciar duas vezes.
-            if messageCycle and value<=messageCycle.seconds then
-                if pendingStart and not messageCycle.consumed then
-                    pendingStart.nextTry=now
-                    pendingStart.deadline=now+RETRY_WINDOW
-                end
-            else
-                pendingStart={deadline=now+RETRY_WINDOW,nextTry=now,character=player.Character}
-            end
-            messageCycle=nil
+            pendingStart={deadline=now+RETRY_WINDOW,nextTry=now,character=player.Character}
         end
         tryStart(value,now)
     end
