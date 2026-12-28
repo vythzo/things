@@ -9829,7 +9829,7 @@ do
     dropdown.Visible=false
     local aimList=Instance.new("UIListLayout",dropdown)
     aimList.Padding=UDim.new(0,4)
-    for _,partName in ipairs({"Head","HumanoidRootPart","UpperTorso","LowerTorso","Torso"}) do
+    for _,partName in ipairs({"Head","Torso","UpperTorso","LowerTorso"}) do
         local choice=button(dropdown,partName)
         choice.Size=UDim2.new(1,0,0,27)
         on(choice.MouseButton1Click,function()
