@@ -9861,7 +9861,7 @@ do
     -- [JM-DOC] Hitbox usa os mesmos componentes e a mesma janela do Aimbot.
     do
         local HitboxPage=CombatScroll("HitboxSection")
-        local options=card(1,"Hitbox",nil,HitboxPage)
+        local options=card(1,"Mukaz Expander",nil,HitboxPage)
         options.Name="HitboxOptions"
         local switch=toggle(options,"Hitbox","Ativar Hitbox")
         switch.Name="HitboxSwitch"
@@ -10425,7 +10425,7 @@ do
             HitboxHint.Text=help
         end
         local aimTab=button(mainHeading,"Aimbot",true)
-        local HitboxTab=button(mainHeading,"Muka'z Expander",true)
+        local HitboxTab=button(mainHeading,"Hitbox",true)
         aimTab.Name="AimbotTab"
         HitboxTab.Name="HitboxTab"
         aimTab.Position=UDim2.fromOffset(4,4)
