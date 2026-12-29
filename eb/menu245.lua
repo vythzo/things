@@ -5380,7 +5380,7 @@ do
             m.sections[key]={}
             return m.sections[key]
         end
-        local split=key=="Optimization" and 80 or key=="Exercicios" and 182 or key=="Parkour" and 68 or key=="Parkours" and 240 or (key=="Settings" or key=="Combat" or key=="Volvers") and 286 or 126
+        local split=key=="Optimization" and 80 or key=="Exercicios" and 150 or key=="Parkour" and 68 or key=="Parkours" and 240 or (key=="Settings" or key=="Combat" or key=="Volvers") and 286 or 126
         local sections={}
         for i=1,2 do
             local y=i==1 and 0 or split
@@ -13931,6 +13931,7 @@ do
     local delayMs, count, generation, sequence = ui.preferences.exerciseDelay, 0, 0, 0
     local exerciseLimit=ui.preferences.exerciseLimit
     local autoActivate,activation=false,nil
+    local runningScreen
     local nextStopAt=0
     local actualCount=nil
     local counterSource=nil
@@ -13950,15 +13951,15 @@ do
     local function corner(obj,n)
         create("UICorner",obj,{CornerRadius=UDim.new(0,n)})
     end
-    ui.surface(exercisePage,0,0,464,174,nil,10,true)
-    ui.surface(exercisePage,0,182,464,104,nil,10,true)
+    ui.surface(exercisePage,0,0,464,142,nil,10,true)
+    ui.surface(exercisePage,0,150,464,104,nil,10,true)
     label("Auto Exercício",14,7,320,25,15,nil,exercisePage)
-    label("Quantidade",14,188,260,24,13,nil,exercisePage)
-    local exerciseProgress=label("",282,188,168,24,12,muted,exercisePage)
+    label("Quantidade",14,156,260,24,13,nil,exercisePage)
+    local exerciseProgress=label("",282,156,168,24,12,muted,exercisePage)
     exerciseProgress.Visible=false
     exerciseProgress.TextXAlignment=Enum.TextXAlignment.Right
     local stepper=create("Frame",exercisePage,{
-        Position=UDim2.fromOffset(14,216),Size=UDim2.fromOffset(436,42),
+        Position=UDim2.fromOffset(14,184),Size=UDim2.fromOffset(436,42),
         BackgroundColor3=Color3.fromRGB(34,34,34),BackgroundTransparency=0.24,BorderSizePixel=0
     })
     corner(stepper,9)
@@ -13972,7 +13973,7 @@ do
     corner(limitBox,7)
     local limitStroke=create("UIStroke",stepper,{Color=Color3.fromRGB(68,68,68),Thickness=1,Transparency=0.65,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
     local goalTrack=create("Frame",exercisePage,{
-        Position=UDim2.fromOffset(14,270),Size=UDim2.fromOffset(436,4),
+        Position=UDim2.fromOffset(14,238),Size=UDim2.fromOffset(436,4),
         BackgroundColor3=Color3.fromRGB(48,48,48),BackgroundTransparency=0.24,BorderSizePixel=0
     })
     corner(goalTrack,2)
@@ -13984,24 +13985,24 @@ do
     local knob=create("Frame",toggle,{Position=UDim2.fromOffset(3,3),Size=UDim2.fromOffset(17,17),BackgroundColor3=C.text,BorderSizePixel=0})
     corner(knob,9)
     toggle.Name="AutoExercise"
-    local startLabel=label("Auto ativar",14,37,320,25,13,nil,exercisePage)
+    local startLabel=label("Iniciar / parar exercício",14,37,320,25,13,nil,exercisePage)
     local startToggle=create("TextButton",exercisePage,{Name="AutoActivateExercise",Text="",Position=UDim2.fromOffset(408,38),Size=UDim2.fromOffset(42,23),BackgroundColor3=C.surface,BorderSizePixel=0,AutoButtonColor=false,Modal=false})
     corner(startToggle,12)
     local startKnob=create("Frame",startToggle,{Position=UDim2.fromOffset(3,3),Size=UDim2.fromOffset(17,17),BackgroundColor3=C.text,BorderSizePixel=0})
     corner(startKnob,9)
-    label("Tempo de resposta",14,99,176,18,12,muted,exercisePage)
-    local delayLabel=label(tostring(delayMs).." ms",362,99,88,18,12,nil,exercisePage)
+    label("Tempo de resposta",14,67,176,18,12,muted,exercisePage)
+    local delayLabel=label(tostring(delayMs).." ms",362,67,88,18,12,nil,exercisePage)
     delayLabel.TextXAlignment=Enum.TextXAlignment.Right
-    local sliderArea=create("Frame",exercisePage,{Position=UDim2.fromOffset(14,117),Size=UDim2.fromOffset(436,26),BackgroundTransparency=1,Active=true})
+    local sliderArea=create("Frame",exercisePage,{Position=UDim2.fromOffset(14,85),Size=UDim2.fromOffset(436,26),BackgroundTransparency=1,Active=true})
     local sliderTrack=create("Frame",sliderArea,{Position=UDim2.new(0,6,0.5,-2),Size=UDim2.new(1,-12,0,4),BackgroundColor3=C.surface,BorderSizePixel=0})
     corner(sliderTrack,2)
     local sliderFill=create("Frame",sliderTrack,{Size=UDim2.new(delayMs/2000,0,1,0),BackgroundColor3=C.text,BorderSizePixel=0})
     corner(sliderFill,2)
     local sliderKnob=create("Frame",sliderTrack,{AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.new(delayMs/2000,0,0.5,0),Size=UDim2.fromOffset(12,12),BackgroundColor3=C.text,BorderSizePixel=0,ZIndex=3})
     corner(sliderKnob,6)
-    create("Frame",exercisePage,{Position=UDim2.fromOffset(14,143),Size=UDim2.fromOffset(436,1),BackgroundColor3=C.line,BorderSizePixel=0})
-    local qstatus=label(allowed and "" or "Disponível apenas no mapa EB",14,147,294,22,11,muted,exercisePage)
-    local countLabel=label("",310,147,140,22,11,muted,exercisePage)
+    create("Frame",exercisePage,{Position=UDim2.fromOffset(14,111),Size=UDim2.fromOffset(436,1),BackgroundColor3=C.line,BorderSizePixel=0})
+    local qstatus=label(allowed and "" or "Disponível apenas no mapa EB",14,115,294,22,11,muted,exercisePage)
+    local countLabel=label("",310,115,140,22,11,muted,exercisePage)
     countLabel.Visible=false
     countLabel.TextXAlignment=Enum.TextXAlignment.Right
     -- [JM-DOC] Atualiza o texto de estado da interface de exercícios.
@@ -14015,15 +14016,16 @@ do
             ui.tween(toggle,0.18,{BackgroundColor3=enabled and C.text or C.surface},"qteToggle")
             ui.tween(knob,0.18,{Position=target,BackgroundColor3=enabled and C.bg or C.text},"qteKnob")
         end
-        if ui.qteState~=enabled or ui.qteAutoActivate~=autoActivate then
+        local exerciseOn=autoActivate or runningScreen~=nil
+        if ui.qteAutoActivate~=exerciseOn then
             startToggle.Active=allowed
             startToggle.Interactable=allowed
             startToggle.BackgroundTransparency=allowed and 0 or 0.45
             startLabel.TextColor3=allowed and C.text or muted
             startKnob.BackgroundTransparency=allowed and 0 or 0.6
-            ui.tween(startToggle,0.18,{BackgroundColor3=autoActivate and C.text or C.surface},"autoStartToggle")
-            ui.tween(startKnob,0.18,{Position=UDim2.fromOffset(autoActivate and 22 or 3,3),BackgroundColor3=autoActivate and C.bg or C.text},"autoStartKnob")
-            ui.qteAutoActivate=autoActivate
+            ui.tween(startToggle,0.18,{BackgroundColor3=exerciseOn and C.text or C.surface},"autoStartToggle")
+            ui.tween(startKnob,0.18,{Position=UDim2.fromOffset(exerciseOn and 22 or 3,3),BackgroundColor3=exerciseOn and C.bg or C.text},"autoStartKnob")
+            ui.qteAutoActivate=exerciseOn
         end
         ui.qteState=enabled
         delayLabel.Text=tostring(delayMs).." ms"
@@ -14048,7 +14050,7 @@ do
             b.Active=available
             b.TextTransparency=available and 0 or 0.55
         end
-        ui.art.navText.Exercicios.Text=(enabled or autoActivate) and "Exercícios •" or "Exercícios"
+        ui.art.navText.Exercicios.Text=(enabled or exerciseOn) and "Exercícios •" or "Exercícios"
         toggle.Active=allowed
     end
     -- [JM-DOC] Valida e atualiza o valor do atraso configurado.
@@ -14123,9 +14125,7 @@ do
         if not ok or result==false then return false,"Comando não aceito" end
         return true
     end
-    local function visible(obj)
-        if not obj or not obj:IsDescendantOf(playerGui) or not obj:IsA("GuiObject") then return false end
-        if obj.AbsoluteSize.X<=0 or obj.AbsoluteSize.Y<=0 then return false end
+    local function shown(obj)
         local p=obj
         while p and p~=playerGui do
             if p:IsA("GuiObject") and not p.Visible then return false end
@@ -14133,6 +14133,14 @@ do
             p=p.Parent
         end
         return p==playerGui
+    end
+    local function visible(obj)
+        return obj and obj:IsA("GuiObject") and obj.AbsoluteSize.X>0 and obj.AbsoluteSize.Y>0 and shown(obj)
+    end
+    local function visiblePromptKey(obj)
+        local text=obj:FindFirstChild("TextLabel")
+        local key=text and text:IsA("TextLabel") and text.Text:match("^%s*([QE])%s*$")
+        if key and visible(obj) and visible(text) and text.TextTransparency<1 then return key end
     end
     local function register(obj)
         if obj.Name~="InputTemplate" or not obj:IsA("ImageButton") or prompts[obj] then return end
@@ -14417,10 +14425,32 @@ do
         if autoActivate then setAutoActivate(false) end
         if enabled then setEnabled(false) end
     end
-    -- Desativar também funciona para uma atividade iniciada pelo próprio jogo.
-    -- Só o botão explícito pede a parada ao servidor.
+    -- Um exercício aberto pelo jogo também pode ser encerrado pelo switch.
+    -- Entre duas teclas, a mesma tela visível continua representando a atividade.
+    local function activeExerciseScreen()
+        local target=findScreen()
+        if not target or not shown(target) or os.clock()<nextStopAt then return nil end
+        if target==runningScreen then return target end
+        for _,obj in ipairs(target:GetChildren()) do
+            if obj.Name=="InputTemplate" and obj:IsA("ImageButton") and visiblePromptKey(obj) then
+                return target
+            end
+        end
+    end
+    local function syncExerciseSwitch()
+        local target=activeExerciseScreen()
+        if target==runningScreen then return end
+        runningScreen=target
+        if not target and autoActivate and not activation then
+            setAutoActivate(false)
+        else
+            refresh()
+        end
+    end
+    -- Só uma ação explícita no switch solicita a parada ao jogo.
     local function stopExercise()
         if not alive or not allowed then return end
+        local pendingOnly=activation and activation.step=="pending" and not runningScreen
         disableQTE()
         activation=nil
         releaseHeld()
@@ -14429,6 +14459,10 @@ do
         actualCount=nil
         nextCounterSearch=0
         refresh()
+        if pendingOnly then
+            setStatusQTE("Início cancelado")
+            return
+        end
         local now=os.clock()
         if now<nextStopAt then return end
         local event=exerciseEvent()
@@ -14436,7 +14470,6 @@ do
             setStatusQTE("Parada indisponível • Evento ausente")
             return
         end
-        nextStopAt=now+0.5
         local ok,err=pcall(function()
             event:FireServer("Stop")
         end)
@@ -14445,14 +14478,11 @@ do
             setStatusQTE("Falha ao solicitar parada")
             return
         end
+        nextStopAt=now+0.5
+        runningScreen=nil
+        refresh()
         setStatusQTE("Parada solicitada")
     end
-    local stopButton=button("Desativar",14,67,436,27,stopExercise,false,exercisePage)
-    stopButton.Name="StopExercise"
-    stopButton.Active=allowed
-    stopButton.Interactable=allowed
-    stopButton.TextColor3=allowed and Color3.fromRGB(255,175,175) or muted
-    stopButton.BackgroundColor3=Color3.fromRGB(65,39,42)
     shutdownQTE=function()
         alive=false
         enabled=false
@@ -14462,7 +14492,15 @@ do
         disconnectScreen()
     end
     connect(toggle.Activated,function() setEnabled(not enabled) end)
-    connect(startToggle.Activated,function() setAutoActivate(not autoActivate) end)
+    connect(startToggle.Activated,function()
+        if not alive or not allowed then return end
+        syncExerciseSwitch()
+        if autoActivate or runningScreen then
+            stopExercise()
+        else
+            setAutoActivate(true)
+        end
+    end)
     local sliderDragging=false
     -- [JM-DOC] Converte a posição do ponteiro em um valor do slider.
     local function updateSlider(x)
@@ -14493,6 +14531,9 @@ do
     end
     pollExercise=function(launchOnly)
         if (enabled or autoActivate) and (mode~="idle" or exporting) then disableQTE() end
+        if allowed and (exercisePage.Visible or autoActivate or runningScreen) then syncExerciseSwitch() end
+        -- Uma nova ativação espera a tela da parada anterior sair antes de confirmar o QTE.
+        if activation and os.clock()<nextStopAt then return 0.15 end
         if enabled then
             local value,reason=readExerciseCounter()
             actualCount=value
@@ -14505,9 +14546,8 @@ do
             local selected,record,selectedKey=nil,nil,nil
             local t=os.clock()
             for obj,p in pairs(prompts) do
-                local text=obj:FindFirstChild("TextLabel")
-                local key=text and text:IsA("TextLabel") and text.Text:match("^%s*([QE])%s*$") or nil
-                if key and visible(obj) and visible(text) and text.TextTransparency<1 then
+                local key=visiblePromptKey(obj)
+                if key then
                     if p.key~=key then p.key=key p.first=nil p.done=false p.retryAt=nil p.warned=nil end
                     p.first=p.first or t
                     if not record or p.seq>record.seq then selected,record,selectedKey=obj,p,key end
