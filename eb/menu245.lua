@@ -93,9 +93,10 @@ ui.sessionStarted=os.clock()
 -- [JM-DOC] =============================================================
 do
     local path="Jamerson_Menu_Preferences.json"
-    local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoTimerMessage=false,autoTimerDelayMs=0,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseDelay=140,exerciseLimit=0,CombatAimbot=false,CombatNearest=false,CombatIgnoreTeam=false,CombatNearestKey="",CombatIgnoreTeamKey="",CombatClearSight=true,CombatOverlay=false,CombatMode="Hold",CombatKey="MouseButton2",CombatPart="Head",CombatMaxRange=500,CombatTrackingTenths=6,CombatSwitchDelayTenths=5,CombatSelectedUserId="",CombatAimToggleKey="",CombatOverlayToggleKey="",CombatPickKey="",CombatHitboxSize=10,CombatHitboxPart="HumanoidRootPart",CombatHitboxVisuals=true,CombatHitboxToggleKey="",CombatHitboxPanelKey="KeypadMultiply",
+    local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoTimerMessage=false,autoTimerDelayMs=0,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseType="Polichinelos",exerciseDelay=140,exerciseLimit=0,CombatAimbot=false,CombatNearest=false,CombatIgnoreTeam=false,CombatNearestKey="",CombatIgnoreTeamKey="",CombatClearSight=true,CombatOverlay=false,CombatMode="Hold",CombatKey="MouseButton2",CombatPart="Head",CombatMaxRange=500,CombatTrackingTenths=6,CombatSwitchDelayTenths=5,CombatSelectedUserId="",CombatAimToggleKey="",CombatOverlayToggleKey="",CombatPickKey="",CombatHitboxSize=10,CombatHitboxPart="HumanoidRootPart",CombatHitboxVisuals=true,CombatHitboxToggleKey="",CombatHitboxPanelKey="KeypadMultiply",
         CombatHitboxHeadSize=4,CombatHitboxColor="6EE1FF",CombatHitboxColorKey="",CombatHitboxEnabled=false,CombatHitboxUserId="",CombatHitboxPage=false,
         CombatHitboxIndividual=false,CombatHitboxIndividualKey="",CombatHitboxPlayersKey="",CombatHitboxNextKey="",CombatHitboxAllKey="",CombatHitboxVisualsKey="",CombatHitboxPartKey=""}
+    ui.exerciseTypes={"Polichinelos","Flexões","BarraFixa"}
     ui.HitboxParts={"Head","HumanoidRootPart"}
     ui.hitboxSizeLimits={Head=6.3,HumanoidRootPart=10}
     -- Estas preferências podem ser restauradas sem alterar os recursos de jogo.
@@ -120,6 +121,7 @@ do
     local function normalize(key,value)
         local default=defaults[key]
         if type(value)~=type(default) then return default end
+        if key=="exerciseType" and not table.find(ui.exerciseTypes,value) then return default end
         if key=="CombatHitboxColor" and not value:match("^%x%x%x%x%x%x$") then return default end
         if key=="CombatHitboxPart" and not table.find(ui.HitboxParts,value) then return default end
         if type(default)=="number" then
@@ -5380,7 +5382,7 @@ do
             m.sections[key]={}
             return m.sections[key]
         end
-        local split=key=="Optimization" and 80 or key=="Exercicios" and 150 or key=="Parkour" and 68 or key=="Parkours" and 240 or (key=="Settings" or key=="Combat" or key=="Volvers") and 286 or 126
+        local split=key=="Optimization" and 80 or key=="Exercicios" and 182 or key=="Parkour" and 68 or key=="Parkours" and 240 or (key=="Settings" or key=="Combat" or key=="Volvers") and 286 or 126
         local sections={}
         for i=1,2 do
             local y=i==1 and 0 or split
@@ -13951,15 +13953,15 @@ do
     local function corner(obj,n)
         create("UICorner",obj,{CornerRadius=UDim.new(0,n)})
     end
-    ui.surface(exercisePage,0,0,464,142,nil,10,true)
-    ui.surface(exercisePage,0,150,464,104,nil,10,true)
+    ui.surface(exercisePage,0,0,464,174,nil,10,true)
+    ui.surface(exercisePage,0,182,464,104,nil,10,true)
     label("Auto Exercício",14,7,320,25,15,nil,exercisePage)
-    label("Quantidade",14,156,260,24,13,nil,exercisePage)
-    local exerciseProgress=label("",282,156,168,24,12,muted,exercisePage)
+    label("Quantidade",14,188,260,24,13,nil,exercisePage)
+    local exerciseProgress=label("",282,188,168,24,12,muted,exercisePage)
     exerciseProgress.Visible=false
     exerciseProgress.TextXAlignment=Enum.TextXAlignment.Right
     local stepper=create("Frame",exercisePage,{
-        Position=UDim2.fromOffset(14,184),Size=UDim2.fromOffset(436,42),
+        Position=UDim2.fromOffset(14,216),Size=UDim2.fromOffset(436,42),
         BackgroundColor3=Color3.fromRGB(34,34,34),BackgroundTransparency=0.24,BorderSizePixel=0
     })
     corner(stepper,9)
@@ -13973,7 +13975,7 @@ do
     corner(limitBox,7)
     local limitStroke=create("UIStroke",stepper,{Color=Color3.fromRGB(68,68,68),Thickness=1,Transparency=0.65,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
     local goalTrack=create("Frame",exercisePage,{
-        Position=UDim2.fromOffset(14,238),Size=UDim2.fromOffset(436,4),
+        Position=UDim2.fromOffset(14,270),Size=UDim2.fromOffset(436,4),
         BackgroundColor3=Color3.fromRGB(48,48,48),BackgroundTransparency=0.24,BorderSizePixel=0
     })
     corner(goalTrack,2)
@@ -13990,19 +13992,51 @@ do
     corner(startToggle,12)
     local startKnob=create("Frame",startToggle,{Position=UDim2.fromOffset(3,3),Size=UDim2.fromOffset(17,17),BackgroundColor3=C.text,BorderSizePixel=0})
     corner(startKnob,9)
-    label("Tempo de resposta",14,67,176,18,12,muted,exercisePage)
-    local delayLabel=label(tostring(delayMs).." ms",362,67,88,18,12,nil,exercisePage)
+    do
+        local names={Polichinelos="Polichinelos",["Flexões"]="Flexão",BarraFixa="Barra fixa"}
+        local list=create("Frame",exercisePage,{
+            Name="ExerciseTypeList",Position=UDim2.fromOffset(14,94),Size=UDim2.fromOffset(436,78),
+            BackgroundColor3=C.surface,BorderSizePixel=0,ZIndex=6,Active=true,Visible=false
+        })
+        corner(list,7)
+        local selector
+        local rows={}
+        local function show(open)
+            local selected=ui.preferences.exerciseType
+            list.Visible=open
+            selector.Text="Modalidade: "..names[selected]..(open and "  ▲" or "  ▼")
+            for id,row in pairs(rows) do
+                row.Text=names[id]..(id==selected and "  ✓" or "")
+            end
+        end
+        selector=button("",14,66,436,26,function() show(not list.Visible) end,false,exercisePage)
+        selector.Name="ExerciseTypeDropdown"
+        for i,id in ipairs(ui.exerciseTypes) do
+            local row=button(names[id],3,3+(i-1)*24,430,24,function()
+                ui.savePreference("exerciseType",id)
+                show(false)
+            end,false,list)
+            row.ZIndex=7
+            rows[id]=row
+        end
+        show(false)
+        connect(exercisePage:GetPropertyChangedSignal("Visible"),function()
+            if not exercisePage.Visible then show(false) end
+        end)
+    end
+    label("Tempo de resposta",14,99,176,18,12,muted,exercisePage)
+    local delayLabel=label(tostring(delayMs).." ms",362,99,88,18,12,nil,exercisePage)
     delayLabel.TextXAlignment=Enum.TextXAlignment.Right
-    local sliderArea=create("Frame",exercisePage,{Position=UDim2.fromOffset(14,85),Size=UDim2.fromOffset(436,26),BackgroundTransparency=1,Active=true})
+    local sliderArea=create("Frame",exercisePage,{Position=UDim2.fromOffset(14,117),Size=UDim2.fromOffset(436,26),BackgroundTransparency=1,Active=true})
     local sliderTrack=create("Frame",sliderArea,{Position=UDim2.new(0,6,0.5,-2),Size=UDim2.new(1,-12,0,4),BackgroundColor3=C.surface,BorderSizePixel=0})
     corner(sliderTrack,2)
     local sliderFill=create("Frame",sliderTrack,{Size=UDim2.new(delayMs/2000,0,1,0),BackgroundColor3=C.text,BorderSizePixel=0})
     corner(sliderFill,2)
     local sliderKnob=create("Frame",sliderTrack,{AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.new(delayMs/2000,0,0.5,0),Size=UDim2.fromOffset(12,12),BackgroundColor3=C.text,BorderSizePixel=0,ZIndex=3})
     corner(sliderKnob,6)
-    create("Frame",exercisePage,{Position=UDim2.fromOffset(14,111),Size=UDim2.fromOffset(436,1),BackgroundColor3=C.line,BorderSizePixel=0})
-    local qstatus=label(allowed and "" or "Disponível apenas no mapa EB",14,115,294,22,11,muted,exercisePage)
-    local countLabel=label("",310,115,140,22,11,muted,exercisePage)
+    create("Frame",exercisePage,{Position=UDim2.fromOffset(14,143),Size=UDim2.fromOffset(436,1),BackgroundColor3=C.line,BorderSizePixel=0})
+    local qstatus=label(allowed and "" or "Disponível apenas no mapa EB",14,147,294,22,11,muted,exercisePage)
+    local countLabel=label("",310,147,140,22,11,muted,exercisePage)
     countLabel.Visible=false
     countLabel.TextXAlignment=Enum.TextXAlignment.Right
     -- [JM-DOC] Atualiza o texto de estado da interface de exercícios.
@@ -14172,7 +14206,8 @@ do
     end
     local function isExerciseName(key)
         return key=="polichinelos" or key=="polichinelo" or key=="flexoes" or key=="flexao"
-            or key=="barras" or key=="barra" or key=="jumpingjacks" or key=="pushups" or key=="pullups"
+            or key=="barras" or key=="barra" or key=="barrafixa" or key=="barrasfixas"
+            or key=="jumpingjacks" or key=="pushups" or key=="pullups"
     end
     local function exerciseEvent()
         local remotes=game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
@@ -14183,7 +14218,7 @@ do
     -- A confirmação continua dependendo de uma entrada visível do QTE.
     local pollExercise
     local function beginActivation()
-        local a={step="pending",deadline=os.clock()+5,scanAt=0}
+        local a={step="pending",exerciseType=ui.preferences.exerciseType,deadline=os.clock()+5,scanAt=0}
         activation=a
         task.defer(function()
             if alive and autoActivate and activation==a and a.step=="pending" and gui.Parent then
@@ -14216,7 +14251,7 @@ do
         a.busy=true
         a.step="sent"
         local ok,err=pcall(function()
-            event:FireServer("Start","Polichinelos")
+            event:FireServer("Start",a.exerciseType)
         end)
         a.busy=false
         if activation~=a then return end
