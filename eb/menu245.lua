@@ -14002,7 +14002,7 @@ do
         local function show(open)
             local selected=ui.preferences.exerciseType
             list.Visible=open
-            selector.Text="Modalidade: "..names[selected]..(open and "  ▲" or "  ▼")
+            selector.Text=names[selected]..(open and "  ▲" or "  ▼")
             for id,row in pairs(rows) do
                 row.Text=names[id]..(id==selected and "  ✓" or "")
             end
