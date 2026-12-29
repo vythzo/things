@@ -13755,8 +13755,8 @@ do
         end
         return nil
     end
-    label("Verificar Volver's",14,7,380,25,15,nil,page)
-    label("Exclamação separada",14,38,380,25,15,nil,page)
+    label("Verificar Volver's",14,9,380,23,12,nil,page)
+    label("Exclamação separada",14,39,380,23,12,nil,page)
     -- [JM-DOC] Cria o switch do verificador.
     local function makeToggle(name,y)
         local toggle=Instance.new("TextButton",page)
@@ -13779,18 +13779,18 @@ do
         ui.tween(button,0.18,{BackgroundColor3=value and C.text or C.surface},key.."Toggle")
         ui.tween(handle,0.18,{Position=UDim2.fromOffset(value and 22 or 3,3),BackgroundColor3=value and C.bg or C.text},key.."Knob")
     end
-    local correctCount=label("Corretos: 0",14,68,140,18,12,muted,page)
-    local warningCount=label("Suspeitos: 0",160,68,140,18,12,C.warning,page)
-    local incorrectCount=label("Incorretos: 0",310,68,140,18,12,muted,page)
-    ui.surface(page,14,93,436,1,C.line)
-    local logTitle=label("Últimos comandos",14,99,325,20,13,nil,page)
+    local correctCount=label("Corretos: 0",14,66,140,18,11,muted,page)
+    local warningCount=label("Suspeitos: 0",160,66,140,18,11,C.warning,page)
+    local incorrectCount=label("Incorretos: 0",310,66,140,18,11,muted,page)
+    ui.surface(page,14,89,436,1,C.line)
+    local logTitle=label("Últimos comandos",14,95,325,18,12,nil,page)
     logTitle.Font=Enum.Font.GothamBold
-    local logCount=label("0/30",365,99,85,20,10,muted,page)
+    local logCount=label("0/30",365,95,85,18,10,muted,page)
     logCount.TextXAlignment=Enum.TextXAlignment.Right
     local list=Instance.new("ScrollingFrame",page)
     list.Name="VerifiedCommandsLog"
-    list.Position=UDim2.fromOffset(14,125)
-    list.Size=UDim2.fromOffset(436,147)
+    list.Position=UDim2.fromOffset(14,119)
+    list.Size=UDim2.fromOffset(436,153)
     list.BackgroundTransparency=1
     list.BorderSizePixel=0
     list.ScrollBarThickness=3
@@ -13822,17 +13822,17 @@ do
     local function appendLog(raw,sender,result,color)
         sequence+=1
         local atTop=list.CanvasPosition.Y<=3
-        local row=ui.surface(list,0,0,428,48,Color3.fromRGB(33,33,35),7)
+        local row=ui.surface(list,0,0,428,42,Color3.fromRGB(33,33,35),7)
         row.Name="VerifiedCommand"
-        row.Size=UDim2.new(1,-8,0,48)
+        row.Size=UDim2.new(1,-8,0,42)
         row.LayoutOrder=-sequence
         row.BackgroundTransparency=0.24
-        local name=label(sender,9,3,260,18,11,muted,row)
+        local name=label(sender,9,3,260,15,11,muted,row)
         name.RichText=false
-        local status=label(result:upper(),280,3,137,18,10,color,row)
+        local status=label(result:upper(),280,3,137,15,10,color,row)
         status.TextXAlignment=Enum.TextXAlignment.Right
         status.Font=Enum.Font.GothamBold
-        local command=label(raw,9,23,408,20,12,C.text,row)
+        local command=label(raw,9,20,408,18,11,C.text,row)
         command.RichText=false
         command.Font=Enum.Font.GothamMedium
         command.TextTruncate=Enum.TextTruncate.AtEnd
