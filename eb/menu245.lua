@@ -13936,8 +13936,6 @@ do
     local runningScreen
     local nextStopAt=0
     local actualCount=nil
-    local counterSource=nil
-    local counterCharacter=nil
     local counterReason="Aguardando contador do jogo"
     local backend, held, screen
     local screenConnections, prompts = {}, {}
@@ -14065,7 +14063,7 @@ do
         delayLabel.Text=tostring(delayMs).." ms"
         sliderFill.Size=UDim2.new(delayMs/2000,0,1,0)
         sliderKnob.Position=UDim2.new(delayMs/2000,0,0.5,0)
-        local hasCount=actualCount~=nil and actualCount>0
+        local hasCount=actualCount~=nil
         countLabel.Visible=hasCount
         exerciseProgress.Visible=hasCount
         if hasCount then
@@ -14280,93 +14278,22 @@ do
             if first and not raw:sub(last+1):find("%d") then n=raw:sub(first,last) end
         end
         local value=tonumber(n)
-        if value and value>=0 and value<=999999 then return value,named~=nil end
+        if value and value>=0 and value<=999999 then return value end
         return nil
     end
-    local function ownBillboard(bill,char)
-        if not bill:IsA("BillboardGui") or not bill.Enabled then return false end
-        local adornee=bill.Adornee
-        if adornee then
-            return adornee:IsDescendantOf(char)
-        end
-        return bill:IsDescendantOf(char)
-    end
-    local function visibleCounter(obj,bill)
-        local p=obj
-        while p and p~=bill do
-            if p:IsA("GuiObject") and not p.Visible then return false end
-            p=p.Parent
-        end
-        return p==bill and bill.Enabled
-    end
-    local function namedCounter(obj,bill)
-        local p=obj
-        while p do
-            local name=string.lower(p.Name)
-            if isExerciseName(activityKey(name)) or name:find("polichinel",1,true) or name:find("jumpingjack",1,true) or name:find("jumping_jack",1,true) or name:find("exercise",1,true) or name:find("repeti",1,true) or name:find("atividadefisica",1,true) then return true end
-            if p==bill then break end
-            p=p.Parent
-        end
-        return false
-    end
-    local nextCounterSearch=0
+    -- O título também pode ser numérico. Só Value, dentro da atividade, conta repetições.
     local function readExerciseCounter()
         local char=player.Character
-        if char~=counterCharacter then
-            counterCharacter=char
-            counterSource=nil
-            actualCount=nil
-            nextCounterSearch=0
-        end
         if not char then return nil,"Aguardando personagem" end
-        if counterSource then
-            local obj,bill=counterSource.obj,counterSource.bill
-            if obj.Parent and bill.Parent and ownBillboard(bill,char) and visibleCounter(obj,bill) then
-                local value=counterText(obj)
-                if value~=nil then return value end
-            end
-            counterSource=nil
-            nextCounterSearch=0
-        end
-        if os.clock()<nextCounterSearch then return nil,counterReason end
-        nextCounterSearch=os.clock()+0.35
-        local explicit,plain={},{}
-        local seen={}
-        local function inspect(bill)
-            if seen[bill] or not ownBillboard(bill,char) then return end
-            seen[bill]=true
-            local caption=false
-            local descendants=bill:GetDescendants()
-            for _,obj in ipairs(descendants) do
-                if obj:IsA("TextLabel") and visibleCounter(obj,bill) and isExerciseName(activityKey(obj.Text)) then
-                    caption=true
-                    break
-                end
-            end
-            for _,obj in ipairs(descendants) do
-                if (obj:IsA("TextLabel") or obj:IsA("TextButton")) and visibleCounter(obj,bill) then
-                    local value,tag=counterText(obj)
-                    if value~=nil then
-                        local entry={obj=obj,bill=bill,value=value}
-                        if tag or caption or namedCounter(obj,bill) then explicit[#explicit+1]=entry
-                        else plain[#plain+1]=entry end
-                    end
-                end
-            end
-        end
-        for _,obj in ipairs(char:GetDescendants()) do
-            if obj:IsA("BillboardGui") then inspect(obj) end
-        end
-        for _,obj in ipairs(playerGui:GetDescendants()) do
-            if obj:IsA("BillboardGui") then inspect(obj) end
-        end
-        if #explicit==1 then
-            counterSource=explicit[1]
-            return counterSource.value
-        end
-        if #explicit>1 or #plain>1 then return nil,"Mais de um contador possível" end
-        if #plain==1 then return nil,"Contador numérico não identificado" end
-        return nil,"Aguardando contador do jogo"
+        local head=char:FindFirstChild("Head")
+        local overhead=head and head:FindFirstChild("Overhead")
+        local activity=overhead and overhead:FindFirstChild("AtividadeFisica")
+        local container=activity and activity:FindFirstChild("Container")
+        local field=container and container:FindFirstChild("Value")
+        if not field then return nil,"Aguardando contador do exercício" end
+        local value=counterText(field)
+        if value==nil then return nil,"Aguardando quantidade em Value" end
+        return value
     end
     -- [JM-DOC] Alterna o estado do módulo de exercícios.
     local function setEnabled(value)
@@ -14377,9 +14304,7 @@ do
         generation=generation+1
         if value and not enabled then
             count=0
-            counterSource=nil
             actualCount=nil
-            nextCounterSearch=0
         end
         enabled=value
         ui.savePreference("autoExercise",enabled)
@@ -14490,9 +14415,7 @@ do
         activation=nil
         releaseHeld()
         disconnectScreen()
-        counterSource=nil
         actualCount=nil
-        nextCounterSearch=0
         refresh()
         if pendingOnly then
             setStatusQTE("Início cancelado")
@@ -14569,11 +14492,13 @@ do
         if allowed and (exercisePage.Visible or autoActivate or runningScreen) then syncExerciseSwitch() end
         -- Uma nova ativação espera a tela da parada anterior sair antes de confirmar o QTE.
         if activation and os.clock()<nextStopAt then return 0.15 end
-        if enabled then
+        if allowed and (enabled or exercisePage.Visible or autoActivate) then
             local value,reason=readExerciseCounter()
-            actualCount=value
             counterReason=reason or "Contador identificado"
-            refresh()
+            if actualCount~=value then
+                actualCount=value
+                refresh()
+            end
             checkExerciseLimit()
         end
         if enabled or activation then
