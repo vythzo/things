@@ -93,9 +93,10 @@ ui.sessionStarted=os.clock()
 -- [JM-DOC] =============================================================
 do
     local path="Jamerson_Menu_Preferences.json"
-    local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoTimerMessage=false,autoTimerDelayMs=0,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseDelay=140,exerciseLimit=0,CombatAimbot=false,CombatNearest=false,CombatIgnoreTeam=false,CombatNearestKey="",CombatIgnoreTeamKey="",CombatClearSight=true,CombatOverlay=false,CombatMode="Hold",CombatKey="MouseButton2",CombatPart="Head",CombatMaxRange=500,CombatTrackingTenths=6,CombatSwitchDelayTenths=5,CombatSelectedUserId="",CombatAimToggleKey="",CombatOverlayToggleKey="",CombatPickKey="",CombatHitboxSize=10,CombatHitboxPart="HumanoidRootPart",CombatHitboxVisuals=true,CombatHitboxToggleKey="",CombatHitboxPanelKey="KeypadMultiply",
+    local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoTimerMessage=false,autoTimerDelayMs=0,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseType="Polichinelos",exerciseDelay=140,exerciseLimit=0,CombatAimbot=false,CombatNearest=false,CombatIgnoreTeam=false,CombatNearestKey="",CombatIgnoreTeamKey="",CombatClearSight=true,CombatOverlay=false,CombatMode="Hold",CombatKey="MouseButton2",CombatPart="Head",CombatMaxRange=500,CombatTrackingTenths=6,CombatSwitchDelayTenths=5,CombatSelectedUserId="",CombatAimToggleKey="",CombatOverlayToggleKey="",CombatPickKey="",CombatHitboxSize=10,CombatHitboxPart="HumanoidRootPart",CombatHitboxVisuals=true,CombatHitboxToggleKey="",CombatHitboxPanelKey="KeypadMultiply",
         CombatHitboxHeadSize=4,CombatHitboxColor="6EE1FF",CombatHitboxColorKey="",CombatHitboxEnabled=false,CombatHitboxUserId="",CombatHitboxPage=false,
         CombatHitboxIndividual=false,CombatHitboxIndividualKey="",CombatHitboxPlayersKey="",CombatHitboxNextKey="",CombatHitboxAllKey="",CombatHitboxVisualsKey="",CombatHitboxPartKey=""}
+    ui.exerciseTypes={"Polichinelos","Flexões","BarraFixa"}
     ui.HitboxParts={"Head","HumanoidRootPart"}
     ui.hitboxSizeLimits={Head=6.3,HumanoidRootPart=10}
     -- Estas preferências podem ser restauradas sem alterar os recursos de jogo.
@@ -120,6 +121,7 @@ do
     local function normalize(key,value)
         local default=defaults[key]
         if type(value)~=type(default) then return default end
+        if key=="exerciseType" and not table.find(ui.exerciseTypes,value) then return default end
         if key=="CombatHitboxColor" and not value:match("^%x%x%x%x%x%x$") then return default end
         if key=="CombatHitboxPart" and not table.find(ui.HitboxParts,value) then return default end
         if type(default)=="number" then
@@ -5380,7 +5382,7 @@ do
             m.sections[key]={}
             return m.sections[key]
         end
-        local split=key=="Optimization" and 80 or key=="Exercicios" and 150 or key=="Parkour" and 68 or key=="Parkours" and 240 or (key=="Settings" or key=="Combat" or key=="Volvers") and 286 or 126
+        local split=key=="Optimization" and 80 or key=="Exercicios" and 182 or key=="Parkour" and 68 or key=="Parkours" and 240 or (key=="Settings" or key=="Combat" or key=="Volvers") and 286 or 126
         local sections={}
         for i=1,2 do
             local y=i==1 and 0 or split
@@ -13756,7 +13758,7 @@ do
         return nil
     end
     label("Verificar Volver's",14,7,380,25,15,nil,page)
-    label("Exclamação separada",14,38,380,25,15,nil,page)
+    label("Exclamação separada",14,37,380,25,13,nil,page)
     -- [JM-DOC] Cria o switch do verificador.
     local function makeToggle(name,y)
         local toggle=Instance.new("TextButton",page)
@@ -13779,18 +13781,18 @@ do
         ui.tween(button,0.18,{BackgroundColor3=value and C.text or C.surface},key.."Toggle")
         ui.tween(handle,0.18,{Position=UDim2.fromOffset(value and 22 or 3,3),BackgroundColor3=value and C.bg or C.text},key.."Knob")
     end
-    local correctCount=label("Corretos: 0",14,68,140,18,12,muted,page)
-    local warningCount=label("Suspeitos: 0",160,68,140,18,12,C.warning,page)
-    local incorrectCount=label("Incorretos: 0",310,68,140,18,12,muted,page)
-    ui.surface(page,14,93,436,1,C.line)
-    local logTitle=label("Últimos comandos",14,99,325,20,13,nil,page)
+    local correctCount=label("Corretos: 0",14,66,140,18,12,muted,page)
+    local warningCount=label("Suspeitos: 0",160,66,140,18,12,C.warning,page)
+    local incorrectCount=label("Incorretos: 0",310,66,140,18,12,muted,page)
+    ui.surface(page,14,89,436,1,C.line)
+    local logTitle=label("Últimos comandos",14,95,325,18,13,nil,page)
     logTitle.Font=Enum.Font.GothamBold
-    local logCount=label("0/30",365,99,85,20,10,muted,page)
+    local logCount=label("0/30",365,95,85,18,11,muted,page)
     logCount.TextXAlignment=Enum.TextXAlignment.Right
     local list=Instance.new("ScrollingFrame",page)
     list.Name="VerifiedCommandsLog"
-    list.Position=UDim2.fromOffset(14,125)
-    list.Size=UDim2.fromOffset(436,147)
+    list.Position=UDim2.fromOffset(14,119)
+    list.Size=UDim2.fromOffset(436,153)
     list.BackgroundTransparency=1
     list.BorderSizePixel=0
     list.ScrollBarThickness=3
@@ -13801,7 +13803,7 @@ do
     local layout=Instance.new("UIListLayout",list)
     layout.SortOrder=Enum.SortOrder.LayoutOrder
     layout.Padding=UDim.new(0,4)
-    local empty=label("Nenhum comando verificado.",0,0,425,28,11,muted,list)
+    local empty=label("Nenhum comando verificado.",0,0,425,28,12,muted,list)
     local enabled=false
     local chatAvailable=false
     local counts={good=0,bad=0,warning=0}
@@ -13822,17 +13824,17 @@ do
     local function appendLog(raw,sender,result,color)
         sequence+=1
         local atTop=list.CanvasPosition.Y<=3
-        local row=ui.surface(list,0,0,428,48,Color3.fromRGB(33,33,35),7)
+        local row=ui.surface(list,0,0,428,42,Color3.fromRGB(33,33,35),7)
         row.Name="VerifiedCommand"
-        row.Size=UDim2.new(1,-8,0,48)
+        row.Size=UDim2.new(1,-8,0,42)
         row.LayoutOrder=-sequence
         row.BackgroundTransparency=0.24
-        local name=label(sender,9,3,260,18,11,muted,row)
+        local name=label(sender,9,3,260,15,11,muted,row)
         name.RichText=false
-        local status=label(result:upper(),280,3,137,18,10,color,row)
+        local status=label(result:upper(),280,3,137,15,11,color,row)
         status.TextXAlignment=Enum.TextXAlignment.Right
         status.Font=Enum.Font.GothamBold
-        local command=label(raw,9,23,408,20,12,C.text,row)
+        local command=label(raw,9,20,408,18,12,C.text,row)
         command.RichText=false
         command.Font=Enum.Font.GothamMedium
         command.TextTruncate=Enum.TextTruncate.AtEnd
@@ -13934,8 +13936,6 @@ do
     local runningScreen
     local nextStopAt=0
     local actualCount=nil
-    local counterSource=nil
-    local counterCharacter=nil
     local counterReason="Aguardando contador do jogo"
     local backend, held, screen
     local screenConnections, prompts = {}, {}
@@ -13951,15 +13951,15 @@ do
     local function corner(obj,n)
         create("UICorner",obj,{CornerRadius=UDim.new(0,n)})
     end
-    ui.surface(exercisePage,0,0,464,142,nil,10,true)
-    ui.surface(exercisePage,0,150,464,104,nil,10,true)
+    ui.surface(exercisePage,0,0,464,174,nil,10,true)
+    ui.surface(exercisePage,0,182,464,104,nil,10,true)
     label("Auto Exercício",14,7,320,25,15,nil,exercisePage)
-    label("Quantidade",14,156,260,24,13,nil,exercisePage)
-    local exerciseProgress=label("",282,156,168,24,12,muted,exercisePage)
+    label("Quantidade",14,188,260,24,13,nil,exercisePage)
+    local exerciseProgress=label("",282,188,168,24,12,muted,exercisePage)
     exerciseProgress.Visible=false
     exerciseProgress.TextXAlignment=Enum.TextXAlignment.Right
     local stepper=create("Frame",exercisePage,{
-        Position=UDim2.fromOffset(14,184),Size=UDim2.fromOffset(436,42),
+        Position=UDim2.fromOffset(14,216),Size=UDim2.fromOffset(436,42),
         BackgroundColor3=Color3.fromRGB(34,34,34),BackgroundTransparency=0.24,BorderSizePixel=0
     })
     corner(stepper,9)
@@ -13973,7 +13973,7 @@ do
     corner(limitBox,7)
     local limitStroke=create("UIStroke",stepper,{Color=Color3.fromRGB(68,68,68),Thickness=1,Transparency=0.65,ApplyStrokeMode=Enum.ApplyStrokeMode.Border})
     local goalTrack=create("Frame",exercisePage,{
-        Position=UDim2.fromOffset(14,238),Size=UDim2.fromOffset(436,4),
+        Position=UDim2.fromOffset(14,270),Size=UDim2.fromOffset(436,4),
         BackgroundColor3=Color3.fromRGB(48,48,48),BackgroundTransparency=0.24,BorderSizePixel=0
     })
     corner(goalTrack,2)
@@ -13990,19 +13990,51 @@ do
     corner(startToggle,12)
     local startKnob=create("Frame",startToggle,{Position=UDim2.fromOffset(3,3),Size=UDim2.fromOffset(17,17),BackgroundColor3=C.text,BorderSizePixel=0})
     corner(startKnob,9)
-    label("Tempo de resposta",14,67,176,18,12,muted,exercisePage)
-    local delayLabel=label(tostring(delayMs).." ms",362,67,88,18,12,nil,exercisePage)
+    do
+        local names={Polichinelos="Polichinelos",["Flexões"]="Flexão",BarraFixa="Barra fixa"}
+        local list=create("Frame",exercisePage,{
+            Name="ExerciseTypeList",Position=UDim2.fromOffset(14,94),Size=UDim2.fromOffset(436,78),
+            BackgroundColor3=C.surface,BorderSizePixel=0,ZIndex=6,Active=true,Visible=false
+        })
+        corner(list,7)
+        local selector
+        local rows={}
+        local function show(open)
+            local selected=ui.preferences.exerciseType
+            list.Visible=open
+            selector.Text=names[selected]..(open and "  ▲" or "  ▼")
+            for id,row in pairs(rows) do
+                row.Text=names[id]..(id==selected and "  ✓" or "")
+            end
+        end
+        selector=button("",14,66,436,26,function() show(not list.Visible) end,false,exercisePage)
+        selector.Name="ExerciseTypeDropdown"
+        for i,id in ipairs(ui.exerciseTypes) do
+            local row=button(names[id],3,3+(i-1)*24,430,24,function()
+                ui.savePreference("exerciseType",id)
+                show(false)
+            end,false,list)
+            row.ZIndex=7
+            rows[id]=row
+        end
+        show(false)
+        connect(exercisePage:GetPropertyChangedSignal("Visible"),function()
+            if not exercisePage.Visible then show(false) end
+        end)
+    end
+    label("Tempo de resposta",14,99,176,18,12,muted,exercisePage)
+    local delayLabel=label(tostring(delayMs).." ms",362,99,88,18,12,nil,exercisePage)
     delayLabel.TextXAlignment=Enum.TextXAlignment.Right
-    local sliderArea=create("Frame",exercisePage,{Position=UDim2.fromOffset(14,85),Size=UDim2.fromOffset(436,26),BackgroundTransparency=1,Active=true})
+    local sliderArea=create("Frame",exercisePage,{Position=UDim2.fromOffset(14,117),Size=UDim2.fromOffset(436,26),BackgroundTransparency=1,Active=true})
     local sliderTrack=create("Frame",sliderArea,{Position=UDim2.new(0,6,0.5,-2),Size=UDim2.new(1,-12,0,4),BackgroundColor3=C.surface,BorderSizePixel=0})
     corner(sliderTrack,2)
     local sliderFill=create("Frame",sliderTrack,{Size=UDim2.new(delayMs/2000,0,1,0),BackgroundColor3=C.text,BorderSizePixel=0})
     corner(sliderFill,2)
     local sliderKnob=create("Frame",sliderTrack,{AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.new(delayMs/2000,0,0.5,0),Size=UDim2.fromOffset(12,12),BackgroundColor3=C.text,BorderSizePixel=0,ZIndex=3})
     corner(sliderKnob,6)
-    create("Frame",exercisePage,{Position=UDim2.fromOffset(14,111),Size=UDim2.fromOffset(436,1),BackgroundColor3=C.line,BorderSizePixel=0})
-    local qstatus=label(allowed and "" or "Disponível apenas no mapa EB",14,115,294,22,11,muted,exercisePage)
-    local countLabel=label("",310,115,140,22,11,muted,exercisePage)
+    create("Frame",exercisePage,{Position=UDim2.fromOffset(14,143),Size=UDim2.fromOffset(436,1),BackgroundColor3=C.line,BorderSizePixel=0})
+    local qstatus=label(allowed and "" or "Disponível apenas no mapa EB",14,147,294,22,11,muted,exercisePage)
+    local countLabel=label("",310,147,140,22,11,muted,exercisePage)
     countLabel.Visible=false
     countLabel.TextXAlignment=Enum.TextXAlignment.Right
     -- [JM-DOC] Atualiza o texto de estado da interface de exercícios.
@@ -14031,7 +14063,7 @@ do
         delayLabel.Text=tostring(delayMs).." ms"
         sliderFill.Size=UDim2.new(delayMs/2000,0,1,0)
         sliderKnob.Position=UDim2.new(delayMs/2000,0,0.5,0)
-        local hasCount=actualCount~=nil and actualCount>0
+        local hasCount=actualCount~=nil
         countLabel.Visible=hasCount
         exerciseProgress.Visible=hasCount
         if hasCount then
@@ -14172,7 +14204,8 @@ do
     end
     local function isExerciseName(key)
         return key=="polichinelos" or key=="polichinelo" or key=="flexoes" or key=="flexao"
-            or key=="barras" or key=="barra" or key=="jumpingjacks" or key=="pushups" or key=="pullups"
+            or key=="barras" or key=="barra" or key=="barrafixa" or key=="barrasfixas"
+            or key=="jumpingjacks" or key=="pushups" or key=="pullups"
     end
     local function exerciseEvent()
         local remotes=game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
@@ -14183,7 +14216,7 @@ do
     -- A confirmação continua dependendo de uma entrada visível do QTE.
     local pollExercise
     local function beginActivation()
-        local a={step="pending",deadline=os.clock()+5,scanAt=0}
+        local a={step="pending",exerciseType=ui.preferences.exerciseType,deadline=os.clock()+5,scanAt=0}
         activation=a
         task.defer(function()
             if alive and autoActivate and activation==a and a.step=="pending" and gui.Parent then
@@ -14216,7 +14249,7 @@ do
         a.busy=true
         a.step="sent"
         local ok,err=pcall(function()
-            event:FireServer("Start","Polichinelos")
+            event:FireServer("Start",a.exerciseType)
         end)
         a.busy=false
         if activation~=a then return end
@@ -14245,93 +14278,22 @@ do
             if first and not raw:sub(last+1):find("%d") then n=raw:sub(first,last) end
         end
         local value=tonumber(n)
-        if value and value>=0 and value<=999999 then return value,named~=nil end
+        if value and value>=0 and value<=999999 then return value end
         return nil
     end
-    local function ownBillboard(bill,char)
-        if not bill:IsA("BillboardGui") or not bill.Enabled then return false end
-        local adornee=bill.Adornee
-        if adornee then
-            return adornee:IsDescendantOf(char)
-        end
-        return bill:IsDescendantOf(char)
-    end
-    local function visibleCounter(obj,bill)
-        local p=obj
-        while p and p~=bill do
-            if p:IsA("GuiObject") and not p.Visible then return false end
-            p=p.Parent
-        end
-        return p==bill and bill.Enabled
-    end
-    local function namedCounter(obj,bill)
-        local p=obj
-        while p do
-            local name=string.lower(p.Name)
-            if isExerciseName(activityKey(name)) or name:find("polichinel",1,true) or name:find("jumpingjack",1,true) or name:find("jumping_jack",1,true) or name:find("exercise",1,true) or name:find("repeti",1,true) or name:find("atividadefisica",1,true) then return true end
-            if p==bill then break end
-            p=p.Parent
-        end
-        return false
-    end
-    local nextCounterSearch=0
+    -- O título também pode ser numérico. Só Value, dentro da atividade, conta repetições.
     local function readExerciseCounter()
         local char=player.Character
-        if char~=counterCharacter then
-            counterCharacter=char
-            counterSource=nil
-            actualCount=nil
-            nextCounterSearch=0
-        end
         if not char then return nil,"Aguardando personagem" end
-        if counterSource then
-            local obj,bill=counterSource.obj,counterSource.bill
-            if obj.Parent and bill.Parent and ownBillboard(bill,char) and visibleCounter(obj,bill) then
-                local value=counterText(obj)
-                if value~=nil then return value end
-            end
-            counterSource=nil
-            nextCounterSearch=0
-        end
-        if os.clock()<nextCounterSearch then return nil,counterReason end
-        nextCounterSearch=os.clock()+0.35
-        local explicit,plain={},{}
-        local seen={}
-        local function inspect(bill)
-            if seen[bill] or not ownBillboard(bill,char) then return end
-            seen[bill]=true
-            local caption=false
-            local descendants=bill:GetDescendants()
-            for _,obj in ipairs(descendants) do
-                if obj:IsA("TextLabel") and visibleCounter(obj,bill) and isExerciseName(activityKey(obj.Text)) then
-                    caption=true
-                    break
-                end
-            end
-            for _,obj in ipairs(descendants) do
-                if (obj:IsA("TextLabel") or obj:IsA("TextButton")) and visibleCounter(obj,bill) then
-                    local value,tag=counterText(obj)
-                    if value~=nil then
-                        local entry={obj=obj,bill=bill,value=value}
-                        if tag or caption or namedCounter(obj,bill) then explicit[#explicit+1]=entry
-                        else plain[#plain+1]=entry end
-                    end
-                end
-            end
-        end
-        for _,obj in ipairs(char:GetDescendants()) do
-            if obj:IsA("BillboardGui") then inspect(obj) end
-        end
-        for _,obj in ipairs(playerGui:GetDescendants()) do
-            if obj:IsA("BillboardGui") then inspect(obj) end
-        end
-        if #explicit==1 then
-            counterSource=explicit[1]
-            return counterSource.value
-        end
-        if #explicit>1 or #plain>1 then return nil,"Mais de um contador possível" end
-        if #plain==1 then return nil,"Contador numérico não identificado" end
-        return nil,"Aguardando contador do jogo"
+        local head=char:FindFirstChild("Head")
+        local overhead=head and head:FindFirstChild("Overhead")
+        local activity=overhead and overhead:FindFirstChild("AtividadeFisica")
+        local container=activity and activity:FindFirstChild("Container")
+        local field=container and container:FindFirstChild("Value")
+        if not field then return nil,"Aguardando contador do exercício" end
+        local value=counterText(field)
+        if value==nil then return nil,"Aguardando quantidade em Value" end
+        return value
     end
     -- [JM-DOC] Alterna o estado do módulo de exercícios.
     local function setEnabled(value)
@@ -14342,9 +14304,7 @@ do
         generation=generation+1
         if value and not enabled then
             count=0
-            counterSource=nil
             actualCount=nil
-            nextCounterSearch=0
         end
         enabled=value
         ui.savePreference("autoExercise",enabled)
@@ -14455,9 +14415,7 @@ do
         activation=nil
         releaseHeld()
         disconnectScreen()
-        counterSource=nil
         actualCount=nil
-        nextCounterSearch=0
         refresh()
         if pendingOnly then
             setStatusQTE("Início cancelado")
@@ -14534,11 +14492,13 @@ do
         if allowed and (exercisePage.Visible or autoActivate or runningScreen) then syncExerciseSwitch() end
         -- Uma nova ativação espera a tela da parada anterior sair antes de confirmar o QTE.
         if activation and os.clock()<nextStopAt then return 0.15 end
-        if enabled then
+        if allowed and (enabled or exercisePage.Visible or autoActivate) then
             local value,reason=readExerciseCounter()
-            actualCount=value
             counterReason=reason or "Contador identificado"
-            refresh()
+            if actualCount~=value then
+                actualCount=value
+                refresh()
+            end
             checkExerciseLimit()
         end
         if enabled or activation then
