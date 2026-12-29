@@ -578,7 +578,8 @@ end)
 do
     local loading={}
     ui.loading=loading
-    local box=Instance.new("Frame",gui)
+    local box=Instance.new("CanvasGroup")
+    box.GroupTransparency=1
     box.Name="JamersonLoading"
     box.AnchorPoint=Vector2.new(0.5,0.5)
     box.Position=UDim2.fromScale(0.5,0.5)
@@ -586,13 +587,22 @@ do
     box.BackgroundColor3=Color3.fromRGB(255,255,255)
     box.BackgroundTransparency=1
     box.BorderSizePixel=0
-    box.ClipsDescendants=false
     box.Active=false
     box.ZIndex=80
+    box.Parent=gui
     local scale=Instance.new("UIScale",box)
     scale.Scale=ui.scale.Scale
     local scaleConnection=ui.scale:GetPropertyChangedSignal("Scale"):Connect(function() scale.Scale=ui.scale.Scale end)
-    local ring=Instance.new("Frame",box)
+    local artwork=Instance.new("Frame",box)
+    artwork.AnchorPoint=Vector2.new(0.5,0.5)
+    artwork.Position=UDim2.fromScale(0.5,0.5)
+    artwork.Size=UDim2.fromScale(1,1)
+    artwork.BackgroundTransparency=1
+    artwork.BorderSizePixel=0
+    artwork.ZIndex=81
+    local artworkScale=Instance.new("UIScale",artwork)
+    artworkScale.Scale=0.92
+    local ring=Instance.new("Frame",artwork)
     ring.Name="LoadingLogoRing"
     ring.AnchorPoint=Vector2.new(0.5,0.5)
     ring.Position=UDim2.fromScale(0.5,0.5)
@@ -604,7 +614,7 @@ do
     local ringStroke=Instance.new("UIStroke",ring)
     ringStroke.Color=Color3.new(1,1,1)
     ringStroke.Thickness=2.5
-    ringStroke.Transparency=1
+    ringStroke.Transparency=0.05
     local ringGradient=Instance.new("UIGradient",ringStroke)
     ringGradient.Color=ColorSequence.new({
         ColorSequenceKeypoint.new(0,Color3.fromRGB(60,22,95)),
@@ -613,18 +623,39 @@ do
         ColorSequenceKeypoint.new(0.75,Color3.fromRGB(105,43,170)),
         ColorSequenceKeypoint.new(1,Color3.fromRGB(60,22,95))
     })
-    local ringScale=Instance.new("UIScale",ring)
-    ringScale.Scale=0.92
-    local logo=Instance.new("CanvasGroup",box)
+    local logo=Instance.new("Frame",artwork)
     logo.AnchorPoint=Vector2.new(0.5,0.5)
     logo.Position=UDim2.fromScale(0.5,0.5)
     logo.Size=UDim2.fromOffset(112,112)
     logo.BackgroundTransparency=1
-    logo.GroupTransparency=1
+    logo.BorderSizePixel=0
     logo.ZIndex=81
     Instance.new("UICorner",logo).CornerRadius=UDim.new(0.5,0)
-    local logoScale=Instance.new("UIScale",logo)
-    logoScale.Scale=0.92
+    local logoImage
+    local function drawLogoTiles()
+        local pixels,colors=ui.art.logoSource,ui.art.logoColors
+        local side=56
+        for y=0,side-1 do
+            local dy=y+0.5-side/2
+            local span=math.sqrt((side/2)^2-dy*dy)
+            local x=math.max(0,math.ceil(side/2-span-0.5))
+            local limit=math.min(side,math.floor(side/2+span-0.5)+1)
+            while x<limit do
+                local key=string.byte(pixels,y*2*112+x*2+1)
+                local stop=x+1
+                while stop<limit and string.byte(pixels,y*2*112+stop*2+1)==key do stop=stop+1 end
+                local c=colors[key]
+                local tile=Instance.new("Frame")
+                tile.BorderSizePixel=0
+                tile.BackgroundColor3=Color3.fromRGB(c[1],c[2],c[3])
+                tile.Position=UDim2.fromScale(x/side,y/side)
+                tile.Size=UDim2.fromScale((stop-x)/side,1/side)
+                tile.ZIndex=82
+                tile.Parent=logo
+                x=stop
+            end
+        end
+    end
     do
         local alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
         local packed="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"
@@ -681,47 +712,40 @@ do
             image.Parent=logo
         end)
         if ok then
-            table.insert(ui.art.live,asset)
+            logoImage=image
+            image.Destroying:Once(function() asset:Destroy() end)
         else
             if image then image:Destroy() end
             if asset then pcall(function() asset:Destroy() end) end
-            local side=56
-            for y=0,side-1 do
-                local dy=y+0.5-side/2
-                local span=math.sqrt((side/2)^2-dy*dy)
-                local x=math.max(0,math.ceil(side/2-span-0.5))
-                local limit=math.min(side,math.floor(side/2+span-0.5)+1)
-                while x<limit do
-                    local key=string.byte(pixels,y*2*112+x*2+1)
-                    local stop=x+1
-                    while stop<limit and string.byte(pixels,y*2*112+stop*2+1)==key do stop=stop+1 end
-                    local c=colors[key]
-                    local tile=Instance.new("Frame")
-                    tile.BorderSizePixel=0
-                    tile.BackgroundColor3=Color3.fromRGB(c[1],c[2],c[3])
-                    tile.Position=UDim2.fromScale(x/side,y/side)
-                    tile.Size=UDim2.fromScale((stop-x)/side,1/side)
-                    tile.ZIndex=82
-                    tile.Parent=logo
-                    x=stop
-                end
-            end
+            drawLogoTiles()
         end
     end
     local started=os.clock()
+    local readyFrames=0
     local renderConnection
     renderConnection=RunService.RenderStepped:Connect(function()
         if not box.Parent then renderConnection:Disconnect(); return end
-        ringGradient.Rotation=((os.clock()-started)*144)%360
+        local elapsed=os.clock()-started
+        ringGradient.Rotation=(elapsed*144)%360
+        if readyFrames>=2 then return end
+        if logoImage and not logoImage.IsLoaded then
+            readyFrames=0
+            if elapsed<0.75 then return end
+            logoImage:Destroy()
+            logoImage=nil
+            drawLogoTiles()
+        end
+        -- Prepara um quadro completo antes de revelar o ícone e o anel no mesmo grupo.
+        readyFrames=readyFrames+1
+        if readyFrames==2 then
+            ui.tween(box,0.22,{GroupTransparency=0},"loadingLogo")
+            ui.tween(artworkScale,0.26,{Scale=1},"loadingLogoScale")
+        end
     end)
     gui.Destroying:Connect(function()
         renderConnection:Disconnect()
         scaleConnection:Disconnect()
     end)
-    ui.tween(logo,0.22,{GroupTransparency=0},"loadingLogo")
-    ui.tween(logoScale,0.26,{Scale=1},"loadingLogoScale")
-    ui.tween(ringScale,0.26,{Scale=1},"loadingRingScale")
-    ui.tween(ringStroke,0.22,{Transparency=0.05},"loadingRing")
     -- Nunca deixar a tela inicial bloqueando o menu se outro módulo falhar.
     local loadingClosed=false
     local function closeLoading()
