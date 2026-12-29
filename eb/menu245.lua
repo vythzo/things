@@ -2867,8 +2867,8 @@ do
         toast.BackgroundTransparency=ui.preferences.toastAlpha/100
     end
     -- [JM-DOC] Exibe uma notificação de percurso, com mensagem e indicação de sucesso.
-    function ui.notifyCourse(name,message,success,overrideColor,preview)
-        if closed or (ui.preferences.alertsOnly and not preview and (success or overrideColor)) then return end
+    function ui.notifyCourse(name,message,success,overrideColor,alwaysShow)
+        if closed or (ui.preferences.alertsOnly and not alwaysShow and (success or overrideColor)) then return end
         fades[1][3]=ui.preferences.toastAlpha/100
         generation=generation+1
         local token=generation
@@ -13795,7 +13795,7 @@ do
         return "Usuário "..tostring(userId)
     end
     -- [JM-DOC] Adiciona uma linha ao histórico de verificação.
-    local function appendLog(raw,sender,valid)
+    local function appendLog(raw,sender,result,color)
         sequence+=1
         local atTop=list.CanvasPosition.Y<=3
         local row=ui.surface(list,0,0,428,48,Color3.fromRGB(33,33,35),7)
@@ -13805,7 +13805,7 @@ do
         row.BackgroundTransparency=0.24
         local name=label(sender,9,3,260,18,11,muted,row)
         name.RichText=false
-        local status=label(valid=="confusable" and "SUSPEITO" or valid==false and "INCORRETO" or "CORRETO",280,3,137,18,10,valid=="confusable" and C.warning or valid==true and C.good or C.bad,row)
+        local status=label(result:upper(),280,3,137,18,10,color,row)
         status.TextXAlignment=Enum.TextXAlignment.Right
         status.Font=Enum.Font.GothamBold
         local command=label(raw,9,23,408,20,12,C.text,row)
@@ -13852,8 +13852,10 @@ do
         correctCount.Text="Corretos: "..counts.good
         warningCount.Text="Suspeitos: "..counts.warning
         incorrectCount.Text="Incorretos: "..counts.bad
-        appendLog(raw,sender,valid)
-        ui.notifyCourse(valid=="confusable" and "Volver's | Suspeito" or valid==false and "Volver's | Incorreto" or "Volver's | Correto",raw,valid==true,valid=="confusable" and C.warning or nil)
+        local result=valid==true and "Correto" or valid=="confusable" and "Suspeito" or "Incorreto"
+        local color=valid==true and C.good or valid=="confusable" and C.warning or C.bad
+        appendLog(raw,sender,result,color)
+        ui.notifyCourse("Volver's | "..result,raw,valid==true,color,valid~=true)
     end
     local chat=game:GetService("TextChatService")
     local chatOk,signal=pcall(function() return chat.MessageReceived end)
