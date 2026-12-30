@@ -315,6 +315,39 @@ local function label(text, x, y, w, h, size, color, parent)
     l.Parent = parent or panel
     return l
 end
+local function addDropdownIcon(button,list,padText)
+    local inset=16
+    if padText then
+        local pad=Instance.new("UIPadding",button)
+        pad.PaddingLeft=UDim.new(0,26)
+        pad.PaddingRight=UDim.new(0,26)
+        button.TextTruncate=Enum.TextTruncate.AtEnd
+        inset=inset-26
+    end
+    local icon=Instance.new("Frame",button)
+    icon.Name="ExpandIcon"
+    icon.AnchorPoint=Vector2.new(0.5,0.5)
+    icon.Position=UDim2.new(1,-inset,0.5,0)
+    icon.Size=UDim2.fromOffset(12,12)
+    icon.BackgroundTransparency=1
+    icon.ZIndex=button.ZIndex+1
+    for i=1,2 do
+        local line=Instance.new("Frame",icon)
+        line.AnchorPoint=Vector2.new(0.5,0.5)
+        line.Position=UDim2.fromOffset(i==1 and 4 or 8,6)
+        line.Size=UDim2.fromOffset(7,2)
+        line.BackgroundColor3=Color3.fromRGB(156,156,163)
+        line.BorderSizePixel=0
+        line.Rotation=i==1 and 45 or -45
+        line.ZIndex=icon.ZIndex
+        Instance.new("UICorner",line).CornerRadius=UDim.new(0.5,0)
+    end
+    local function update()
+        icon.Rotation=list.Visible and 180 or 0
+    end
+    list:GetPropertyChangedSignal("Visible"):Connect(update)
+    update()
+end
 local muted = Color3.fromRGB(157, 157, 165)
 ui.sidebar=ui.surface(panel,0,56,180,464,Color3.fromRGB(12,12,12),nil,false)
 ui.sidebar.BackgroundTransparency=0.48
@@ -1284,9 +1317,6 @@ function Optimization.mount(host,saved,onPreference,onLiteMode,onCard)
         label("Perfil",16,8,140,32,14,nil,page).Font=Enum.Font.GothamBold
         cfg.profile=buttonAt(page,"Profile","",264,8,184,32)
         cfg.profile.ZIndex=6
-        cfg.arrow=label("▼",152,0,26,32,11,muted,cfg.profile)
-        cfg.arrow.TextXAlignment=Enum.TextXAlignment.Center
-        cfg.arrow.ZIndex=7
         cfg.dismiss=buttonAt(page,"DismissProfiles","",0,0,464,286)
         cfg.dismiss.BackgroundTransparency=1
         cfg.dismiss.ZIndex=5
@@ -1298,6 +1328,7 @@ function Optimization.mount(host,saved,onPreference,onLiteMode,onCard)
         cfg.menu.Visible=false
         cfg.menu.Active=true
         cfg.menu.ZIndex=7
+        addDropdownIcon(cfg.profile,cfg.menu)
         for i,title in ipairs({"Equilibrado","Desempenho","Ultra leve","Personalizado"}) do
             local choice=buttonAt(cfg.menu,"Profile"..i,title,5,5+(i-1)*35,174,33)
             choice.ZIndex=8
@@ -2534,7 +2565,6 @@ function Optimization.mount(host,saved,onPreference,onLiteMode,onCard)
             end
             cfg.menu.Visible=open
             cfg.dismiss.Visible=open
-            cfg.arrow.Text=open and "▲" or "▼"
             cfg.list.ScrollingEnabled=not open and not dragging
         end
         connect(cfg.profile.Activated,function()
@@ -9755,7 +9785,7 @@ do
     toggle(selection,"IgnoreTeam","Ignorar time").Name="CombatIgnoreTeam"
     local choosePlayerBtn=button(selection,"Escolher Player")
     choosePlayerBtn.Name="ChoosePlayerInWorld"
-    local playerSelectBtn=button(selection,"Selecionar player: Nenhum  ▼")
+    local playerSelectBtn=button(selection,"Selecionar player: Nenhum")
     on(playerSelectBtn.MouseButton1Click,function()
         if R.cancelPick then R.cancelPick() end
         S.PlayerDropdownOpen=not S.PlayerDropdownOpen
@@ -9773,6 +9803,7 @@ do
     playerDropdown.Visible=false
     corner(playerDropdown,7)
     stroke(playerDropdown)
+    addDropdownIcon(playerSelectBtn,playerDropdown,true)
     local playerListLayout=Instance.new("UIListLayout",playerDropdown)
     playerListLayout.SortOrder=Enum.SortOrder.LayoutOrder
     playerListLayout.Padding=UDim.new(0,4)
@@ -9846,7 +9877,7 @@ do
         if R.refresh then R.refresh() end
         keyBtn.Text="Pressione uma tecla ou M2... (Esc cancela)"
     end)
-    local aimPartBtn=button(selection,"Parte: Head  ▼")
+    local aimPartBtn=button(selection,"Parte: Head")
     on(aimPartBtn.MouseButton1Click,function()
         S.DropdownOpen=not S.DropdownOpen
         R.refresh()
@@ -9855,6 +9886,7 @@ do
     dropdown.Size=UDim2.new(1,0,0,0)
     dropdown.BackgroundTransparency=1
     dropdown.Visible=false
+    addDropdownIcon(aimPartBtn,dropdown)
     local aimList=Instance.new("UIListLayout",dropdown)
     aimList.Padding=UDim.new(0,4)
     for _,partName in ipairs({"Head","Torso","UpperTorso","LowerTorso"}) do
@@ -9911,10 +9943,11 @@ do
             caption.Size=UDim2.new(0.6,-40,1,0)
             local code=text(control,"",34,11,ink,false)
             code.Position=UDim2.fromScale(0.6,0)
-            code.Size=UDim2.new(0.4,-12,1,0)
+            code.Size=UDim2.new(0.4,-30,1,0)
             code.TextXAlignment=Enum.TextXAlignment.Right
             local body=Instance.new("Frame",options)
             body.Name="HitboxColorPicker"
+            addDropdownIcon(control,body)
             body.BackgroundColor3=Color3.fromRGB(21,21,25)
             body.BorderSizePixel=0
             body.Size=UDim2.new(1,0,0,208)
@@ -10140,7 +10173,7 @@ do
             local function paint()
                 local color=S.HitboxColor
                 swatch.BackgroundColor3=color
-                code.Text="#"..color:ToHex():upper()..(body.Visible and "  ▲" or "  ▼")
+                code.Text="#"..color:ToHex():upper()
                 local angle=hue*math.pi*2
                 cursor.Position=UDim2.fromScale(0.5+0.5*saturation*math.sin(angle),0.5-0.5*saturation*math.cos(angle))
                 cursor.BackgroundColor3=color
@@ -10240,10 +10273,11 @@ do
         toggle(options,"HitboxIndividual","Jogador individual").Name="HitboxIndividualSwitch"
         -- Seleção independente da mira. Cada linha existe só enquanto o jogador está no servidor.
         do
-            local selector=button(options,"Jogador: Todos  ▼")
+            local selector=button(options,"Jogador: Todos")
             selector.Name="HitboxPlayerDropdown"
             local list=Instance.new("ScrollingFrame",options)
             list.Name="HitboxPlayerList"
+            addDropdownIcon(selector,list,true)
             list.BackgroundColor3=Color3.fromRGB(24,24,28)
             list.BorderSizePixel=0
             list.ScrollBarThickness=3
@@ -10274,7 +10308,7 @@ do
                 if S.HitboxIndividual then
                     caption=selected and "@"..selected.Name or (#ordered==0 and "Nenhum disponível" or "Selecione um jogador")
                 end
-                selector.Text="Jogador: "..caption..(list.Visible and "  ▲" or "  ▼")
+                selector.Text="Jogador: "..caption
                 for target,row in pairs(rows) do
                     local active=(not S.HitboxIndividual and target==false) or target==selected
                     row.Text=(active and "✓  " or "")..label(target)
@@ -10375,6 +10409,7 @@ do
             end
             local list=Instance.new("Frame",options)
             list.Name="HitboxDropdownList"
+            addDropdownIcon(toggleList,list)
             list.BackgroundTransparency=1
             list.Size=UDim2.new(1,0,0,0)
             list.AutomaticSize=Enum.AutomaticSize.Y
@@ -10388,7 +10423,7 @@ do
                 end
                 list.Visible=open
                 local selected=ui.preferences.CombatHitboxPart
-                toggleList.Text="Parte da Hitbox: "..partLabel(selected)..(open and "  ▲" or "  ▼")
+                toggleList.Text="Parte da Hitbox: "..partLabel(selected)
                 for name,row in pairs(rows) do
                     row.Text=partLabel(name)..(name==selected and "  ✓" or "")
                     row.BackgroundColor3=name==selected and activeBg or rowBg
@@ -10920,15 +10955,14 @@ do
         playerDropdown.Visible=not S.Nearest and S.PlayerDropdownOpen
         playerDropdown.Size=UDim2.new(1,0,0,playerDropdown.Visible and 130 or 0)
         if R.canTarget(S.SelectedPlayer) then
-            playerSelectBtn.Text="Player: "..S.SelectedPlayer.DisplayName.." (@"..S.SelectedPlayer.Name..")  "..
-                (S.PlayerDropdownOpen and "▲" or "▼")
+            playerSelectBtn.Text="Player: "..S.SelectedPlayer.DisplayName.." (@"..S.SelectedPlayer.Name..")"
         else
-            playerSelectBtn.Text="Selecionar player: Nenhum  "..(S.PlayerDropdownOpen and "▲" or "▼")
+            playerSelectBtn.Text="Selecionar player: Nenhum"
         end
         if not S.BindingKey then
             keyBtn.Text="Tecla de mira: "..S.AimKey.Name
         end
-        aimPartBtn.Text="Parte da mira: "..S.AimPart.."  "..(S.DropdownOpen and "▲" or "▼")
+        aimPartBtn.Text="Parte da mira: "..S.AimPart
         dropdown.Visible=S.DropdownOpen
         dropdown.Size=UDim2.new(1,0,0,S.DropdownOpen and (5*27+4*4) or 0)
         R.showAimReady()
@@ -14002,13 +14036,14 @@ do
         local function show(open)
             local selected=ui.preferences.exerciseType
             list.Visible=open
-            selector.Text=names[selected]..(open and "  ▲" or "  ▼")
+            selector.Text=names[selected]
             for id,row in pairs(rows) do
                 row.Text=names[id]..(id==selected and "  ✓" or "")
             end
         end
         selector=button("",14,66,436,26,function() show(not list.Visible) end,false,exercisePage)
         selector.Name="ExerciseTypeDropdown"
+        addDropdownIcon(selector,list)
         for i,id in ipairs(ui.exerciseTypes) do
             local row=button(names[id],3,3+(i-1)*24,430,24,function()
                 ui.savePreference("exerciseType",id)
