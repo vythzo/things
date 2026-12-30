@@ -13781,18 +13781,30 @@ do
         ui.tween(button,0.18,{BackgroundColor3=value and C.text or C.surface},key.."Toggle")
         ui.tween(handle,0.18,{Position=UDim2.fromOffset(value and 22 or 3,3),BackgroundColor3=value and C.bg or C.text},key.."Knob")
     end
-    local correctCount=label("Corretos: 0",14,66,140,18,12,muted,page)
-    local warningCount=label("Suspeitos: 0",160,66,140,18,12,C.warning,page)
-    local incorrectCount=label("Incorretos: 0",310,66,140,18,12,muted,page)
-    ui.surface(page,14,89,436,1,C.line)
-    local logTitle=label("Últimos comandos",14,95,325,18,13,nil,page)
+    local footer=ui.surface(page,14,247,436,30,C.surface,7)
+    footer.Name="VerifiedCommandsSummary"
+    ui.surface(footer,145,7,1,16,C.line)
+    ui.surface(footer,290,7,1,16,C.line)
+    local function footerCount(x,title,color)
+        ui.surface(footer,x+10,12,6,6,color,3)
+        label(title,x+22,0,72,30,12,muted,footer)
+        local value=label("0",x+94,0,41,30,12,C.text,footer)
+        value.TextXAlignment=Enum.TextXAlignment.Right
+        value.Font=Enum.Font.GothamBold
+        return value
+    end
+    local correctCount=footerCount(0,"Corretos",C.good)
+    local warningCount=footerCount(145,"Suspeitos",C.warning)
+    local incorrectCount=footerCount(290,"Incorretos",C.bad)
+    ui.surface(page,14,67,436,1,C.line)
+    local logTitle=label("Últimos comandos",14,72,325,18,13,nil,page)
     logTitle.Font=Enum.Font.GothamBold
-    local logCount=label("0/30",365,95,85,18,11,muted,page)
+    local logCount=label("0/30",365,72,85,18,11,muted,page)
     logCount.TextXAlignment=Enum.TextXAlignment.Right
     local list=Instance.new("ScrollingFrame",page)
     list.Name="VerifiedCommandsLog"
-    list.Position=UDim2.fromOffset(14,119)
-    list.Size=UDim2.fromOffset(436,153)
+    list.Position=UDim2.fromOffset(14,96)
+    list.Size=UDim2.fromOffset(436,144)
     list.BackgroundTransparency=1
     list.BorderSizePixel=0
     list.ScrollBarThickness=3
@@ -13875,9 +13887,9 @@ do
         local valid=classify(raw)
         if valid==nil or (source and isEcho(raw,sender,source)) then return end
         if valid=="confusable" then counts.warning+=1 elseif valid==true then counts.good+=1 else counts.bad+=1 end
-        correctCount.Text="Corretos: "..counts.good
-        warningCount.Text="Suspeitos: "..counts.warning
-        incorrectCount.Text="Incorretos: "..counts.bad
+        correctCount.Text=tostring(counts.good)
+        warningCount.Text=tostring(counts.warning)
+        incorrectCount.Text=tostring(counts.bad)
         local result=valid==true and "Correto" or valid=="confusable" and "Suspeito" or "Incorreto"
         local color=valid==true and C.good or valid=="confusable" and C.warning or C.bad
         appendLog(raw,sender,result,color)
