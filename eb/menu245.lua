@@ -94,7 +94,7 @@ ui.sessionStarted=os.clock()
 do
     local path="Jamerson_Menu_Preferences.json"
     local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoTimerMessage=false,autoTimerDelayMs=0,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseType="Polichinelos",exerciseDelay=140,exerciseLimit=0,CombatAimbot=false,CombatNearest=false,CombatIgnoreTeam=false,CombatNearestKey="",CombatIgnoreTeamKey="",CombatClearSight=true,CombatOverlay=false,CombatMode="Hold",CombatKey="MouseButton2",CombatPart="Head",CombatMaxRange=500,CombatTrackingTenths=6,CombatSwitchDelayTenths=5,CombatSelectedUserId="",CombatAimToggleKey="",CombatOverlayToggleKey="",CombatPickKey="",CombatHitboxSize=10,CombatHitboxPart="HumanoidRootPart",CombatHitboxVisuals=true,CombatHitboxToggleKey="",CombatHitboxPanelKey="KeypadMultiply",
-        tafColor="Padrão",tafTarget="me",tafRole="XERIFE",tafEnding="!",tafUser="",
+        tafPrefix=";",tafColor="Padrão",tafTarget="me",tafRole="XERIFE",tafEnding="!",tafUser="",
         CombatHitboxHeadSize=4,CombatHitboxColor="6EE1FF",CombatHitboxColorKey="",CombatHitboxEnabled=false,CombatHitboxUserId="",CombatHitboxPage=false,
         CombatHitboxIndividual=false,CombatHitboxIndividualKey="",CombatHitboxPlayersKey="",CombatHitboxNextKey="",CombatHitboxAllKey="",CombatHitboxVisualsKey="",CombatHitboxPartKey=""}
     ui.exerciseTypes={"Polichinelos","Flexões","BarraFixa"}
@@ -122,6 +122,7 @@ do
     local function normalize(key,value)
         local default=defaults[key]
         if type(value)~=type(default) then return default end
+        if key=="lastTab" and value=="TAF" then return "Others" end
         if key=="exerciseType" and not table.find(ui.exerciseTypes,value) then return default end
         if key=="CombatHitboxColor" and not value:match("^%x%x%x%x%x%x$") then return default end
         if key=="CombatHitboxPart" and not table.find(ui.HitboxParts,value) then return default end
@@ -406,7 +407,6 @@ ui.art.icons={
 ui.art.icons.Settings="00000000000000000000000000002ff200000000000000000ff0000000000004d23aeffea32d4000000dfdffffffffdfd0000002dffffffffffd20000003ffffeaaeffff3000000afffa1001afffa000020effe100001effe0200fffffa000000afffff00fffffa000000afffff0020effe100001effe020000afffa1001afffa0000003ffffeaaeffff30000002dffffffffffd2000000dfdffffffffdfd0000004d23aeffea32d4000000000000ff000000000000000002ff20000000000000000000000000000"
 ui.art.icons.Optimization="00000000000000000000000000000000000000000000000000000000000000000bffb0000000000001dffffffffffffffd1001dffffffffffffffd1000000bffb000000000000000000000000000000000000000000bffb0000001dffffffffffffffd1001dffffffffffffffd1000000000000bffb0000000000000000000000000000000bffb000000000001dffffffffffffffd1001dffffffffffffffd10000000bffb0000000000000000000000000000000000000000000000000000000000000000000000"
 ui.art.icons.Combat="0000000000000000000000000000000000000000000000006cb6000000000000028effffd810000000049fffe99efff93000000fffc610016cfff000000ef6000000006fe000000bf4000000004fb000000bf4000000004fb000000bf7000000007fb0000008f8000000008f80000008fb00000000bf80000003ef80000008fe300000004ff600006ff40000000006ff8008ff6000000000006efccfe600000000000003cffc30000000000000001991000000000000000000000000000000000000000000000000"
-ui.art.icons.TAF="0000000000000000000000000005bbbb5000000000000008ffff80000000000000000bb00004200000000016aeea616fb000000005effffffefe300000006ff950059ff800000004ff60000058ff4000000bf7000006f87fb000002fd000003fc10df200006f800003ee2008f600008f80000be30008f800007f800003300008f700003fc0000000000cf300000df4000000004fd0000005fe30000003ef500000009fe810018ef90000000008fffddfff80000000000029dffd9200000000000000000000000000"
 ui.art.icons.Volvers="00000000000000000000000000000038300000000000000000afe300000000000000006fff600000000000000006fff70000000004bfffffffff800000008fffffffffffa0000003ffe88888fffc10000008ff30003dffb10000000bfc0000aff9000000000bfb00006f80000000000bfb00000000000000000bfb00000000000000000bfb00000000000000000bfb000000000000000009f90000000000000000004000000000000000000000000000000000000000000000000000000000000000000000000000"
 ui.art.alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 ui.art.live={}
@@ -963,7 +963,6 @@ ui.settingsPage.Visible=false
 ui.optimizationPage=makePage("Optimization")
 ui.CombatPage=makePage("Combat")
 ui.volversPage=makePage("Volvers")
-ui.tafPage=makePage("TAF")
 ui.othersPage=makePage("Others")
 ui.surface(ui.CombatPage,0,0,464,286,nil,10,true)
 ui.surface(ui.volversPage,0,0,464,286,nil,10,true)
@@ -5414,7 +5413,7 @@ do
     function m.preparePage(page,key)
         if m.sections[key] then return m.sections[key] end
         -- Estas abas alternam painéis próprios que precisam manter a hierarquia.
-        if key=="Optimization" or key=="Combat" or key=="Others" or key=="Settings" or key=="TAF" then
+        if key=="Optimization" or key=="Combat" or key=="Others" or key=="Settings" then
             m.sections[key]={}
             return m.sections[key]
         end
@@ -5505,7 +5504,7 @@ do
         m.play(ui.pageTitle,0.23,{Position=UDim2.fromOffset(232,76),TextTransparency=0},"openHeaderText",0.025)
     end
     function m.showNav()
-        for i,key in ipairs({"Home","Parkour","Parkours","Exercicios","TAF","Combat","Volvers","Optimization","Others","Settings"}) do
+        for i,key in ipairs({"Home","Parkour","Parkours","Exercicios","Combat","Volvers","Optimization","Others","Settings"}) do
             local entry=m.nav[key]
             if entry then
                 local channel="openNav_"..key
@@ -5556,7 +5555,7 @@ local function refreshTabs()
         if ui.endSettingsInput then ui.endSettingsInput() end
     end
     if ui.preferences.rememberTab then ui.savePreference("lastTab",activeTab) end
-    local pages={Home=ui.homePage,Parkour=parkourPage,Parkours=ui.parkourPage,Exercicios=exercisePage,Settings=ui.preferencesPage,Optimization=ui.optimizationPage,Combat=ui.CombatPage,Volvers=ui.volversPage,TAF=ui.tafPage,Others=ui.othersPage}
+    local pages={Home=ui.homePage,Parkour=parkourPage,Parkours=ui.parkourPage,Exercicios=exercisePage,Settings=ui.preferencesPage,Optimization=ui.optimizationPage,Combat=ui.CombatPage,Volvers=ui.volversPage,Others=ui.othersPage}
     local desired=not collapsed and pages[activeTab] or nil
     local reopening=not collapsed and not ui.openMotion.wasOpen
     local changed=desired~=nil and (ui.page~=desired or reopening)
@@ -5575,7 +5574,7 @@ local function refreshTabs()
     ui.pageTitle.Visible=not collapsed
     ui.footer.Visible=not collapsed
     ui.footer.Position=UDim2.fromOffset(198,activeTab=="Parkours" and 496 or 486)
-    local tabInfo={{ui.homeTab,"Home"},{parkourTab,"Parkour"},{ui.parkoursTab,"Parkours"},{exerciseTab,"Exercicios"},{ui.tafTab,"TAF"},{ui.CombatTab,"Combat"},{ui.volversTab,"Volvers"},{ui.optimizationTab,"Optimization"},{ui.othersTab,"Others"},{ui.settingsTab,"Settings"}}
+    local tabInfo={{ui.homeTab,"Home"},{parkourTab,"Parkour"},{ui.parkoursTab,"Parkours"},{exerciseTab,"Exercicios"},{ui.CombatTab,"Combat"},{ui.volversTab,"Volvers"},{ui.optimizationTab,"Optimization"},{ui.othersTab,"Others"},{ui.settingsTab,"Settings"}}
     for _,entry in ipairs(tabInfo) do
         local selected=activeTab==entry[2]
         ui.tween(entry[1],0.18,{BackgroundColor3=selected and Color3.fromRGB(55,55,55) or Color3.fromRGB(18,18,18),BackgroundTransparency=selected and 0.28 or 1},entry[2])
@@ -5583,7 +5582,7 @@ local function refreshTabs()
     end
     local y=ui.openMotion.nav[activeTab].y
     ui.tween(ui.indicator,0.2,{Position=UDim2.fromOffset(5,y+8)},"indicator")
-    ui.pageTitle.Text=activeTab=="Home" and "Bem-vindo ao Jamerson's Menu!" or activeTab=="Parkour" and "TAS" or activeTab=="Parkours" and "Parkour" or activeTab=="Settings" and "Configurações" or activeTab=="Optimization" and "Otimização" or activeTab=="Combat" and "Combate" or activeTab=="Volvers" and "Volver's" or activeTab=="Others" and "Outros" or activeTab=="TAF" and "TAF" or "Exercícios"
+    ui.pageTitle.Text=activeTab=="Home" and "Bem-vindo ao Jamerson's Menu!" or activeTab=="Parkour" and "TAS" or activeTab=="Parkours" and "Parkour" or activeTab=="Settings" and "Configurações" or activeTab=="Optimization" and "Otimização" or activeTab=="Combat" and "Combate" or activeTab=="Volvers" and "Volver's" or activeTab=="Others" and "Outros" or "Exercícios"
     if collapsed then
         for _,entry in pairs(ui.openMotion.header) do entry.group.Visible=false end
     else
@@ -6876,15 +6875,14 @@ local function nav(text,y,key)
     b.AutoButtonColor=false
     return b
 end
-ui.homeTab=nav("Início",32,"Home")
-parkourTab=nav("TAS",69,"Parkour")
-ui.parkoursTab=nav("Parkour",106,"Parkours")
-exerciseTab=nav("Exercícios",143,"Exercicios")
-ui.tafTab=nav("TAF",180,"TAF")
-ui.CombatTab=nav("Combate",217,"Combat")
-ui.volversTab=nav("Volver's",254,"Volvers")
-ui.optimizationTab=nav("Otimização",291,"Optimization")
-ui.othersTab=nav("Outros",328,"Others")
+ui.homeTab=nav("Início",34,"Home")
+parkourTab=nav("TAS",75,"Parkour")
+ui.parkoursTab=nav("Parkour",116,"Parkours")
+exerciseTab=nav("Exercícios",157,"Exercicios")
+ui.CombatTab=nav("Combate",198,"Combat")
+ui.volversTab=nav("Volver's",239,"Volvers")
+ui.optimizationTab=nav("Otimização",280,"Optimization")
+ui.othersTab=nav("Outros",321,"Others")
 -- [JM-DOC] =============================================================
 -- [JM-DOC] [JM-27] SWITCH PADRÃO
 -- [JM-DOC] Componente reutilizável com estado booleano e animação do botão deslizante.
@@ -7133,9 +7131,9 @@ function ui.mountNotebook()
     local input=game:GetService("UserInputService")
     local textService=game:GetService("TextService")
     local page=ui.othersPage
-    local row=ui.surface(ui.othersList,0,188,464,44,nil,10,true)
+    local row=ui.surface(ui.othersList,0,188,227,44,nil,10,true)
     row.Name="NotesRow"
-    label("Bloco de notas",14,7,270,29,13,nil,row).Font=Enum.Font.GothamBold
+    label("Bloco de notas",14,7,123,29,13,nil,row).Font=Enum.Font.GothamBold
 
     -- Os textos completos ficam nos dados da página, sem depender da altura de um TextBox.
     local function blank()
@@ -7849,7 +7847,7 @@ function ui.mountNotebook()
             if part.box:IsFocused() then followCaret(part);break end
         end
     end)
-    button("Abrir",366,8,84,28,function()
+    button("Abrir",143,8,70,28,function()
         search.Text=""
         shade.Visible=true
         mount(book.active)
@@ -8029,7 +8027,7 @@ do
         if not state then setFreecam(false) end
     end)
 end
-ui.settingsTab=nav("Configurações",365,"Settings")
+ui.settingsTab=nav("Configurações",362,"Settings")
 ui.indicator=ui.surface(ui.sidebar,5,42,3,19,Color3.fromRGB(237,237,241),2)
 primary = button("Iniciar TAS",14,13,216,32,function()
     if ui.tasDock and not exporting then ui.tasDock.open(false) end
@@ -13696,39 +13694,33 @@ end
 ui.loading.stage()
 refreshLibrary()
 -- [JM-DOC] =============================================================
--- [JM-DOC] TAF: monta um título e envia uma única mensagem quando o botão é acionado.
-function ui.mountTAF()
-    local page=ui.tafPage
+-- [JM-DOC] Outros: configura a aparência do título e envia o comando pelo chat.
+function ui.mountTitle()
+    local page=ui.othersPage
+    local row=ui.surface(ui.othersList,237,188,227,44,nil,10,true)
+    row.Name="TitleRow"
+    label("Título",14,7,123,29,13,nil,row).Font=Enum.Font.GothamBold
     local card=ui.surface(page,0,0,464,286,nil,10,true)
+    card.Name="TitlePanel"
+    card.Visible=false
     local pref=ui.preferences
     local roles={"XERIFE","XERIFA","XERIFINHA","SUB-XERIFINHA","SUB-XERIFE"}
     local targets={"me","others","all","Jogador específico"}
-    local colors={"Padrão","Azul","Preto","Azul escuro","Vermelho","Laranja","Amarelo","Verde","Verde escuro","Roxo","Rosa"}
-    local codes={["Padrão"]="",Azul="b",Preto="bk",["Azul escuro"]="db",Vermelho="r",
-        Laranja="o",Amarelo="y",Verde="g",["Verde escuro"]="dg",Roxo="p",Rosa="pk"}
-    for key,options in pairs({tafRole=roles,tafTarget=targets,tafColor=colors}) do
+    local palette={
+        {"Padrão","",241,241,244},{"Vermelho","r",231,68,70},{"Laranja","o",246,146,55},
+        {"Amarelo","y",248,217,71},{"Verde","g",87,215,83},{"Verde escuro","dg",32,121,64},
+        {"Azul","b",60,163,247},{"Azul escuro","db",48,74,193},{"Roxo","p",158,88,218},
+        {"Rosa","pk",235,116,187},{"Preto","bk",19,19,22}
+    }
+    local codes={}
+    for _,color in ipairs(palette) do codes[color[1]]=color[2] end
+    if codes[pref.tafColor]==nil then ui.savePreference("tafColor","Padrão") end
+    for key,options in pairs({tafRole=roles,tafTarget=targets}) do
         if not table.find(options,pref[key]) then ui.savePreference(key,options[1]) end
     end
 
-    local storage=game:GetService("ReplicatedStorage")
-    local function configuredPrefix()
-        local hd=storage:FindFirstChild("HD Admin")
-        local core=hd and hd:FindFirstChild("Core")
-        local api=core and core:FindFirstChild("ClientAPI")
-        if api then return require(api).getSetting("Prefix",player) end
-        local setup=storage:FindFirstChild("HDAdminSetup")
-        if setup then
-            local main=require(setup):GetMain()
-            return main and main.pdata and main.pdata.Prefix
-        end
-    end
-    local function readPrefix()
-        local ok,value=pcall(configuredPrefix)
-        if ok and type(value)=="string" and not value:find("%c") then return value end
-    end
-    local prefix
     local function command()
-        if prefix==nil then return nil,"Aguardando o prefixo do HD Admin." end
+        if pref.tafPrefix:find("%c") then return nil,"Use uma única linha para o prefixo." end
         if pref.tafEnding:find("%c") then
             return nil,"Use uma única linha para o comando."
         end
@@ -13742,15 +13734,21 @@ function ui.mountTAF()
             end
             if not target then return nil,"Esse usuário não está no servidor." end
         end
-        return prefix.."title"..codes[pref.tafColor].." "..target.." "..pref.tafRole..pref.tafEnding
+        return pref.tafPrefix.."title"..codes[pref.tafColor].." "..target.." "..pref.tafRole..pref.tafEnding
     end
 
-    label("Título",14,6,436,25,15,nil,card)
-    local previewBox=ui.surface(card,14,202,436,37,Color3.fromRGB(33,33,35),7)
-    local preview=label("",10,0,416,37,13,nil,previewBox)
+    label("Título",14,6,320,28,15,nil,card).Font=Enum.Font.GothamBold
+    ui.surface(card,14,38,436,1,Color3.fromRGB(57,57,62))
+    local previewBox=ui.surface(card,14,228,295,39,Color3.fromRGB(33,33,35),7)
+    local preview=label("",10,0,275,39,12,nil,previewBox)
+    local colorName=label("",256,146,194,19,12,muted,card)
+    colorName.TextXAlignment=Enum.TextXAlignment.Right
+    local rings={}
     local userField,userLabel,send
     local sending=false
     local function refresh()
+        colorName.Text=pref.tafColor=="Padrão" and "Branco · padrão" or pref.tafColor
+        for name,ring in pairs(rings) do ring.Enabled=name==pref.tafColor end
         local specific=pref.tafTarget==targets[4]
         if userField then userField.Visible=specific; userLabel.Visible=specific end
         local message,reason=command()
@@ -13831,16 +13829,32 @@ function ui.mountTAF()
             row.ZIndex=10
         end
     end
-    selectField("Conteúdo","tafRole",roles,14,34,436)
-    selectField("Cor","tafColor",colors,14,84,188)
-    selectField("Alvo","tafTarget",targets,210,84,240)
-    field("Símbolo final","tafEnding",14,134,188,"Opcional")
-    userField,userLabel=field("Usuário","tafUser",210,134,240,"@usuário")
-    label("Prévia do comando",14,183,436,17,12,muted,card)
-    send=button("Enviar no chat",14,246,436,29,function()
+    selectField("Conteúdo","tafRole",roles,14,45,234)
+    selectField("Alvo","tafTarget",targets,258,45,192)
+    field("Prefixo","tafPrefix",14,95,98,"Prefixo")
+    field("Símbolo final","tafEnding",122,95,126,"Opcional")
+    userField,userLabel=field("Usuário","tafUser",258,95,192,"@usuário")
+    label("Cor do título",14,146,235,19,12,nil,card)
+    for i,color in ipairs(palette) do
+        local name=color[1]
+        local choice=button("",14+(i-1)*40,168,35,30,function()
+            ui.savePreference("tafColor",name)
+            refresh()
+        end,false,card)
+        choice.Name="TitleColor_"..name
+        local chip=ui.surface(choice,4,4,27,22,Color3.fromRGB(color[3],color[4],color[5]),5)
+        chip.Active=false
+        local ring=Instance.new("UIStroke",choice)
+        ring.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+        ring.Color=Color3.fromRGB(239,239,242)
+        ring.Thickness=2
+        rings[name]=ring
+    end
+    ui.surface(card,14,206,436,1,Color3.fromRGB(57,57,62))
+    label("Prévia do comando",14,209,295,17,12,muted,card)
+    send=button("Enviar no chat",319,228,131,39,function()
         if sending then return end
         sending=true
-        prefix=readPrefix()
         if closed or not card.Parent then return end
         local message,reason=command()
         local chat=game:GetService("TextChatService")
@@ -13853,7 +13867,7 @@ function ui.mountTAF()
         if not message or not channel then
             sending=false
             refresh()
-            ui.notifyCourse("TAF",reason or "Nenhum canal de chat disponível.",false)
+            ui.notifyCourse("Título",reason or "Nenhum canal de chat disponível.",false)
             return
         end
         refresh()
@@ -13862,33 +13876,24 @@ function ui.mountTAF()
         if closed or not card.Parent then return end
         refresh()
         local sent=ok and result and result.Status==Enum.TextChatMessageStatus.Success
-        ui.notifyCourse("TAF",sent and "Comando enviado no chat." or "O chat não confirmou o envio.",sent==true)
+        ui.notifyCourse("Título",sent and "Comando enviado no chat." or "O chat não confirmou o envio.",sent==true)
     end,true,card)
-    local watchId=0
-    local function watchPrefix()
-        watchId=watchId+1
-        local id=watchId
-        prefix=nil
-        refresh()
-        if not page.Visible then
-            if activeList then activeList.Visible=false end
-            return
-        end
-        task.spawn(function()
-            while not closed and page.Visible and watchId==id do
-                local current=readPrefix()
-                if closed or not page.Visible or watchId~=id then return end
-                if current~=prefix then prefix=current; refresh() end
-                task.wait(1)
-            end
-        end)
+    local function show(open)
+        if activeList then activeList.Visible=false end
+        card.Visible=open
+        ui.othersList.Visible=not open
+        if open then refresh() end
     end
-    connect(page:GetPropertyChangedSignal("Visible"),watchPrefix)
+    button("Abrir",143,8,70,28,function() show(true) end,false,row).Name="OpenTitle"
+    button("Voltar",374,7,76,25,function() show(false) end,false,card).Name="CloseTitle"
+    connect(page:GetPropertyChangedSignal("Visible"),function()
+        if not page.Visible and card.Visible then show(false) end
+    end)
     connect(Players.PlayerAdded,refresh)
     connect(Players.PlayerRemoving,function() task.defer(function() if not closed then refresh() end end) end)
-    watchPrefix()
+    refresh()
 end
-ui.mountTAF()
+ui.mountTitle()
 
 -- [JM-DOC] [JM-33] VOLVER'S
 -- [JM-DOC] Interface de verificação de comandos e histórico de resultados.
