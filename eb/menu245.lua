@@ -94,6 +94,7 @@ ui.sessionStarted=os.clock()
 do
     local path="Jamerson_Menu_Preferences.json"
     local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoTimerMessage=false,autoTimerDelayMs=0,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseType="Polichinelos",exerciseDelay=140,exerciseLimit=0,CombatAimbot=false,CombatNearest=false,CombatIgnoreTeam=false,CombatNearestKey="",CombatIgnoreTeamKey="",CombatClearSight=true,CombatOverlay=false,CombatMode="Hold",CombatKey="MouseButton2",CombatPart="Head",CombatMaxRange=500,CombatTrackingTenths=6,CombatSwitchDelayTenths=5,CombatSelectedUserId="",CombatAimToggleKey="",CombatOverlayToggleKey="",CombatPickKey="",CombatHitboxSize=10,CombatHitboxPart="HumanoidRootPart",CombatHitboxVisuals=true,CombatHitboxToggleKey="",CombatHitboxPanelKey="KeypadMultiply",
+        titleNumberColors="",titleStart="1",titleStep="1",titleDigits="2",
         tafPrefix=";",tafColor="Padrão",tafTarget="me",tafRole="XERIFE",tafEnding="!",tafUser="",
         CombatHitboxHeadSize=4,CombatHitboxColor="6EE1FF",CombatHitboxColorKey="",CombatHitboxEnabled=false,CombatHitboxUserId="",CombatHitboxPage=false,
         CombatHitboxIndividual=false,CombatHitboxIndividualKey="",CombatHitboxPlayersKey="",CombatHitboxNextKey="",CombatHitboxAllKey="",CombatHitboxVisualsKey="",CombatHitboxPartKey=""}
@@ -13737,7 +13738,6 @@ function ui.mountTitle()
         return pref.tafPrefix.."title"..codes[pref.tafColor].." "..target.." "..pref.tafRole..pref.tafEnding
     end
 
-    label("Título",14,6,320,28,15,nil,card).Font=Enum.Font.GothamBold
     ui.surface(card,14,38,436,1,Color3.fromRGB(57,57,62))
     local previewBox=ui.surface(card,14,228,295,39,Color3.fromRGB(33,33,35),7)
     local preview=label("",10,0,275,39,12,nil,previewBox)
@@ -13852,11 +13852,7 @@ function ui.mountTitle()
     end
     ui.surface(card,14,206,436,1,Color3.fromRGB(57,57,62))
     label("Prévia do comando",14,209,295,17,12,muted,card)
-    send=button("Enviar no chat",319,228,131,39,function()
-        if sending then return end
-        sending=true
-        if closed or not card.Parent then return end
-        local message,reason=command()
+    local function sendTitleCommand(message)
         local chat=game:GetService("TextChatService")
         local channels=chat:FindFirstChild("TextChannels")
         local channel=channels and channels:FindFirstChild("RBXGeneral")
@@ -13864,30 +13860,232 @@ function ui.mountTitle()
             local bar=chat:FindFirstChildOfClass("ChatInputBarConfiguration")
             channel=bar and bar.TargetTextChannel
         end
-        if not message or not channel then
+        if not channel then return false end
+        local ok,result=pcall(function() return channel:SendAsync(message) end)
+        return ok and result~=nil and result.Status==Enum.TextChatMessageStatus.Success
+    end
+    send=button("Enviar no chat",319,228,131,39,function()
+        if sending then return end
+        sending=true
+        if closed or not card.Parent then return end
+        local message,reason=command()
+        if not message then
             sending=false
             refresh()
-            ui.notifyCourse("Título",reason or "Nenhum canal de chat disponível.",false)
+            ui.notifyCourse("Título",reason,false)
             return
         end
         refresh()
-        local ok,result=pcall(function() return channel:SendAsync(message) end)
+        local sent=sendTitleCommand(message)
         sending=false
         if closed or not card.Parent then return end
         refresh()
-        local sent=ok and result and result.Status==Enum.TextChatMessageStatus.Success
         ui.notifyCourse("Título",sent and "Comando enviado no chat." or "O chat não confirmou o envio.",sent==true)
     end,true,card)
+    local numbers=ui.surface(page,0,0,464,286,nil,10,true)
+    numbers.Visible=false
+    local mode="Escala"
+    local armed,busy=false,false
+    local assigned,used,pending={},{},{}
+    local lastIssued=0
+    local mouse=player:GetMouse()
+    local input=game:GetService("UserInputService")
+    local outline=Instance.new("Highlight",ui.worldVisuals)
+    outline.DepthMode=Enum.HighlightDepthMode.Occluded
+    outline.FillColor=Color3.fromRGB(71,210,119)
+    outline.OutlineColor=Color3.fromRGB(127,255,162)
+    outline.FillTransparency=0.83
+    outline.Enabled=false
+    local hint=label("",14,205,436,29,12,nil,numbers)
+    local arm,scaleBtn,valueBtn
+    local function disarm()
+        armed=false
+        outline.Enabled=false
+        outline.Adornee=nil
+        if arm then arm.Text="Selecionar no mapa" end
+    end
+    local function tab(parent,caption,x,selected,action)
+        return button(caption,x,6,130,27,action,selected,parent)
+    end
+    local function switchPanel(numeric)
+        disarm()
+        if activeList then activeList.Visible=false end
+        card.Visible=not numeric
+        numbers.Visible=numeric
+        if numeric then hint.Text="Configure a numeração e ative a seleção." else refresh() end
+    end
+    tab(card,"Xerife",14,true,function() end)
+    tab(card,"Numeração",148,false,function() switchPanel(true) end)
+    tab(numbers,"Xerife",14,false,function() switchPanel(false) end)
+    tab(numbers,"Numeração",148,true,function() end)
+    local function setMode(value)
+        disarm()
+        mode=value
+        scaleBtn.BackgroundTransparency=value=="Escala" and 0 or 0.66
+        valueBtn.BackgroundTransparency=value=="Valor" and 0 or 0.66
+        hint.Text=value=="Escala" and "Escala avança a partir do título de cada jogador." or "Valor reserva um número por jogador nesta fila."
+    end
+    scaleBtn=button("Escala",14,40,215,25,function() setMode("Escala") end,false,numbers)
+    valueBtn=button("Valor",235,40,215,25,function() setMode("Valor") end,false,numbers)
+    local function entry(title,x,y,w,initial)
+        label(title,x,y,w,15,11,muted,numbers)
+        local box=Instance.new("TextBox",numbers)
+        box.Position=UDim2.fromOffset(x,y+16)
+        box.Size=UDim2.fromOffset(w,24)
+        box.ClearTextOnFocus=false
+        box.Text=initial
+        box.Font=Enum.Font.GothamMedium
+        box.TextSize=12
+        box.TextColor3=Color3.fromRGB(238,238,240)
+        box.BackgroundColor3=Color3.fromRGB(44,44,47)
+        box.BorderSizePixel=0
+        Instance.new("UICorner",box).CornerRadius=UDim.new(0,6)
+        connect(box.Focused,disarm)
+        return box
+    end
+    local first=entry("Início",14,71,136,pref.titleStart)
+    local step=entry("Passo",161,71,136,pref.titleStep)
+    local digits=entry("Dígitos mínimos",308,71,142,pref.titleDigits)
+    local low=entry("Cor do número",14,119,104,"1")
+    local high=entry("Até",126,119,104,"1")
+    local rangeLabel=label("",240,134,210,25,11,muted,numbers)
+    local function integer(box,limit)
+        local n=box.Text:match("^%d+$") and tonumber(box.Text)
+        if n and n>=1 and n<=limit then return n end
+    end
+    -- Um dígito hexadecimal por número guarda a cor dos títulos de 1 a 1000.
+    local map=pref.titleNumberColors
+    if #map~=1000 or map:find("[^0-9a]") then map=string.rep("0",1000) end
+    for key,box in pairs({titleStart=first,titleStep=step,titleDigits=digits}) do
+        connect(box.FocusLost,function()
+            if integer(box,key=="titleDigits" and 100 or 1000) then ui.savePreference(key,box.Text) end
+        end)
+    end
+    local function colorAt(n) return palette[tonumber(map:sub(n,n),16)+1] end
+    local function showRange()
+        local a,b=integer(low,1000),integer(high,1000)
+        if not a or not b or a>b then rangeLabel.Text="Faixa inválida (1–1000)"; return end
+        local uniform=not map:sub(a,b):find("[^"..map:sub(a,a).."]")
+        rangeLabel.Text=uniform and colorAt(a)[1] or "Cores variadas"
+    end
+    connect(low:GetPropertyChangedSignal("Text"),showRange)
+    connect(high:GetPropertyChangedSignal("Text"),showRange)
+    for i,color in ipairs(palette) do
+        local choice=button("",14+(i-1)*40,166,35,27,function()
+            disarm()
+            local a,b=integer(low,1000),integer(high,1000)
+            if not a or not b or a>b then showRange(); return end
+            map=map:sub(1,a-1)..string.rep(string.format("%x",i-1),b-a+1)..map:sub(b+1)
+            ui.savePreference("titleNumberColors",map)
+            showRange()
+            hint.Text="Cor aplicada de "..a.." a "..b.."."
+        end,false,numbers)
+        ui.surface(choice,4,4,27,19,Color3.fromRGB(color[3],color[4],color[5]),5)
+    end
+    local function readNumber(other)
+        local head=other.Character and other.Character:FindFirstChild("Head")
+        if not head then return nil end
+        local title=head:FindFirstChild("HDAdminTitle")
+        if not title then return 0 end
+        local text=title:FindFirstChild("TextLabel")
+        if not text or not text:IsA("TextLabel") then return nil end
+        local raw=text.Text:gsub("<[^>]+>","")
+        return tonumber(raw:match("^%s*(%d+)%s*$") or "0")
+    end
+    local function nextTitle(other)
+        local n,delta,width=integer(first,1000),integer(step,1000),integer(digits,100)
+        if not n or not delta or not width then return nil,"Início e passo: 1–1000. Dígitos: 1–100." end
+        if pref.tafPrefix:find("%c") then return nil,"Revise o prefixo em Xerife." end
+        if mode=="Escala" then
+            local current=readNumber(other)
+            if current==nil then return nil,"Aguardando o título do jogador." end
+            local last=pending[other.UserId]
+            if last and current==last.before and os.clock()<last.untilTime then return nil,"Aguardando a atualização do título." end
+            if current>0 then n=current+delta end
+        else
+            if assigned[other.UserId] then return nil,"Este jogador já recebeu um número nesta fila." end
+            if n<=lastIssued then n=n+(math.floor((lastIssued-n)/delta)+1)*delta end
+            local occupied={}
+            for _,p in ipairs(Players:GetPlayers()) do
+                local num=readNumber(p)
+                if num then occupied[num]=true end
+            end
+            while n<=1000 and (used[n] or occupied[n]) do n=n+delta end
+        end
+        if n>1000 then return nil,"Limite de 1000 atingido." end
+        local value=tostring(n)
+        value=string.rep("0",math.max(0,width-#value))..value
+        return pref.tafPrefix.."title"..colorAt(n)[2].." "..other.Name.." "..value,n
+    end
+    local function hovered()
+        if input:GetFocusedTextBox() or game:GetService("GuiService").MenuIsOpen then return end
+        for _,obj in ipairs(playerGui:GetGuiObjectsAtPosition(mouse.X,mouse.Y)) do
+            if obj.Active or obj:IsA("GuiButton") or obj:IsDescendantOf(panel) then return end
+        end
+        local part=mouse.Target
+        while part and part~=workspace do
+            if part:IsA("Model") then
+                local other=Players:GetPlayerFromCharacter(part)
+                if other and other~=player then return other end
+            end
+            part=part.Parent
+        end
+    end
+    arm=button("Selecionar no mapa",14,243,436,30,function()
+        if armed then disarm(); hint.Text="Seleção encerrada."; return end
+        armed=true
+        arm.Text="Encerrar seleção"
+        hint.Text="Passe o mouse sobre um jogador e clique para enviar."
+    end,true,numbers)
+    local lastTarget,lastUpdate
+    connect(RunService.RenderStepped,function()
+        if not armed then lastTarget=nil; return end
+        if not numbers.Visible or not page.Visible or not panel.Visible or not gui.Enabled then disarm(); return end
+        local other=hovered()
+        outline.Adornee=other and other.Character
+        outline.Enabled=other~=nil
+        if other~=lastTarget or not lastUpdate or os.clock()-lastUpdate>0.3 then
+            lastTarget,lastUpdate=other,os.clock()
+            if other then
+                local cmd,reason=nextTitle(other)
+                hint.Text=cmd or reason
+            else hint.Text="Passe o mouse sobre um jogador e clique para enviar." end
+        end
+    end)
+    connect(input.InputBegan,function(key,processed)
+        if not armed then return end
+        if key.KeyCode==Enum.KeyCode.Escape then disarm(); return end
+        if processed or busy or key.UserInputType~=Enum.UserInputType.MouseButton1 then return end
+        local other=hovered()
+        if not other or not outline.Enabled or other.Character~=outline.Adornee then return end
+        local cmd,n=nextTitle(other)
+        if not cmd then hint.Text=n; return end
+        local before=readNumber(other)
+        local isQueue=mode=="Valor"
+        busy=true
+        local ok=sendTitleCommand(cmd)
+        busy=false
+        if ok then
+            if isQueue then used[n]=true; assigned[other.UserId]=n; lastIssued=n
+            else pending[other.UserId]={before=before,untilTime=os.clock()+4} end
+        end
+        if not closed then ui.notifyCourse("Título",ok and cmd or "O chat não confirmou o envio.",ok) end
+    end)
+    setMode("Escala")
+    showRange()
     local function show(open)
         if activeList then activeList.Visible=false end
+        disarm()
+        numbers.Visible=false
         card.Visible=open
         ui.othersList.Visible=not open
         if open then refresh() end
     end
+    button("Voltar",374,7,76,25,function() show(false) end,false,numbers)
     button("Abrir",143,8,70,28,function() show(true) end,false,row).Name="OpenTitle"
     button("Voltar",374,7,76,25,function() show(false) end,false,card).Name="CloseTitle"
     connect(page:GetPropertyChangedSignal("Visible"),function()
-        if not page.Visible and card.Visible then show(false) end
+        if not page.Visible and (card.Visible or numbers.Visible) then show(false) end
     end)
     connect(Players.PlayerAdded,refresh)
     connect(Players.PlayerRemoving,function() task.defer(function() if not closed then refresh() end end) end)
