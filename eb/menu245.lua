@@ -94,7 +94,7 @@ ui.sessionStarted=os.clock()
 do
     local path="Jamerson_Menu_Preferences.json"
     local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoTimerMessage=false,autoTimerDelayMs=0,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseType="Polichinelos",exerciseDelay=140,exerciseLimit=0,CombatAimbot=false,CombatNearest=false,CombatIgnoreTeam=false,CombatNearestKey="",CombatIgnoreTeamKey="",CombatClearSight=true,CombatOverlay=false,CombatMode="Hold",CombatKey="MouseButton2",CombatPart="Head",CombatMaxRange=500,CombatTrackingTenths=6,CombatSwitchDelayTenths=5,CombatSelectedUserId="",CombatAimToggleKey="",CombatOverlayToggleKey="",CombatPickKey="",CombatHitboxSize=10,CombatHitboxPart="HumanoidRootPart",CombatHitboxVisuals=true,CombatHitboxToggleKey="",CombatHitboxPanelKey="KeypadMultiply",
-        tafPrefix=".",tafCommand="title",tafColor="Padrão",tafTarget="me",tafRole="XERIFE",tafEnding="!",tafUser="",
+        tafColor="Padrão",tafTarget="me",tafRole="XERIFE",tafEnding="!",tafUser="",
         CombatHitboxHeadSize=4,CombatHitboxColor="6EE1FF",CombatHitboxColorKey="",CombatHitboxEnabled=false,CombatHitboxUserId="",CombatHitboxPage=false,
         CombatHitboxIndividual=false,CombatHitboxIndividualKey="",CombatHitboxPlayersKey="",CombatHitboxNextKey="",CombatHitboxAllKey="",CombatHitboxVisualsKey="",CombatHitboxPartKey=""}
     ui.exerciseTypes={"Polichinelos","Flexões","BarraFixa"}
@@ -5583,7 +5583,7 @@ local function refreshTabs()
     end
     local y=ui.openMotion.nav[activeTab].y
     ui.tween(ui.indicator,0.2,{Position=UDim2.fromOffset(5,y+8)},"indicator")
-    ui.pageTitle.Text=activeTab=="Home" and "Bem-vindo ao Jamerson's Menu!" or activeTab=="Parkour" and "TAS" or activeTab=="Parkours" and "Parkour" or activeTab=="Settings" and "Configurações" or activeTab=="Optimization" and "Otimização" or activeTab=="Combat" and "Combate" or activeTab=="Volvers" and "Volver's" or activeTab=="Others" and "Outros" or activeTab=="TAF" and "TAF · Teste avaliativo físico" or "Exercícios"
+    ui.pageTitle.Text=activeTab=="Home" and "Bem-vindo ao Jamerson's Menu!" or activeTab=="Parkour" and "TAS" or activeTab=="Parkours" and "Parkour" or activeTab=="Settings" and "Configurações" or activeTab=="Optimization" and "Otimização" or activeTab=="Combat" and "Combate" or activeTab=="Volvers" and "Volver's" or activeTab=="Others" and "Outros" or activeTab=="TAF" and "TAF" or "Exercícios"
     if collapsed then
         for _,entry in pairs(ui.openMotion.header) do entry.group.Visible=false end
     else
@@ -13703,18 +13703,35 @@ function ui.mountTAF()
     local pref=ui.preferences
     local roles={"XERIFE","XERIFA","XERIFINHA","SUB-XERIFINHA","SUB-XERIFE"}
     local targets={"me","others","all","Jogador específico"}
-    local colors={"Padrão","Azul","Preto","Azul escuro","Vermelho","Laranja","Amarelo","Verde","Verde escuro","Roxo","Rosa","Branco"}
+    local colors={"Padrão","Azul","Preto","Azul escuro","Vermelho","Laranja","Amarelo","Verde","Verde escuro","Roxo","Rosa"}
     local codes={["Padrão"]="",Azul="b",Preto="bk",["Azul escuro"]="db",Vermelho="r",
-        Laranja="o",Amarelo="y",Verde="g",["Verde escuro"]="dg",Roxo="p",Rosa="pk",Branco="w"}
+        Laranja="o",Amarelo="y",Verde="g",["Verde escuro"]="dg",Roxo="p",Rosa="pk"}
     for key,options in pairs({tafRole=roles,tafTarget=targets,tafColor=colors}) do
         if not table.find(options,pref[key]) then ui.savePreference(key,options[1]) end
     end
 
+    local storage=game:GetService("ReplicatedStorage")
+    local function configuredPrefix()
+        local hd=storage:FindFirstChild("HD Admin")
+        local core=hd and hd:FindFirstChild("Core")
+        local api=core and core:FindFirstChild("ClientAPI")
+        if api then return require(api).getSetting("Prefix",player) end
+        local setup=storage:FindFirstChild("HDAdminSetup")
+        if setup then
+            local main=require(setup):GetMain()
+            return main and main.pdata and main.pdata.Prefix
+        end
+    end
+    local function readPrefix()
+        local ok,value=pcall(configuredPrefix)
+        if ok and type(value)=="string" and not value:find("%c") then return value end
+    end
+    local prefix
     local function command()
-        if pref.tafPrefix:find("%c") or pref.tafEnding:find("%c") then
+        if prefix==nil then return nil,"Aguardando o prefixo do HD Admin." end
+        if pref.tafEnding:find("%c") then
             return nil,"Use uma única linha para o comando."
         end
-        if not pref.tafCommand:match("^[%w_%-]+$") then return nil,"Preencha o nome do comando." end
         local target=pref.tafTarget
         if target==targets[4] then
             local name=pref.tafUser:match("^%s*@?([%w_]+)%s*$")
@@ -13725,7 +13742,7 @@ function ui.mountTAF()
             end
             if not target then return nil,"Esse usuário não está no servidor." end
         end
-        return pref.tafPrefix..pref.tafCommand..codes[pref.tafColor].." "..target.." "..pref.tafRole..pref.tafEnding
+        return prefix.."title"..codes[pref.tafColor].." "..target.." "..pref.tafRole..pref.tafEnding
     end
 
     label("Título",14,6,436,25,15,nil,card)
@@ -13814,18 +13831,18 @@ function ui.mountTAF()
             row.ZIndex=10
         end
     end
-    field("Prefixo","tafPrefix",14,34,78,"Prefixo")
-    field("Comando","tafCommand",100,34,144,"title")
-    selectField("Cor","tafColor",colors,252,34,198)
-    selectField("Alvo","tafTarget",targets,14,84,188)
-    selectField("Conteúdo","tafRole",roles,210,84,240)
+    selectField("Conteúdo","tafRole",roles,14,34,436)
+    selectField("Cor","tafColor",colors,14,84,188)
+    selectField("Alvo","tafTarget",targets,210,84,240)
     field("Símbolo final","tafEnding",14,134,188,"Opcional")
     userField,userLabel=field("Usuário","tafUser",210,134,240,"@usuário")
     label("Prévia do comando",14,183,436,17,12,muted,card)
     send=button("Enviar no chat",14,246,436,29,function()
         if sending then return end
+        sending=true
+        prefix=readPrefix()
+        if closed or not card.Parent then return end
         local message,reason=command()
-        if not message then refresh(); ui.notifyCourse("TAF",reason,false); return end
         local chat=game:GetService("TextChatService")
         local channels=chat:FindFirstChild("TextChannels")
         local channel=channels and channels:FindFirstChild("RBXGeneral")
@@ -13833,8 +13850,12 @@ function ui.mountTAF()
             local bar=chat:FindFirstChildOfClass("ChatInputBarConfiguration")
             channel=bar and bar.TargetTextChannel
         end
-        if not channel then ui.notifyCourse("TAF","Nenhum canal de chat disponível.",false); return end
-        sending=true
+        if not message or not channel then
+            sending=false
+            refresh()
+            ui.notifyCourse("TAF",reason or "Nenhum canal de chat disponível.",false)
+            return
+        end
         refresh()
         local ok,result=pcall(function() return channel:SendAsync(message) end)
         sending=false
@@ -13843,12 +13864,29 @@ function ui.mountTAF()
         local sent=ok and result and result.Status==Enum.TextChatMessageStatus.Success
         ui.notifyCourse("TAF",sent and "Comando enviado no chat." or "O chat não confirmou o envio.",sent==true)
     end,true,card)
-    connect(page:GetPropertyChangedSignal("Visible"),function()
-        if page.Visible then refresh() elseif activeList then activeList.Visible=false end
-    end)
+    local watchId=0
+    local function watchPrefix()
+        watchId=watchId+1
+        local id=watchId
+        prefix=nil
+        refresh()
+        if not page.Visible then
+            if activeList then activeList.Visible=false end
+            return
+        end
+        task.spawn(function()
+            while not closed and page.Visible and watchId==id do
+                local current=readPrefix()
+                if closed or not page.Visible or watchId~=id then return end
+                if current~=prefix then prefix=current; refresh() end
+                task.wait(1)
+            end
+        end)
+    end
+    connect(page:GetPropertyChangedSignal("Visible"),watchPrefix)
     connect(Players.PlayerAdded,refresh)
     connect(Players.PlayerRemoving,function() task.defer(function() if not closed then refresh() end end) end)
-    refresh()
+    watchPrefix()
 end
 ui.mountTAF()
 
