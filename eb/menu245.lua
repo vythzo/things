@@ -94,6 +94,7 @@ ui.sessionStarted=os.clock()
 do
     local path="Jamerson_Menu_Preferences.json"
     local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoTimerMessage=false,autoTimerDelayMs=0,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseType="Polichinelos",exerciseDelay=140,exerciseLimit=0,CombatAimbot=false,CombatNearest=false,CombatIgnoreTeam=false,CombatNearestKey="",CombatIgnoreTeamKey="",CombatClearSight=true,CombatOverlay=false,CombatMode="Hold",CombatKey="MouseButton2",CombatPart="Head",CombatMaxRange=500,CombatTrackingTenths=6,CombatSwitchDelayTenths=5,CombatSelectedUserId="",CombatAimToggleKey="",CombatOverlayToggleKey="",CombatPickKey="",CombatHitboxSize=10,CombatHitboxPart="HumanoidRootPart",CombatHitboxVisuals=true,CombatHitboxToggleKey="",CombatHitboxPanelKey="KeypadMultiply",
+        tafPrefix=".",tafCommand="title",tafColor="Padrão",tafTarget="me",tafRole="XERIFE",tafEnding="!",tafUser="",
         CombatHitboxHeadSize=4,CombatHitboxColor="6EE1FF",CombatHitboxColorKey="",CombatHitboxEnabled=false,CombatHitboxUserId="",CombatHitboxPage=false,
         CombatHitboxIndividual=false,CombatHitboxIndividualKey="",CombatHitboxPlayersKey="",CombatHitboxNextKey="",CombatHitboxAllKey="",CombatHitboxVisualsKey="",CombatHitboxPartKey=""}
     ui.exerciseTypes={"Polichinelos","Flexões","BarraFixa"}
@@ -315,6 +316,39 @@ local function label(text, x, y, w, h, size, color, parent)
     l.Parent = parent or panel
     return l
 end
+local function addDropdownIcon(button,list,padText)
+    local inset=16
+    if padText then
+        local pad=Instance.new("UIPadding",button)
+        pad.PaddingLeft=UDim.new(0,26)
+        pad.PaddingRight=UDim.new(0,26)
+        button.TextTruncate=Enum.TextTruncate.AtEnd
+        inset=inset-26
+    end
+    local icon=Instance.new("Frame",button)
+    icon.Name="ExpandIcon"
+    icon.AnchorPoint=Vector2.new(0.5,0.5)
+    icon.Position=UDim2.new(1,-inset,0.5,0)
+    icon.Size=UDim2.fromOffset(12,12)
+    icon.BackgroundTransparency=1
+    icon.ZIndex=button.ZIndex+1
+    for i=1,2 do
+        local line=Instance.new("Frame",icon)
+        line.AnchorPoint=Vector2.new(0.5,0.5)
+        line.Position=UDim2.fromOffset(i==1 and 4 or 8,6)
+        line.Size=UDim2.fromOffset(7,2)
+        line.BackgroundColor3=Color3.fromRGB(156,156,163)
+        line.BorderSizePixel=0
+        line.Rotation=i==1 and 45 or -45
+        line.ZIndex=icon.ZIndex
+        Instance.new("UICorner",line).CornerRadius=UDim.new(0.5,0)
+    end
+    local function update()
+        icon.Rotation=list.Visible and 180 or 0
+    end
+    list:GetPropertyChangedSignal("Visible"):Connect(update)
+    update()
+end
 local muted = Color3.fromRGB(157, 157, 165)
 ui.sidebar=ui.surface(panel,0,56,180,464,Color3.fromRGB(12,12,12),nil,false)
 ui.sidebar.BackgroundTransparency=0.48
@@ -372,6 +406,7 @@ ui.art.icons={
 ui.art.icons.Settings="00000000000000000000000000002ff200000000000000000ff0000000000004d23aeffea32d4000000dfdffffffffdfd0000002dffffffffffd20000003ffffeaaeffff3000000afffa1001afffa000020effe100001effe0200fffffa000000afffff00fffffa000000afffff0020effe100001effe020000afffa1001afffa0000003ffffeaaeffff30000002dffffffffffd2000000dfdffffffffdfd0000004d23aeffea32d4000000000000ff000000000000000002ff20000000000000000000000000000"
 ui.art.icons.Optimization="00000000000000000000000000000000000000000000000000000000000000000bffb0000000000001dffffffffffffffd1001dffffffffffffffd1000000bffb000000000000000000000000000000000000000000bffb0000001dffffffffffffffd1001dffffffffffffffd1000000000000bffb0000000000000000000000000000000bffb000000000001dffffffffffffffd1001dffffffffffffffd10000000bffb0000000000000000000000000000000000000000000000000000000000000000000000"
 ui.art.icons.Combat="0000000000000000000000000000000000000000000000006cb6000000000000028effffd810000000049fffe99efff93000000fffc610016cfff000000ef6000000006fe000000bf4000000004fb000000bf4000000004fb000000bf7000000007fb0000008f8000000008f80000008fb00000000bf80000003ef80000008fe300000004ff600006ff40000000006ff8008ff6000000000006efccfe600000000000003cffc30000000000000001991000000000000000000000000000000000000000000000000"
+ui.art.icons.TAF="0000000000000000000000000005bbbb5000000000000008ffff80000000000000000bb00004200000000016aeea616fb000000005effffffefe300000006ff950059ff800000004ff60000058ff4000000bf7000006f87fb000002fd000003fc10df200006f800003ee2008f600008f80000be30008f800007f800003300008f700003fc0000000000cf300000df4000000004fd0000005fe30000003ef500000009fe810018ef90000000008fffddfff80000000000029dffd9200000000000000000000000000"
 ui.art.icons.Volvers="00000000000000000000000000000038300000000000000000afe300000000000000006fff600000000000000006fff70000000004bfffffffff800000008fffffffffffa0000003ffe88888fffc10000008ff30003dffb10000000bfc0000aff9000000000bfb00006f80000000000bfb00000000000000000bfb00000000000000000bfb00000000000000000bfb000000000000000009f90000000000000000004000000000000000000000000000000000000000000000000000000000000000000000000000"
 ui.art.alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 ui.art.live={}
@@ -928,6 +963,7 @@ ui.settingsPage.Visible=false
 ui.optimizationPage=makePage("Optimization")
 ui.CombatPage=makePage("Combat")
 ui.volversPage=makePage("Volvers")
+ui.tafPage=makePage("TAF")
 ui.othersPage=makePage("Others")
 ui.surface(ui.CombatPage,0,0,464,286,nil,10,true)
 ui.surface(ui.volversPage,0,0,464,286,nil,10,true)
@@ -5378,7 +5414,7 @@ do
     function m.preparePage(page,key)
         if m.sections[key] then return m.sections[key] end
         -- Estas abas alternam painéis próprios que precisam manter a hierarquia.
-        if key=="Optimization" or key=="Combat" or key=="Others" or key=="Settings" then
+        if key=="Optimization" or key=="Combat" or key=="Others" or key=="Settings" or key=="TAF" then
             m.sections[key]={}
             return m.sections[key]
         end
@@ -5469,7 +5505,7 @@ do
         m.play(ui.pageTitle,0.23,{Position=UDim2.fromOffset(232,76),TextTransparency=0},"openHeaderText",0.025)
     end
     function m.showNav()
-        for i,key in ipairs({"Home","Parkour","Parkours","Exercicios","Combat","Volvers","Optimization","Others","Settings"}) do
+        for i,key in ipairs({"Home","Parkour","Parkours","Exercicios","TAF","Combat","Volvers","Optimization","Others","Settings"}) do
             local entry=m.nav[key]
             if entry then
                 local channel="openNav_"..key
@@ -5520,7 +5556,7 @@ local function refreshTabs()
         if ui.endSettingsInput then ui.endSettingsInput() end
     end
     if ui.preferences.rememberTab then ui.savePreference("lastTab",activeTab) end
-    local pages={Home=ui.homePage,Parkour=parkourPage,Parkours=ui.parkourPage,Exercicios=exercisePage,Settings=ui.preferencesPage,Optimization=ui.optimizationPage,Combat=ui.CombatPage,Volvers=ui.volversPage,Others=ui.othersPage}
+    local pages={Home=ui.homePage,Parkour=parkourPage,Parkours=ui.parkourPage,Exercicios=exercisePage,Settings=ui.preferencesPage,Optimization=ui.optimizationPage,Combat=ui.CombatPage,Volvers=ui.volversPage,TAF=ui.tafPage,Others=ui.othersPage}
     local desired=not collapsed and pages[activeTab] or nil
     local reopening=not collapsed and not ui.openMotion.wasOpen
     local changed=desired~=nil and (ui.page~=desired or reopening)
@@ -5539,7 +5575,7 @@ local function refreshTabs()
     ui.pageTitle.Visible=not collapsed
     ui.footer.Visible=not collapsed
     ui.footer.Position=UDim2.fromOffset(198,activeTab=="Parkours" and 496 or 486)
-    local tabInfo={{ui.homeTab,"Home"},{parkourTab,"Parkour"},{ui.parkoursTab,"Parkours"},{exerciseTab,"Exercicios"},{ui.CombatTab,"Combat"},{ui.volversTab,"Volvers"},{ui.optimizationTab,"Optimization"},{ui.othersTab,"Others"},{ui.settingsTab,"Settings"}}
+    local tabInfo={{ui.homeTab,"Home"},{parkourTab,"Parkour"},{ui.parkoursTab,"Parkours"},{exerciseTab,"Exercicios"},{ui.tafTab,"TAF"},{ui.CombatTab,"Combat"},{ui.volversTab,"Volvers"},{ui.optimizationTab,"Optimization"},{ui.othersTab,"Others"},{ui.settingsTab,"Settings"}}
     for _,entry in ipairs(tabInfo) do
         local selected=activeTab==entry[2]
         ui.tween(entry[1],0.18,{BackgroundColor3=selected and Color3.fromRGB(55,55,55) or Color3.fromRGB(18,18,18),BackgroundTransparency=selected and 0.28 or 1},entry[2])
@@ -5547,7 +5583,7 @@ local function refreshTabs()
     end
     local y=ui.openMotion.nav[activeTab].y
     ui.tween(ui.indicator,0.2,{Position=UDim2.fromOffset(5,y+8)},"indicator")
-    ui.pageTitle.Text=activeTab=="Home" and "Bem-vindo ao Jamerson's Menu!" or activeTab=="Parkour" and "TAS" or activeTab=="Parkours" and "Parkour" or activeTab=="Settings" and "Configurações" or activeTab=="Optimization" and "Otimização" or activeTab=="Combat" and "Combate" or activeTab=="Volvers" and "Volver's" or activeTab=="Others" and "Outros" or "Exercícios"
+    ui.pageTitle.Text=activeTab=="Home" and "Bem-vindo ao Jamerson's Menu!" or activeTab=="Parkour" and "TAS" or activeTab=="Parkours" and "Parkour" or activeTab=="Settings" and "Configurações" or activeTab=="Optimization" and "Otimização" or activeTab=="Combat" and "Combate" or activeTab=="Volvers" and "Volver's" or activeTab=="Others" and "Outros" or activeTab=="TAF" and "TAF · Teste avaliativo físico" or "Exercícios"
     if collapsed then
         for _,entry in pairs(ui.openMotion.header) do entry.group.Visible=false end
     else
@@ -6840,14 +6876,15 @@ local function nav(text,y,key)
     b.AutoButtonColor=false
     return b
 end
-ui.homeTab=nav("Início",34,"Home")
-parkourTab=nav("TAS",75,"Parkour")
-ui.parkoursTab=nav("Parkour",116,"Parkours")
-exerciseTab=nav("Exercícios",157,"Exercicios")
-ui.CombatTab=nav("Combate",198,"Combat")
-ui.volversTab=nav("Volver's",239,"Volvers")
-ui.optimizationTab=nav("Otimização",280,"Optimization")
-ui.othersTab=nav("Outros",321,"Others")
+ui.homeTab=nav("Início",32,"Home")
+parkourTab=nav("TAS",69,"Parkour")
+ui.parkoursTab=nav("Parkour",106,"Parkours")
+exerciseTab=nav("Exercícios",143,"Exercicios")
+ui.tafTab=nav("TAF",180,"TAF")
+ui.CombatTab=nav("Combate",217,"Combat")
+ui.volversTab=nav("Volver's",254,"Volvers")
+ui.optimizationTab=nav("Otimização",291,"Optimization")
+ui.othersTab=nav("Outros",328,"Others")
 -- [JM-DOC] =============================================================
 -- [JM-DOC] [JM-27] SWITCH PADRÃO
 -- [JM-DOC] Componente reutilizável com estado booleano e animação do botão deslizante.
@@ -7992,7 +8029,7 @@ do
         if not state then setFreecam(false) end
     end)
 end
-ui.settingsTab=nav("Configurações",362,"Settings")
+ui.settingsTab=nav("Configurações",365,"Settings")
 ui.indicator=ui.surface(ui.sidebar,5,42,3,19,Color3.fromRGB(237,237,241),2)
 primary = button("Iniciar TAS",14,13,216,32,function()
     if ui.tasDock and not exporting then ui.tasDock.open(false) end
@@ -13659,6 +13696,162 @@ end
 ui.loading.stage()
 refreshLibrary()
 -- [JM-DOC] =============================================================
+-- [JM-DOC] TAF: monta um título e envia uma única mensagem quando o botão é acionado.
+function ui.mountTAF()
+    local page=ui.tafPage
+    local card=ui.surface(page,0,0,464,286,nil,10,true)
+    local pref=ui.preferences
+    local roles={"XERIFE","XERIFA","XERIFINHA","SUB-XERIFINHA","SUB-XERIFE"}
+    local targets={"me","others","all","Jogador específico"}
+    local colors={"Padrão","Azul","Preto","Azul escuro","Vermelho","Laranja","Amarelo","Verde","Verde escuro","Roxo","Rosa","Branco"}
+    local codes={["Padrão"]="",Azul="b",Preto="bk",["Azul escuro"]="db",Vermelho="r",
+        Laranja="o",Amarelo="y",Verde="g",["Verde escuro"]="dg",Roxo="p",Rosa="pk",Branco="w"}
+    for key,options in pairs({tafRole=roles,tafTarget=targets,tafColor=colors}) do
+        if not table.find(options,pref[key]) then ui.savePreference(key,options[1]) end
+    end
+
+    local function command()
+        if pref.tafPrefix:find("%c") or pref.tafEnding:find("%c") then
+            return nil,"Use uma única linha para o comando."
+        end
+        if not pref.tafCommand:match("^[%w_%-]+$") then return nil,"Preencha o nome do comando." end
+        local target=pref.tafTarget
+        if target==targets[4] then
+            local name=pref.tafUser:match("^%s*@?([%w_]+)%s*$")
+            if not name then return nil,"Digite o @usuário do jogador." end
+            target=nil
+            for _,other in ipairs(Players:GetPlayers()) do
+                if other.Name:lower()==name:lower() then target=other.Name; break end
+            end
+            if not target then return nil,"Esse usuário não está no servidor." end
+        end
+        return pref.tafPrefix..pref.tafCommand..codes[pref.tafColor].." "..target.." "..pref.tafRole..pref.tafEnding
+    end
+
+    label("Título",14,6,436,25,15,nil,card)
+    local previewBox=ui.surface(card,14,202,436,37,Color3.fromRGB(33,33,35),7)
+    local preview=label("",10,0,416,37,13,nil,previewBox)
+    local userField,userLabel,send
+    local sending=false
+    local function refresh()
+        local specific=pref.tafTarget==targets[4]
+        if userField then userField.Visible=specific; userLabel.Visible=specific end
+        local message,reason=command()
+        preview.Text=message or reason
+        preview.TextColor3=message and Color3.fromRGB(235,235,239) or muted
+        if send then
+            send.Text=sending and "Enviando…" or "Enviar no chat"
+            send.AutoButtonColor=message~=nil and not sending
+            send.BackgroundTransparency=send.AutoButtonColor and 0.04 or 0.55
+        end
+    end
+    local function field(title,key,x,y,w,placeholder)
+        local caption=label(title,x,y,w,16,12,muted,card)
+        local box=Instance.new("TextBox",card)
+        box.Name=key
+        box.Position=UDim2.fromOffset(x,y+18)
+        box.Size=UDim2.fromOffset(w,26)
+        box.BackgroundColor3=Color3.fromRGB(48,48,48)
+        box.BackgroundTransparency=0.24
+        box.BorderSizePixel=0
+        box.Font=Enum.Font.GothamMedium
+        box.TextSize=12
+        box.TextColor3=Color3.fromRGB(237,237,240)
+        box.PlaceholderColor3=muted
+        box.ClearTextOnFocus=false
+        box.PlaceholderText=placeholder
+        box.Text=pref[key]
+        Instance.new("UICorner",box).CornerRadius=UDim.new(0,7)
+        connect(box:GetPropertyChangedSignal("Text"),function()
+            ui.savePreference(key,box.Text)
+            refresh()
+        end)
+        return box,caption
+    end
+
+    local activeList
+    local dismiss=button("",0,0,464,286,function()
+        if activeList then activeList.Visible=false end
+    end,false,card)
+    dismiss.BackgroundTransparency=1
+    dismiss.ZIndex=7
+    dismiss.Visible=false
+    local function selectField(title,key,options,x,y,w)
+        label(title,x,y,w,16,12,muted,card)
+        local list=Instance.new("ScrollingFrame",card)
+        list.Name=key.."Options"
+        list.Position=UDim2.fromOffset(x,y+46)
+        list.Size=UDim2.fromOffset(w,math.min(128,#options*25+4))
+        list.CanvasSize=UDim2.fromOffset(0,#options*25+4)
+        list.ScrollingDirection=Enum.ScrollingDirection.Y
+        list.ScrollBarThickness=3
+        list.BackgroundColor3=Color3.fromRGB(34,34,38)
+        list.BorderSizePixel=0
+        list.ZIndex=9
+        list.Visible=false
+        Instance.new("UICorner",list).CornerRadius=UDim.new(0,7)
+        local selector=button(pref[key],x,y+18,w,26,function()
+            list.Visible=not list.Visible
+            if list.Visible then
+                activeList=list
+                list.CanvasPosition=Vector2.new(0,math.max(0,(table.find(options,pref[key])-2)*25))
+            end
+        end,false,card)
+        selector.Name=key
+        addDropdownIcon(selector,list)
+        connect(list:GetPropertyChangedSignal("Visible"),function()
+            dismiss.Visible=list.Visible
+            selector.ZIndex=list.Visible and 8 or 1
+            if not list.Visible then activeList=nil end
+        end)
+        for i,value in ipairs(options) do
+            local row=button(value,3,3+(i-1)*25,w-9,23,function()
+                ui.savePreference(key,value)
+                selector.Text=value
+                list.Visible=false
+                refresh()
+            end,false,list)
+            row.ZIndex=10
+        end
+    end
+    field("Prefixo","tafPrefix",14,34,78,"Prefixo")
+    field("Comando","tafCommand",100,34,144,"title")
+    selectField("Cor","tafColor",colors,252,34,198)
+    selectField("Alvo","tafTarget",targets,14,84,188)
+    selectField("Conteúdo","tafRole",roles,210,84,240)
+    field("Símbolo final","tafEnding",14,134,188,"Opcional")
+    userField,userLabel=field("Usuário","tafUser",210,134,240,"@usuário")
+    label("Prévia do comando",14,183,436,17,12,muted,card)
+    send=button("Enviar no chat",14,246,436,29,function()
+        if sending then return end
+        local message,reason=command()
+        if not message then refresh(); ui.notifyCourse("TAF",reason,false); return end
+        local chat=game:GetService("TextChatService")
+        local channels=chat:FindFirstChild("TextChannels")
+        local channel=channels and channels:FindFirstChild("RBXGeneral")
+        if not channel then
+            local bar=chat:FindFirstChildOfClass("ChatInputBarConfiguration")
+            channel=bar and bar.TargetTextChannel
+        end
+        if not channel then ui.notifyCourse("TAF","Nenhum canal de chat disponível.",false); return end
+        sending=true
+        refresh()
+        local ok,result=pcall(function() return channel:SendAsync(message) end)
+        sending=false
+        if closed or not card.Parent then return end
+        refresh()
+        local sent=ok and result and result.Status==Enum.TextChatMessageStatus.Success
+        ui.notifyCourse("TAF",sent and "Comando enviado no chat." or "O chat não confirmou o envio.",sent==true)
+    end,true,card)
+    connect(page:GetPropertyChangedSignal("Visible"),function()
+        if page.Visible then refresh() elseif activeList then activeList.Visible=false end
+    end)
+    connect(Players.PlayerAdded,refresh)
+    connect(Players.PlayerRemoving,function() task.defer(function() if not closed then refresh() end end) end)
+    refresh()
+end
+ui.mountTAF()
+
 -- [JM-DOC] [JM-33] VOLVER'S
 -- [JM-DOC] Interface de verificação de comandos e histórico de resultados.
 -- [JM-DOC] =============================================================
