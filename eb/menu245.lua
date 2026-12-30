@@ -14034,9 +14034,6 @@ do
     corner(sliderKnob,6)
     create("Frame",exercisePage,{Position=UDim2.fromOffset(14,143),Size=UDim2.fromOffset(436,1),BackgroundColor3=C.line,BorderSizePixel=0})
     local qstatus=label(allowed and "" or "Disponível apenas no mapa EB",14,147,294,22,11,muted,exercisePage)
-    local countLabel=label("",310,147,140,22,11,muted,exercisePage)
-    countLabel.Visible=false
-    countLabel.TextXAlignment=Enum.TextXAlignment.Right
     -- [JM-DOC] Atualiza o texto de estado da interface de exercícios.
     local function setStatusQTE(text)
         if alive and qstatus.Text~=text then qstatus.Text=text end
@@ -14064,14 +14061,12 @@ do
         sliderFill.Size=UDim2.new(delayMs/2000,0,1,0)
         sliderKnob.Position=UDim2.new(delayMs/2000,0,0.5,0)
         local hasCount=actualCount~=nil
-        countLabel.Visible=hasCount
         exerciseProgress.Visible=hasCount
         if hasCount then
             local shown=tostring(actualCount)
-            countLabel.Text=shown.." feitos"
-            exerciseProgress.Text=exerciseLimit==0 and (shown.." feitos") or (shown.." / "..tostring(exerciseLimit))
+            exerciseProgress.Text=exerciseLimit>0 and (shown.." / "..tostring(exerciseLimit))
+                or (shown..(actualCount==1 and " feito" or " feitos"))
         else
-            countLabel.Text=""
             exerciseProgress.Text=""
         end
         if not limitBox:IsFocused() then limitBox.Text=exerciseLimit==0 and "" or tostring(exerciseLimit) end
@@ -14291,9 +14286,34 @@ do
         local container=activity and activity:FindFirstChild("Container")
         local field=container and container:FindFirstChild("Value")
         if not field then return nil,"Aguardando contador do exercício" end
+        local node=field
+        while node and node~=head do
+            if (node:IsA("GuiObject") and not node.Visible) or (node:IsA("BillboardGui") and not node.Enabled) then
+                return nil,"Aguardando contador visível"
+            end
+            node=node.Parent
+        end
         local value=counterText(field)
         if value==nil then return nil,"Aguardando quantidade em Value" end
-        return value
+        return value,nil,field
+    end
+
+    -- O Value pode começar com o total acumulado do jogador.
+    local lastScreen,lastCharacter,lastField,baseCount,lastValue
+    local function sessionCount()
+        local char=player.Character
+        if runningScreen~=lastScreen or char~=lastCharacter then
+            lastScreen,lastCharacter=runningScreen,char
+            lastField,baseCount,lastValue=nil,nil,nil
+        end
+        if not runningScreen or not char then return nil,"Aguardando exercício..." end
+        local value,reason,field=readExerciseCounter()
+        if value==nil then return nil,reason end
+        if field~=lastField or value<lastValue then
+            lastField,baseCount=field,value
+        end
+        lastValue=value
+        return value-baseCount
     end
     -- [JM-DOC] Alterna o estado do módulo de exercícios.
     local function setEnabled(value)
@@ -14438,6 +14458,7 @@ do
         end
         nextStopAt=now+0.5
         runningScreen=nil
+        lastScreen=nil
         refresh()
         setStatusQTE("Parada solicitada")
     end
@@ -14489,11 +14510,11 @@ do
     end
     pollExercise=function(launchOnly)
         if (enabled or autoActivate) and (mode~="idle" or exporting) then disableQTE() end
-        if allowed and (exercisePage.Visible or autoActivate or runningScreen) then syncExerciseSwitch() end
+        if allowed and (exercisePage.Visible or enabled or autoActivate or runningScreen) then syncExerciseSwitch() end
         -- Uma nova ativação espera a tela da parada anterior sair antes de confirmar o QTE.
         if activation and os.clock()<nextStopAt then return 0.15 end
-        if allowed and (enabled or exercisePage.Visible or autoActivate) then
-            local value,reason=readExerciseCounter()
+        if allowed then
+            local value,reason=sessionCount()
             counterReason=reason or "Contador identificado"
             if actualCount~=value then
                 actualCount=value
