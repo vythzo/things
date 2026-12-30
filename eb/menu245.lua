@@ -13796,15 +13796,15 @@ do
     local correctCount=footerCount(0,"Corretos",C.good)
     local warningCount=footerCount(145,"Suspeitos",C.warning)
     local incorrectCount=footerCount(290,"Incorretos",C.bad)
-    ui.surface(page,14,67,436,1,C.line)
-    local logTitle=label("Últimos comandos",14,72,325,18,13,nil,page)
+    ui.surface(page,14,73,436,1,C.line)
+    local logTitle=label("Últimos comandos",14,82,325,18,13,nil,page)
     logTitle.Font=Enum.Font.GothamBold
-    local logCount=label("0/30",365,72,85,18,11,muted,page)
+    local logCount=label("0/30",365,82,85,18,11,muted,page)
     logCount.TextXAlignment=Enum.TextXAlignment.Right
     local list=Instance.new("ScrollingFrame",page)
     list.Name="VerifiedCommandsLog"
-    list.Position=UDim2.fromOffset(14,96)
-    list.Size=UDim2.fromOffset(436,144)
+    list.Position=UDim2.fromOffset(14,106)
+    list.Size=UDim2.fromOffset(436,134)
     list.BackgroundTransparency=1
     list.BorderSizePixel=0
     list.ScrollBarThickness=3
