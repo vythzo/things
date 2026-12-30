@@ -13743,12 +13743,28 @@ function ui.mountTitle()
     local preview=label("",10,0,275,39,12,nil,previewBox)
     local colorName=label("",256,146,194,19,12,muted,card)
     colorName.TextXAlignment=Enum.TextXAlignment.Right
-    local rings={}
+    local function swatch(parent,index,y,color,onClick)
+        local b=button("",18+(index-1)*40,y,28,28,onClick,false,parent)
+        b.Name="TitleColor_"..color[1]
+        b.BackgroundTransparency=0
+        b.BackgroundColor3=Color3.fromRGB(color[3],color[4],color[5])
+        b:FindFirstChildOfClass("UICorner").CornerRadius=UDim.new(1,0)
+        local light=color[3]*0.21+color[4]*0.72+color[5]*0.07>140
+        b.TextColor3=light and Color3.fromRGB(22,22,26) or Color3.fromRGB(250,250,252)
+        b.Font=Enum.Font.GothamBold
+        b.TextSize=15
+        local edge=Instance.new("UIStroke",b)
+        edge.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+        edge.Color=Color3.fromRGB(173,173,183)
+        edge.Transparency=0.5
+        return b
+    end
+    local swatches={}
     local userField,userLabel,send
     local sending=false
     local function refresh()
         colorName.Text=pref.tafColor=="Padrão" and "Branco · padrão" or pref.tafColor
-        for name,ring in pairs(rings) do ring.Enabled=name==pref.tafColor end
+        for name,b in pairs(swatches) do b.Text=name==pref.tafColor and "✓" or "" end
         local specific=pref.tafTarget==targets[4]
         if userField then userField.Visible=specific; userLabel.Visible=specific end
         local message,reason=command()
@@ -13837,18 +13853,10 @@ function ui.mountTitle()
     label("Cor do título",14,146,235,19,12,nil,card)
     for i,color in ipairs(palette) do
         local name=color[1]
-        local choice=button("",14+(i-1)*40,168,35,30,function()
+        swatches[name]=swatch(card,i,168,color,function()
             ui.savePreference("tafColor",name)
             refresh()
-        end,false,card)
-        choice.Name="TitleColor_"..name
-        local chip=ui.surface(choice,4,4,27,22,Color3.fromRGB(color[3],color[4],color[5]),5)
-        chip.Active=false
-        local ring=Instance.new("UIStroke",choice)
-        ring.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
-        ring.Color=Color3.fromRGB(239,239,242)
-        ring.Thickness=2
-        rings[name]=ring
+        end)
     end
     ui.surface(card,14,206,436,1,Color3.fromRGB(57,57,62))
     label("Prévia do comando",14,209,295,17,12,muted,card)
@@ -13897,13 +13905,35 @@ function ui.mountTitle()
     outline.FillTransparency=0.83
     outline.Enabled=false
     local hint=label("",14,205,436,29,12,nil,numbers)
-    local arm,scaleBtn,valueBtn
+    local multiple=false
+    local strip=ui.surface(gui,0,0,320,50,Color3.fromRGB(29,29,33),10)
+    strip.Name="TitlePicker"
+    strip.AnchorPoint=Vector2.new(0.5,1)
+    strip.Position=UDim2.new(0.5,0,1,-48)
+    strip.Active=true
+    strip.Visible=false
+    strip.ZIndex=80
+    local stripTitle=label("",12,3,226,19,12,nil,strip)
+    stripTitle.Font=Enum.Font.GothamBold
+    stripTitle.ZIndex=81
+    local stripPreview=label("",12,23,226,21,11,muted,strip)
+    stripPreview.ZIndex=81
+    local scaleBtn,valueBtn
     local function disarm()
         armed=false
         outline.Enabled=false
         outline.Adornee=nil
-        if arm then arm.Text="Selecionar no mapa" end
+        strip.Visible=false
     end
+    local function returnToMenu()
+        disarm()
+        if collapsed and not closed and not ui.hidden and activeTab=="Others" then
+            collapsed=false
+            refreshTabs()
+        end
+    end
+    local back=button("Voltar",244,10,66,30,returnToMenu,false,strip)
+    back.ZIndex=81
     local function tab(parent,caption,x,selected,action)
         return button(caption,x,6,130,27,action,selected,parent)
     end
@@ -13962,16 +13992,22 @@ function ui.mountTitle()
         end)
     end
     local function colorAt(n) return palette[tonumber(map:sub(n,n),16)+1] end
+    local rangeSwatches={}
     local function showRange()
         local a,b=integer(low,1000),integer(high,1000)
-        if not a or not b or a>b then rangeLabel.Text="Faixa inválida (1–1000)"; return end
-        local uniform=not map:sub(a,b):find("[^"..map:sub(a,a).."]")
-        rangeLabel.Text=uniform and colorAt(a)[1] or "Cores variadas"
+        local selected
+        if not a or not b or a>b then
+            rangeLabel.Text="Faixa inválida (1–1000)"
+        else
+            if not map:sub(a,b):find("[^"..map:sub(a,a).."]") then selected=colorAt(a)[1] end
+            rangeLabel.Text=selected or "Cores variadas"
+        end
+        for name,sw in pairs(rangeSwatches) do sw.Text=name==selected and "✓" or "" end
     end
     connect(low:GetPropertyChangedSignal("Text"),showRange)
     connect(high:GetPropertyChangedSignal("Text"),showRange)
     for i,color in ipairs(palette) do
-        local choice=button("",14+(i-1)*40,166,35,27,function()
+        rangeSwatches[color[1]]=swatch(numbers,i,166,color,function()
             disarm()
             local a,b=integer(low,1000),integer(high,1000)
             if not a or not b or a>b then showRange(); return end
@@ -13979,8 +14015,7 @@ function ui.mountTitle()
             ui.savePreference("titleNumberColors",map)
             showRange()
             hint.Text="Cor aplicada de "..a.." a "..b.."."
-        end,false,numbers)
-        ui.surface(choice,4,4,27,19,Color3.fromRGB(color[3],color[4],color[5]),5)
+        end)
     end
     local function readNumber(other)
         local head=other.Character and other.Character:FindFirstChild("Head")
@@ -14020,7 +14055,7 @@ function ui.mountTitle()
     local function hovered()
         if input:GetFocusedTextBox() or game:GetService("GuiService").MenuIsOpen then return end
         for _,obj in ipairs(playerGui:GetGuiObjectsAtPosition(mouse.X,mouse.Y)) do
-            if obj.Active or obj:IsA("GuiButton") or obj:IsDescendantOf(panel) then return end
+            if obj.Active or obj:IsA("GuiButton") or obj:IsDescendantOf(panel) or obj:IsDescendantOf(strip) then return end
         end
         local part=mouse.Target
         while part and part~=workspace do
@@ -14031,16 +14066,28 @@ function ui.mountTitle()
             part=part.Parent
         end
     end
-    arm=button("Selecionar no mapa",14,243,436,30,function()
-        if armed then disarm(); hint.Text="Seleção encerrada."; return end
-        armed=true
-        arm.Text="Encerrar seleção"
-        hint.Text="Passe o mouse sobre um jogador e clique para enviar."
-    end,true,numbers)
     local lastTarget,lastUpdate
+    local function startPick(repeatPick)
+        if busy or collapsed or ui.hidden then return end
+        if not integer(first,1000) or not integer(step,1000) or not integer(digits,100) then
+            hint.Text="Revise o início, o passo e os dígitos antes de selecionar."
+            return
+        end
+        multiple=repeatPick
+        armed=true
+        lastTarget,lastUpdate=nil,nil
+        stripTitle.Text=mode..(multiple and " · Seleção em série" or " · Selecionar jogador")
+        stripPreview.Text="Passe o mouse sobre um jogador."
+        strip.Visible=true
+        ui.expandedPos=panel.Position
+        collapsed=true
+        refreshTabs()
+    end
+    button("Selecionar um",14,243,215,30,function() startPick(false) end,true,numbers)
+    button("Selecionar vários",235,243,215,30,function() startPick(true) end,false,numbers)
     connect(RunService.RenderStepped,function()
         if not armed then lastTarget=nil; return end
-        if not numbers.Visible or not page.Visible or not panel.Visible or not gui.Enabled then disarm(); return end
+        if closed or not collapsed or not numbers.Visible or activeTab~="Others" or not gui.Enabled then disarm(); return end
         local other=hovered()
         outline.Adornee=other and other.Character
         outline.Enabled=other~=nil
@@ -14048,21 +14095,22 @@ function ui.mountTitle()
             lastTarget,lastUpdate=other,os.clock()
             if other then
                 local cmd,reason=nextTitle(other)
-                hint.Text=cmd or reason
-            else hint.Text="Passe o mouse sobre um jogador e clique para enviar." end
+                stripPreview.Text=cmd or reason
+            else stripPreview.Text="Passe o mouse sobre um jogador." end
         end
     end)
     connect(input.InputBegan,function(key,processed)
         if not armed then return end
-        if key.KeyCode==Enum.KeyCode.Escape then disarm(); return end
-        if processed or busy or key.UserInputType~=Enum.UserInputType.MouseButton1 then return end
+        if key.KeyCode==Enum.KeyCode.Escape then returnToMenu(); return end
+        if processed or busy or not collapsed or not gui.Enabled or key.UserInputType~=Enum.UserInputType.MouseButton1 then return end
         local other=hovered()
         if not other or not outline.Enabled or other.Character~=outline.Adornee then return end
         local cmd,n=nextTitle(other)
-        if not cmd then hint.Text=n; return end
+        if not cmd then stripPreview.Text=n; return end
         local before=readNumber(other)
         local isQueue=mode=="Valor"
         busy=true
+        if not multiple then returnToMenu() end
         local ok=sendTitleCommand(cmd)
         busy=false
         if ok then
@@ -14085,7 +14133,7 @@ function ui.mountTitle()
     button("Abrir",143,8,70,28,function() show(true) end,false,row).Name="OpenTitle"
     button("Voltar",374,7,76,25,function() show(false) end,false,card).Name="CloseTitle"
     connect(page:GetPropertyChangedSignal("Visible"),function()
-        if not page.Visible and (card.Visible or numbers.Visible) then show(false) end
+        if not page.Visible and not armed and (card.Visible or numbers.Visible) then show(false) end
     end)
     connect(Players.PlayerAdded,refresh)
     connect(Players.PlayerRemoving,function() task.defer(function() if not closed then refresh() end end) end)
