@@ -94,6 +94,10 @@ ui.sessionStarted=os.clock()
 do
     local path="Jamerson_Menu_Preferences.json"
     local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoTimerMessage=false,autoTimerDelayMs=0,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseType="Polichinelos",exerciseDelay=140,exerciseLimit=0,CombatAimbot=false,CombatNearest=false,CombatIgnoreTeam=false,CombatNearestKey="",CombatIgnoreTeamKey="",CombatClearSight=true,CombatOverlay=false,CombatMode="Hold",CombatKey="MouseButton2",CombatPart="Head",CombatMaxRange=500,CombatTrackingTenths=6,CombatSwitchDelayTenths=5,CombatSelectedUserId="",CombatAimToggleKey="",CombatOverlayToggleKey="",CombatPickKey="",CombatHitboxSize=10,CombatHitboxPart="HumanoidRootPart",CombatHitboxVisuals=true,CombatHitboxToggleKey="",CombatHitboxPanelKey="KeypadMultiply",
+        scaleCommandEnabled=false,scaleCommands="",
+        titleSection="Xerife",titleMode="Escala",titleColorFrom="1",titleColorTo="",
+        titleNumberColors="",titleStart="1",titleStep="1",titleDigits="2",titleScaleEnd="1000",
+        tafPrefix=";",tafColor="Padrão",tafTarget="me",tafRole="XERIFE",tafEnding="!",tafUser="",
         CombatHitboxHeadSize=4,CombatHitboxColor="6EE1FF",CombatHitboxColorKey="",CombatHitboxEnabled=false,CombatHitboxUserId="",CombatHitboxPage=false,
         CombatHitboxIndividual=false,CombatHitboxIndividualKey="",CombatHitboxPlayersKey="",CombatHitboxNextKey="",CombatHitboxAllKey="",CombatHitboxVisualsKey="",CombatHitboxPartKey=""}
     ui.exerciseTypes={"Polichinelos","Flexões","BarraFixa"}
@@ -121,6 +125,7 @@ do
     local function normalize(key,value)
         local default=defaults[key]
         if type(value)~=type(default) then return default end
+        if key=="lastTab" and value=="TAF" then return "Others" end
         if key=="exerciseType" and not table.find(ui.exerciseTypes,value) then return default end
         if key=="CombatHitboxColor" and not value:match("^%x%x%x%x%x%x$") then return default end
         if key=="CombatHitboxPart" and not table.find(ui.HitboxParts,value) then return default end
@@ -152,6 +157,17 @@ do
                     value=data.CombatHitboxSize
                 end
                 values[key]=normalize(key,value)
+            end
+            -- Importa apenas uma regra antiga que o jogador já tinha ativado.
+            if data.scaleCommands==nil and values.scaleCommandEnabled then
+                local n=tonumber(data.scaleCommandNumber)
+                local raw=type(data.scaleCommandName)=="string" and data.scaleCommandName or ""
+                local prefix=values.tafPrefix
+                local cmd=raw:match("^%s*(.-)%s*$"):gsub("%s+pessoa$","")
+                if prefix:find("[^%w_%-]") and cmd:sub(1,#prefix)==prefix then cmd=cmd:sub(#prefix+1) end
+                if n and n>=1 and n<=1000 and n%1==0 and cmd:match("^[%w_%-]+$") and not prefix:find("%c") then
+                    values.scaleCommands=string.format("%d %s%s pessoa",n,prefix,cmd)
+                end
             end
         end
     end
@@ -314,6 +330,39 @@ local function label(text, x, y, w, h, size, color, parent)
     l.TextTruncate = Enum.TextTruncate.AtEnd
     l.Parent = parent or panel
     return l
+end
+local function addDropdownIcon(button,list,padText)
+    local inset=16
+    if padText then
+        local pad=Instance.new("UIPadding",button)
+        pad.PaddingLeft=UDim.new(0,26)
+        pad.PaddingRight=UDim.new(0,26)
+        button.TextTruncate=Enum.TextTruncate.AtEnd
+        inset=inset-26
+    end
+    local icon=Instance.new("Frame",button)
+    icon.Name="ExpandIcon"
+    icon.AnchorPoint=Vector2.new(0.5,0.5)
+    icon.Position=UDim2.new(1,-inset,0.5,0)
+    icon.Size=UDim2.fromOffset(12,12)
+    icon.BackgroundTransparency=1
+    icon.ZIndex=button.ZIndex+1
+    for i=1,2 do
+        local line=Instance.new("Frame",icon)
+        line.AnchorPoint=Vector2.new(0.5,0.5)
+        line.Position=UDim2.fromOffset(i==1 and 4 or 8,6)
+        line.Size=UDim2.fromOffset(7,2)
+        line.BackgroundColor3=Color3.fromRGB(156,156,163)
+        line.BorderSizePixel=0
+        line.Rotation=i==1 and 45 or -45
+        line.ZIndex=icon.ZIndex
+        Instance.new("UICorner",line).CornerRadius=UDim.new(0.5,0)
+    end
+    local function update()
+        icon.Rotation=list.Visible and 180 or 0
+    end
+    list:GetPropertyChangedSignal("Visible"):Connect(update)
+    update()
 end
 local muted = Color3.fromRGB(157, 157, 165)
 ui.sidebar=ui.surface(panel,0,56,180,464,Color3.fromRGB(12,12,12),nil,false)
@@ -1284,9 +1333,6 @@ function Optimization.mount(host,saved,onPreference,onLiteMode,onCard)
         label("Perfil",16,8,140,32,14,nil,page).Font=Enum.Font.GothamBold
         cfg.profile=buttonAt(page,"Profile","",264,8,184,32)
         cfg.profile.ZIndex=6
-        cfg.arrow=label("▼",152,0,26,32,11,muted,cfg.profile)
-        cfg.arrow.TextXAlignment=Enum.TextXAlignment.Center
-        cfg.arrow.ZIndex=7
         cfg.dismiss=buttonAt(page,"DismissProfiles","",0,0,464,286)
         cfg.dismiss.BackgroundTransparency=1
         cfg.dismiss.ZIndex=5
@@ -1298,6 +1344,7 @@ function Optimization.mount(host,saved,onPreference,onLiteMode,onCard)
         cfg.menu.Visible=false
         cfg.menu.Active=true
         cfg.menu.ZIndex=7
+        addDropdownIcon(cfg.profile,cfg.menu)
         for i,title in ipairs({"Equilibrado","Desempenho","Ultra leve","Personalizado"}) do
             local choice=buttonAt(cfg.menu,"Profile"..i,title,5,5+(i-1)*35,174,33)
             choice.ZIndex=8
@@ -2534,7 +2581,6 @@ function Optimization.mount(host,saved,onPreference,onLiteMode,onCard)
             end
             cfg.menu.Visible=open
             cfg.dismiss.Visible=open
-            cfg.arrow.Text=open and "▲" or "▼"
             cfg.list.ScrollingEnabled=not open and not dragging
         end
         connect(cfg.profile.Activated,function()
@@ -7096,9 +7142,9 @@ function ui.mountNotebook()
     local input=game:GetService("UserInputService")
     local textService=game:GetService("TextService")
     local page=ui.othersPage
-    local row=ui.surface(ui.othersList,0,188,464,44,nil,10,true)
+    local row=ui.surface(ui.othersList,0,188,227,44,nil,10,true)
     row.Name="NotesRow"
-    label("Bloco de notas",14,7,270,29,13,nil,row).Font=Enum.Font.GothamBold
+    label("Bloco de notas",14,7,123,29,13,nil,row).Font=Enum.Font.GothamBold
 
     -- Os textos completos ficam nos dados da página, sem depender da altura de um TextBox.
     local function blank()
@@ -7812,7 +7858,7 @@ function ui.mountNotebook()
             if part.box:IsFocused() then followCaret(part);break end
         end
     end)
-    button("Abrir",366,8,84,28,function()
+    button("Abrir",143,8,70,28,function()
         search.Text=""
         shade.Visible=true
         mount(book.active)
@@ -9755,7 +9801,7 @@ do
     toggle(selection,"IgnoreTeam","Ignorar time").Name="CombatIgnoreTeam"
     local choosePlayerBtn=button(selection,"Escolher Player")
     choosePlayerBtn.Name="ChoosePlayerInWorld"
-    local playerSelectBtn=button(selection,"Selecionar player: Nenhum  ▼")
+    local playerSelectBtn=button(selection,"Selecionar player: Nenhum")
     on(playerSelectBtn.MouseButton1Click,function()
         if R.cancelPick then R.cancelPick() end
         S.PlayerDropdownOpen=not S.PlayerDropdownOpen
@@ -9773,6 +9819,7 @@ do
     playerDropdown.Visible=false
     corner(playerDropdown,7)
     stroke(playerDropdown)
+    addDropdownIcon(playerSelectBtn,playerDropdown,true)
     local playerListLayout=Instance.new("UIListLayout",playerDropdown)
     playerListLayout.SortOrder=Enum.SortOrder.LayoutOrder
     playerListLayout.Padding=UDim.new(0,4)
@@ -9846,7 +9893,7 @@ do
         if R.refresh then R.refresh() end
         keyBtn.Text="Pressione uma tecla ou M2... (Esc cancela)"
     end)
-    local aimPartBtn=button(selection,"Parte: Head  ▼")
+    local aimPartBtn=button(selection,"Parte: Head")
     on(aimPartBtn.MouseButton1Click,function()
         S.DropdownOpen=not S.DropdownOpen
         R.refresh()
@@ -9855,6 +9902,7 @@ do
     dropdown.Size=UDim2.new(1,0,0,0)
     dropdown.BackgroundTransparency=1
     dropdown.Visible=false
+    addDropdownIcon(aimPartBtn,dropdown)
     local aimList=Instance.new("UIListLayout",dropdown)
     aimList.Padding=UDim.new(0,4)
     for _,partName in ipairs({"Head","Torso","UpperTorso","LowerTorso"}) do
@@ -9911,10 +9959,11 @@ do
             caption.Size=UDim2.new(0.6,-40,1,0)
             local code=text(control,"",34,11,ink,false)
             code.Position=UDim2.fromScale(0.6,0)
-            code.Size=UDim2.new(0.4,-12,1,0)
+            code.Size=UDim2.new(0.4,-30,1,0)
             code.TextXAlignment=Enum.TextXAlignment.Right
             local body=Instance.new("Frame",options)
             body.Name="HitboxColorPicker"
+            addDropdownIcon(control,body)
             body.BackgroundColor3=Color3.fromRGB(21,21,25)
             body.BorderSizePixel=0
             body.Size=UDim2.new(1,0,0,208)
@@ -10140,7 +10189,7 @@ do
             local function paint()
                 local color=S.HitboxColor
                 swatch.BackgroundColor3=color
-                code.Text="#"..color:ToHex():upper()..(body.Visible and "  ▲" or "  ▼")
+                code.Text="#"..color:ToHex():upper()
                 local angle=hue*math.pi*2
                 cursor.Position=UDim2.fromScale(0.5+0.5*saturation*math.sin(angle),0.5-0.5*saturation*math.cos(angle))
                 cursor.BackgroundColor3=color
@@ -10240,10 +10289,11 @@ do
         toggle(options,"HitboxIndividual","Jogador individual").Name="HitboxIndividualSwitch"
         -- Seleção independente da mira. Cada linha existe só enquanto o jogador está no servidor.
         do
-            local selector=button(options,"Jogador: Todos  ▼")
+            local selector=button(options,"Jogador: Todos")
             selector.Name="HitboxPlayerDropdown"
             local list=Instance.new("ScrollingFrame",options)
             list.Name="HitboxPlayerList"
+            addDropdownIcon(selector,list,true)
             list.BackgroundColor3=Color3.fromRGB(24,24,28)
             list.BorderSizePixel=0
             list.ScrollBarThickness=3
@@ -10274,7 +10324,7 @@ do
                 if S.HitboxIndividual then
                     caption=selected and "@"..selected.Name or (#ordered==0 and "Nenhum disponível" or "Selecione um jogador")
                 end
-                selector.Text="Jogador: "..caption..(list.Visible and "  ▲" or "  ▼")
+                selector.Text="Jogador: "..caption
                 for target,row in pairs(rows) do
                     local active=(not S.HitboxIndividual and target==false) or target==selected
                     row.Text=(active and "✓  " or "")..label(target)
@@ -10375,6 +10425,7 @@ do
             end
             local list=Instance.new("Frame",options)
             list.Name="HitboxDropdownList"
+            addDropdownIcon(toggleList,list)
             list.BackgroundTransparency=1
             list.Size=UDim2.new(1,0,0,0)
             list.AutomaticSize=Enum.AutomaticSize.Y
@@ -10388,7 +10439,7 @@ do
                 end
                 list.Visible=open
                 local selected=ui.preferences.CombatHitboxPart
-                toggleList.Text="Parte da Hitbox: "..partLabel(selected)..(open and "  ▲" or "  ▼")
+                toggleList.Text="Parte da Hitbox: "..partLabel(selected)
                 for name,row in pairs(rows) do
                     row.Text=partLabel(name)..(name==selected and "  ✓" or "")
                     row.BackgroundColor3=name==selected and activeBg or rowBg
@@ -10920,15 +10971,14 @@ do
         playerDropdown.Visible=not S.Nearest and S.PlayerDropdownOpen
         playerDropdown.Size=UDim2.new(1,0,0,playerDropdown.Visible and 130 or 0)
         if R.canTarget(S.SelectedPlayer) then
-            playerSelectBtn.Text="Player: "..S.SelectedPlayer.DisplayName.." (@"..S.SelectedPlayer.Name..")  "..
-                (S.PlayerDropdownOpen and "▲" or "▼")
+            playerSelectBtn.Text="Player: "..S.SelectedPlayer.DisplayName.." (@"..S.SelectedPlayer.Name..")"
         else
-            playerSelectBtn.Text="Selecionar player: Nenhum  "..(S.PlayerDropdownOpen and "▲" or "▼")
+            playerSelectBtn.Text="Selecionar player: Nenhum"
         end
         if not S.BindingKey then
             keyBtn.Text="Tecla de mira: "..S.AimKey.Name
         end
-        aimPartBtn.Text="Parte da mira: "..S.AimPart.."  "..(S.DropdownOpen and "▲" or "▼")
+        aimPartBtn.Text="Parte da mira: "..S.AimPart
         dropdown.Visible=S.DropdownOpen
         dropdown.Size=UDim2.new(1,0,0,S.DropdownOpen and (5*27+4*4) or 0)
         R.showAimReady()
@@ -13659,6 +13709,867 @@ end
 ui.loading.stage()
 refreshLibrary()
 -- [JM-DOC] =============================================================
+-- [JM-DOC] Outros: configura a aparência do título e envia o comando pelo chat.
+function ui.mountTitle()
+    local page=ui.othersPage
+    local row=ui.surface(ui.othersList,237,188,227,44,nil,10,true)
+    row.Name="TitleRow"
+    label("Título",14,7,123,29,13,nil,row).Font=Enum.Font.GothamBold
+    local card=ui.surface(page,0,0,464,286,nil,10,true)
+    card.Name="TitlePanel"
+    card.Visible=false
+    local pref=ui.preferences
+    local roles={"XERIFE","XERIFA","XERIFINHA","SUB-XERIFINHA","SUB-XERIFE"}
+    local targets={"me","others","all","Jogador específico"}
+    local palette={
+        {"Padrão","",241,241,244},{"Vermelho","r",231,68,70},{"Laranja","o",246,146,55},
+        {"Amarelo","y",248,217,71},{"Verde","g",87,215,83},{"Verde escuro","dg",32,121,64},
+        {"Azul","b",60,163,247},{"Azul escuro","db",48,74,193},{"Roxo","p",158,88,218},
+        {"Rosa","pk",235,116,187},{"Preto","bk",19,19,22}
+    }
+    local codes={}
+    for _,color in ipairs(palette) do codes[color[1]]=color[2] end
+    if codes[pref.tafColor]==nil then ui.savePreference("tafColor","Padrão") end
+    for key,options in pairs({tafRole=roles,tafTarget=targets}) do
+        if not table.find(options,pref[key]) then ui.savePreference(key,options[1]) end
+    end
+
+    local function command()
+        if pref.tafPrefix:find("%c") then return nil,"Use uma única linha para o prefixo." end
+        if pref.tafEnding:find("%c") then
+            return nil,"Use uma única linha para o comando."
+        end
+        local target=pref.tafTarget
+        if target==targets[4] then
+            local name=pref.tafUser:match("^%s*@?([%w_]+)%s*$")
+            if not name then return nil,"Digite o @usuário do jogador." end
+            target=nil
+            for _,other in ipairs(Players:GetPlayers()) do
+                if other.Name:lower()==name:lower() then target=other.Name; break end
+            end
+            if not target then return nil,"Esse usuário não está no servidor." end
+        end
+        return pref.tafPrefix.."title"..codes[pref.tafColor].." "..target.." "..pref.tafRole..pref.tafEnding
+    end
+
+    ui.surface(card,14,38,436,1,Color3.fromRGB(57,57,62))
+    local previewBox=ui.surface(card,14,241,295,34,Color3.fromRGB(33,33,35),7)
+    local preview=label("",10,0,275,34,12,nil,previewBox)
+    preview.Name="SheriffPreview"
+    preview.TextWrapped=true
+    local function swatch(parent,index,y,color,onClick)
+        local b=button("",18+(index-1)*40,y,28,28,onClick,false,parent)
+        b.Name="TitleColor_"..color[1]
+        b.BackgroundTransparency=0
+        b.BackgroundColor3=Color3.fromRGB(color[3],color[4],color[5])
+        b:FindFirstChildOfClass("UICorner").CornerRadius=UDim.new(1,0)
+        local light=color[3]*0.21+color[4]*0.72+color[5]*0.07>140
+        b.TextColor3=light and Color3.fromRGB(22,22,26) or Color3.fromRGB(250,250,252)
+        b.Font=Enum.Font.GothamBold
+        b.TextSize=15
+        local edge=Instance.new("UIStroke",b)
+        edge.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+        edge.Color=Color3.fromRGB(173,173,183)
+        edge.Transparency=0.5
+        return b
+    end
+    -- Os atalhos só montam a prévia. O envio fica sempre no mesmo lugar.
+    local swatches,choices,fields={},{},{}
+    local send
+    local sending=false
+    local sendCaptions={me="Enviar para mim",others="Enviar aos outros",all="Enviar a todos"}
+    local function refresh()
+        for name,b in pairs(swatches) do b.Text=name==pref.tafColor and "✓" or "" end
+        for _,item in ipairs(choices) do
+            local on=pref[item.key]==item.value
+            item.edge.Enabled=on
+            item.box.BackgroundColor3=on and Color3.fromRGB(60,60,68) or Color3.fromRGB(45,45,49)
+            item.box.TextColor3=on and Color3.fromRGB(232,232,239) or Color3.fromRGB(186,186,194)
+        end
+        local message,reason=command()
+        preview.Text=message or reason
+        preview.TextColor3=message and Color3.fromRGB(225,225,232) or muted
+        if send then
+            send.Text=sending and "Enviando…" or sendCaptions[pref.tafTarget] or "Enviar ao jogador"
+            send.Interactable=message~=nil and not sending
+            send.BackgroundTransparency=send.Interactable and 0.18 or 0.6
+            send.TextColor3=send.Interactable and Color3.fromRGB(210,210,217) or muted
+        end
+    end
+
+    local function choose(key,value)
+        ui.savePreference(key,value)
+        if fields[key] then fields[key].Text=value end
+        refresh()
+    end
+    local function choice(key,value,caption,x,y,w,action)
+        local b=button(caption,x,y,w,28,action or function() choose(key,value) end,false,card)
+        b.Name=key.."_"..value
+        local edge=Instance.new("UIStroke",b)
+        edge.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+        edge.Color=Color3.fromRGB(105,105,119)
+        edge.Transparency=0.28
+        choices[#choices+1]={key=key,value=value,box=b,edge=edge}
+        return b
+    end
+    local function field(key,x,y,w,placeholder)
+        local box=Instance.new("TextBox",card)
+        box.Name=key
+        box.Position=UDim2.fromOffset(x,y)
+        box.Size=UDim2.fromOffset(w,28)
+        box.BackgroundColor3=Color3.fromRGB(36,36,40)
+        box.BorderSizePixel=0
+        box.Font=Enum.Font.GothamMedium
+        box.TextSize=13
+        box.TextColor3=Color3.fromRGB(221,221,229)
+        box.PlaceholderColor3=muted
+        box.PlaceholderText=placeholder
+        box.ClearTextOnFocus=false
+        box.Text=pref[key]
+        Instance.new("UICorner",box).CornerRadius=UDim.new(0,7)
+        fields[key]=box
+        connect(box:GetPropertyChangedSignal("Text"),function()
+            if box.Text==pref[key] then return end
+            if key=="tafUser" then ui.savePreference("tafTarget",targets[4]) end
+            ui.savePreference(key,box.Text)
+            refresh()
+        end)
+        return box
+    end
+
+    local widths={65,65,83,104,91}
+    local x=14
+    for i,caption in ipairs({"Xerife","Xerifa","Xerifinha","Sub-xerifinha","Sub-xerife"}) do
+        choice("tafRole",roles[i],caption,x,48,widths[i])
+        x=x+widths[i]+7
+    end
+    for i,color in ipairs(palette) do
+        local name=color[1]
+        swatches[name]=swatch(card,i,87,color,function() choose("tafColor",name) end)
+    end
+    label("Final",14,125,51,28,12,muted,card)
+    for i,symbol in ipairs({"!","?",".",",",":",";","$","-","_",'"'}) do
+        choice("tafEnding",symbol,symbol,68+(i-1)*29,125,25).TextSize=16
+    end
+    choice("tafEnding","","Sem",358,125,42)
+    field("tafEnding",406,125,44,"Outro")
+
+    label("Prefixo",14,162,51,28,12,muted,card)
+    for i,symbol in ipairs({";",":","!",".","/","?",",","-","#","$"}) do
+        choice("tafPrefix",symbol,symbol,68+(i-1)*29,162,25).TextSize=16
+    end
+    field("tafPrefix",358,162,92,"Outro")
+
+    label("Alvo",14,199,51,28,12,muted,card)
+    choice("tafTarget","me","Eu",68,199,46)
+    choice("tafTarget","others","Outros",120,199,62)
+    choice("tafTarget","all","Todos",188,199,56)
+    local userField=field("tafUser",336,199,114,"@usuário")
+    connect(userField.Focused,function() choose("tafTarget",targets[4]) end)
+
+    -- A lista de nomes só ocupa espaço quando o alvo é um jogador específico.
+    local activeList=Instance.new("ScrollingFrame",card)
+    activeList.Name="SheriffPlayers"
+    activeList.Position=UDim2.fromOffset(220,47)
+    activeList.Size=UDim2.fromOffset(230,145)
+    activeList.ScrollingDirection=Enum.ScrollingDirection.Y
+    activeList.ScrollBarThickness=3
+    activeList.BackgroundColor3=Color3.fromRGB(31,31,35)
+    activeList.BorderSizePixel=0
+    activeList.ClipsDescendants=true
+    activeList.ZIndex=9
+    activeList.Visible=false
+    Instance.new("UICorner",activeList).CornerRadius=UDim.new(0,8)
+    local rows={}
+    local function listPlayers()
+        local names={}
+        for _,p in ipairs(Players:GetPlayers()) do names[#names+1]=p.Name end
+        table.sort(names,function(a,b) return a:lower()<b:lower() end)
+        for i,name in ipairs(names) do
+            if not rows[i] then
+                local row=button("",6,6+(i-1)*33,215,28,function()
+                    local selected=rows[i].Text:sub(2)
+                    activeList.Visible=false
+                    ui.savePreference("tafTarget",targets[4])
+                    choose("tafUser",selected)
+                end,false,activeList)
+                row.ZIndex=10
+                rows[i]=row
+            end
+            rows[i].Text="@"..name
+            rows[i].Visible=true
+        end
+        for i=#names+1,#rows do rows[i].Visible=false end
+        activeList.CanvasSize=UDim2.fromOffset(0,#names*33+7)
+    end
+    local dismiss=button("",0,0,464,286,function() activeList.Visible=false end,false,card)
+    dismiss.BackgroundTransparency=1
+    dismiss.ZIndex=7
+    dismiss.Visible=false
+    local picker=choice("tafTarget",targets[4],"Jogador",250,199,80,function()
+        if not activeList.Visible then
+            listPlayers()
+            activeList.CanvasPosition=Vector2.new(0,0)
+        end
+        activeList.Visible=not activeList.Visible
+    end)
+    picker.TextXAlignment=Enum.TextXAlignment.Left
+    picker.Text="  Jogador"
+    addDropdownIcon(picker,activeList)
+    connect(activeList:GetPropertyChangedSignal("Visible"),function()
+        dismiss.Visible=activeList.Visible
+        picker.ZIndex=activeList.Visible and 8 or 1
+    end)
+    ui.surface(card,14,234,436,1,Color3.fromRGB(57,57,62))
+    local function sendTitleCommand(message)
+        local chat=game:GetService("TextChatService")
+        local channels=chat:FindFirstChild("TextChannels")
+        local channel=channels and channels:FindFirstChild("RBXGeneral")
+        if not channel then
+            local bar=chat:FindFirstChildOfClass("ChatInputBarConfiguration")
+            channel=bar and bar.TargetTextChannel
+        end
+        if not channel then return false,"Nenhum canal de chat disponível." end
+        local ok,result=pcall(function() return channel:SendAsync(message) end)
+        if not ok then return false,"Erro ao chamar o chat." end
+        local status=result and result.Status
+        if status==Enum.TextChatMessageStatus.Success then return true end
+        if not status or status==Enum.TextChatMessageStatus.Sending or status==Enum.TextChatMessageStatus.Unknown then
+            -- Um comando pode ser processado sem a confirmação de uma mensagem pública.
+            return nil,"Comando solicitado."
+        end
+        return false,"O chat recusou o comando ("..status.Name..")."
+    end
+    send=button("Enviar",317,241,133,34,function()
+        if sending then return end
+        sending=true
+        if closed or not card.Parent then return end
+        local message,reason=command()
+        if not message then
+            sending=false
+            refresh()
+            ui.notifyCourse("Título",reason,false)
+            return
+        end
+        refresh()
+        local sent,notice=sendTitleCommand(message)
+        sending=false
+        if closed or not card.Parent then return end
+        refresh()
+        ui.notifyCourse("Título",notice or "Comando enviado no chat.",sent~=false,sent==nil and muted or nil)
+    end,false,card)
+    send.Name="SendSheriffTitle"
+    send.BackgroundColor3=Color3.fromRGB(53,53,58)
+    local numbers=ui.surface(page,0,0,464,286,nil,10,true)
+    numbers.Name="NumberPanel"
+    numbers.Visible=false
+    local mode=pref.titleMode=="Valor" and "Valor" or "Escala"
+    local armed,busy=false,false
+    local assigned,used={},{}
+    local lastIssued=0
+    local mouse=player:GetMouse()
+    local input=game:GetService("UserInputService")
+    local outline=Instance.new("Highlight",ui.worldVisuals)
+    outline.DepthMode=Enum.HighlightDepthMode.Occluded
+    outline.FillColor=Color3.fromRGB(71,210,119)
+    outline.OutlineColor=Color3.fromRGB(127,255,162)
+    outline.FillTransparency=0.83
+    outline.Enabled=false
+    local line=Color3.fromRGB(57,57,62)
+    ui.surface(numbers,14,40,436,1,line)
+    ui.surface(numbers,14,233,436,1,line)
+    local scroll=Instance.new("ScrollingFrame",numbers)
+    scroll.Name="NumberScroll"
+    scroll.BackgroundTransparency=1
+    scroll.BorderSizePixel=0
+    scroll.Position=UDim2.fromOffset(0,41)
+    scroll.Size=UDim2.fromOffset(464,192)
+    scroll.ScrollBarThickness=4
+    scroll.ScrollBarImageColor3=Color3.fromRGB(121,121,130)
+    scroll.ScrollingDirection=Enum.ScrollingDirection.Y
+    scroll.ClipsDescendants=true
+    scroll.Active=true
+    local function jump(y)
+        local height=scroll.AbsoluteWindowSize.Y
+        scroll.CanvasPosition=Vector2.new(0,math.max(0,y*height/192))
+    end
+    local hint=label("",228,10,222,34,12,muted,scroll)
+    hint.TextWrapped=true
+    hint.TextXAlignment=Enum.TextXAlignment.Right
+    local multiple=false
+    local strip=ui.surface(gui,0,0,320,50,Color3.fromRGB(29,29,33),10)
+    strip.Name="TitlePicker"
+    strip.AnchorPoint=Vector2.new(0.5,1)
+    strip.Position=UDim2.new(0.5,0,1,-48)
+    strip.Active=true
+    strip.Visible=false
+    strip.ZIndex=80
+    local stripTitle=label("",12,3,226,19,12,nil,strip)
+    stripTitle.Font=Enum.Font.GothamBold
+    stripTitle.ZIndex=81
+    local stripPreview=label("",12,23,226,21,11,muted,strip)
+    stripPreview.ZIndex=81
+    local function disarm()
+        armed=false
+        outline.Enabled=false
+        outline.Adornee=nil
+        strip.Visible=false
+    end
+    local function returnToMenu()
+        disarm()
+        if collapsed and not closed and not ui.hidden and activeTab=="Others" then
+            collapsed=false
+            refreshTabs()
+        end
+    end
+    local back=button("Voltar",244,10,66,30,returnToMenu,false,strip)
+    back.ZIndex=81
+    local function styleMode(b,selected)
+        b.BackgroundColor3=Color3.fromRGB(54,54,59)
+        b.BackgroundTransparency=selected and 0.16 or 0.84
+        b.TextColor3=selected and Color3.fromRGB(216,216,222) or muted
+    end
+    local function tab(parent,caption,x,selected,action)
+        local b=button(caption,x,6,130,27,action,false,parent)
+        styleMode(b,selected)
+    end
+    local function switchPanel(numeric)
+        disarm()
+        if activeList then activeList.Visible=false end
+        card.Visible=not numeric
+        numbers.Visible=numeric
+        ui.savePreference("titleSection",numeric and "Numeração" or "Xerife")
+        if not numeric then refresh() end
+    end
+    tab(card,"Xerife",14,true,function() end)
+    tab(card,"Numeração",148,false,function() switchPanel(true) end)
+    tab(numbers,"Xerife",14,false,function() switchPanel(false) end)
+    tab(numbers,"Numeração",148,true,function() jump(0) end)
+    local function entry(parent,title,x,y,w,initial)
+        local caption=label(title,x,y,w,16,12,muted,parent)
+        local box=Instance.new("TextBox",parent)
+        box.Position=UDim2.fromOffset(x,y+20)
+        box.Size=UDim2.fromOffset(w,29)
+        box.ClearTextOnFocus=false
+        box.Text=initial
+        box.Font=Enum.Font.GothamMedium
+        box.TextSize=13
+        box.TextColor3=Color3.fromRGB(226,226,230)
+        box.BackgroundColor3=Color3.fromRGB(44,44,47)
+        box.BorderSizePixel=0
+        Instance.new("UICorner",box).CornerRadius=UDim.new(0,7)
+        connect(box.Focused,disarm)
+        return box,caption
+    end
+    local first=entry(scroll,"Início",14,56,210,pref.titleStart)
+    local step=entry(scroll,"Passo",240,56,210,pref.titleStep)
+    local scaleEnd,endLabel=entry(scroll,"Fim da escala",14,123,210,pref.titleScaleEnd)
+    local digits,digitLabel=entry(scroll,"Dígitos mínimos",240,123,210,pref.titleDigits)
+    local commandTop=194
+    local commandPage=ui.surface(scroll,0,commandTop,464,100)
+    commandPage.Name="ScaleCommandPanel"
+    commandPage.BackgroundTransparency=1
+    local editor=ui.surface(scroll,0,0,464,308)
+    editor.Name="NumberColorEditor"
+    editor.BackgroundTransparency=1
+    local scaleBtn,valueBtn
+    local commandLink=button("Comandos da escala",240,12,210,32,function()
+        jump(commandTop)
+    end,false,scroll)
+    commandLink.Name="JumpToCommands"
+    local completed={}
+    local function setMode(value)
+        disarm()
+        mode=value
+        ui.savePreference("titleMode",mode)
+        local scale=mode=="Escala"
+        styleMode(scaleBtn,scale)
+        styleMode(valueBtn,not scale)
+        hint.Text="Um número por jogador na fila."
+        hint.Visible=not scale
+        commandLink.Visible=scale
+        commandPage.Visible=scale
+        scaleEnd.Visible=scale
+        endLabel.Visible=scale
+        local w=scale and 210 or 436
+        local x=scale and 240 or 14
+        digitLabel.Position=UDim2.fromOffset(x,123)
+        digitLabel.Size=UDim2.fromOffset(w,16)
+        digits.Position=UDim2.fromOffset(x,143)
+        digits.Size=UDim2.fromOffset(w,29)
+        local y=commandTop+(scale and commandPage.Size.Y.Offset or 0)
+        editor.Position=UDim2.fromOffset(0,y)
+        scroll.CanvasSize=UDim2.fromOffset(0,y+308)
+        jump(0)
+    end
+    scaleBtn=button("Escala",14,12,99,32,function() setMode("Escala") end,false,scroll)
+    valueBtn=button("Valor",119,12,99,32,function() setMode("Valor") end,false,scroll)
+    button("Cores",290,7,76,25,function() jump(editor.Position.Y.Offset) end,false,numbers)
+    ui.surface(editor,14,0,436,1,line)
+    label("Cores dos números",14,15,420,26,14,nil,editor).Font=Enum.Font.GothamBold
+    local low=entry(editor,"Número",14,55,110,pref.titleColorFrom)
+    local high=entry(editor,"Até (opcional)",134,55,116,pref.titleColorTo)
+    high.PlaceholderText="Só um"
+    high.PlaceholderColor3=muted
+    local rangeLabel=label("",14,226,436,21,12,muted,editor)
+    local pageLabel=label("",301,75,108,29,12,muted,editor)
+    pageLabel.TextXAlignment=Enum.TextXAlignment.Center
+    local function integer(box,limit)
+        local n=box.Text:match("^%d+$") and tonumber(box.Text)
+        if n and n>=1 and n<=limit then return n end
+    end
+    -- Uma linha por ação. Comandos do mesmo número seguem a ordem de cadastro.
+    local rules,byNumber,rows={},{},{}
+    local editing,removed
+    for raw in pref.scaleCommands:gmatch("[^\n]+") do
+        local number,text=raw:match("^(%d+) (.+)$")
+        local n=tonumber(number)
+        if n and n>=1 and n<=1000 and not text:find("%c") and text:find("%S") then
+            rules[#rules+1]={number=n,text=text}
+        end
+    end
+    local function renderCommand(text,name)
+        -- Só a palavra isolada é um alvo. Preserva espaços, sinais e argumentos.
+        return (text:gsub("%f[%w_]pessoa%f[^%w_]",function() return name end))
+    end
+    ui.surface(commandPage,14,0,436,1,line)
+    local heading=label("Comandos",14,14,198,30,14,nil,commandPage)
+    heading.Font=Enum.Font.GothamBold
+    local help=label("",14,51,436,34,12,muted,commandPage)
+    help.TextWrapped=true
+    local commandForm=ui.surface(commandPage,14,93,436,183,Color3.fromRGB(34,34,38),9)
+    commandForm.Name="ScaleCommandForm"
+    commandForm.Visible=false
+    local commandNumber=entry(commandForm,"Número",12,11,94,"")
+    commandNumber.Name="ScaleCommandNumber"
+    commandNumber.PlaceholderText="1–1000"
+    commandNumber.PlaceholderColor3=muted
+    local tip=label("Use pessoa no lugar do jogador.\nInclua o prefixo e o texto do comando.",122,11,302,49,12,muted,commandForm)
+    tip.TextWrapped=true
+    local commandName=entry(commandForm,"Comando completo",12,70,412,"")
+    commandName.Name="ScaleCommandName"
+    commandName.PlaceholderText="Ex.  ;titler pessoa Salve"
+    commandName.PlaceholderColor3=muted
+    commandName.TextXAlignment=Enum.TextXAlignment.Left
+    local pad=Instance.new("UIPadding",commandName)
+    pad.PaddingLeft=UDim.new(0,9)
+    pad.PaddingRight=UDim.new(0,9)
+    local example=label("",12,128,219,43,12,muted,commandForm)
+    example.Name="ScalePreview"
+    example.TextWrapped=true
+    local function draft()
+        local n=integer(commandNumber,1000)
+        if not n then return nil,"Escolha de 1 a 1000." end
+        local text=commandName.Text:match("^%s*(.-)%s*$")
+        if text=="" or text:find("%c") then return nil,"Digite um comando em uma linha." end
+        return n,text
+    end
+    local function previewCommand()
+        local n,text=draft()
+        example.Text=n and renderCommand(text,"Jogador") or text
+    end
+    connect(commandNumber:GetPropertyChangedSignal("Text"),previewCommand)
+    connect(commandName:GetPropertyChangedSignal("Text"),previewCommand)
+    local refreshRules,openRule
+    local pause=button("",229,14,101,30,function()
+        ui.savePreference("scaleCommandEnabled",not pref.scaleCommandEnabled)
+        table.clear(completed)
+        refreshRules()
+    end,false,commandPage)
+    pause.Name="ScaleCommandEnabled"
+    local add=button("Adicionar",340,14,110,30,function() openRule(nil) end,false,commandPage)
+    add.Name="OpenScaleCommand"
+    local undo=button("Desfazer",340,54,110,28,function()
+        if not removed then return end
+        table.insert(rules,removed.index,removed.rule)
+        removed=nil
+        refreshRules(true)
+    end,false,commandPage)
+    local function makeRow(index)
+        local row=ui.surface(commandPage,14,0,436,46,Color3.fromRGB(34,34,37),8)
+        local number=label("",6,7,47,32,13,nil,row)
+        number.TextXAlignment=Enum.TextXAlignment.Center
+        number.Font=Enum.Font.GothamBold
+        ui.surface(row,56,10,1,26,line)
+        local text=label("",69,6,212,34,12,nil,row)
+        text.TextWrapped=true
+        local edit=button("Editar",287,8,61,30,function() openRule(index) end,false,row)
+        local remove=button("Remover",354,8,74,30,function()
+            removed={index=index,rule=table.remove(rules,index)}
+            refreshRules(true)
+        end,false,row)
+        edit.Name="EditCommand"..index
+        remove.Name="RemoveCommand"..index
+        remove.TextColor3=Color3.fromRGB(227,155,155)
+        return {frame=row,number=number,text=text,edit=edit,remove=remove}
+    end
+    refreshRules=function(save)
+        local data={}
+        table.clear(byNumber)
+        local active=pref.scaleCommandEnabled
+        local start,limit=integer(first,1000),integer(scaleEnd,1000)
+        local top=commandForm.Visible and 290 or 96
+        for i,rule in ipairs(rules) do
+            local n=rule.number
+            local group=byNumber[n] or {}
+            byNumber[n]=group
+            group[#group+1]=rule.text
+            data[i]=n.." "..rule.text
+            local row=rows[i] or makeRow(i)
+            rows[i]=row
+            row.frame.Visible=true
+            row.frame.Position=UDim2.fromOffset(14,top+(i-1)*55)
+            row.number.Text=tostring(n)
+            row.text.Text=rule.text
+            local inRange=start and limit and n>=start and n<=limit
+            row.text.TextColor3=active and inRange and Color3.fromRGB(220,220,226) or muted
+            row.edit.Interactable=not commandForm.Visible
+            row.remove.Interactable=not commandForm.Visible
+        end
+        for i=#rules+1,#rows do rows[i].frame.Visible=false end
+        if save then
+            ui.savePreference("scaleCommands",table.concat(data,"\n"))
+            table.clear(completed)
+        end
+        heading.Text="Comandos  ·  "..#rules
+        commandLink.Text="Comandos da escala"..(#rules>0 and ("  ·  "..(active and tostring(#rules) or "Pausa")) or "")
+        pause.Visible=#rules>0
+        pause.Text=active and "Pausar" or "Ativar"
+        add.Interactable=not commandForm.Visible
+        undo.Visible=removed~=nil
+        help.Size=UDim2.fromOffset(removed and 310 or 436,34)
+        if removed then help.Text="Comando removido do número "..removed.rule.number.."."
+        elseif #rules==0 then help.Text="Escolha um número para enviar um comando no lugar do título."
+        elseif not active then help.Text="Comandos pausados. A escala segue só com números."
+        else help.Text="Um comando por clique. Se o número se repetir, vale a ordem da lista." end
+        local h=top+#rules*55+12
+        commandPage.Size=UDim2.fromOffset(464,h)
+        if mode=="Escala" then
+            editor.Position=UDim2.fromOffset(0,commandTop+h)
+            scroll.CanvasSize=UDim2.fromOffset(0,commandTop+h+308)
+        end
+    end
+    openRule=function(index)
+        local rule=index and rules[index]
+        editing=index
+        removed=nil
+        commandNumber.Text=rule and tostring(rule.number) or ""
+        commandName.Text=rule and rule.text or ""
+        commandForm.Visible=true
+        previewCommand()
+        refreshRules()
+        jump(commandTop+89)
+    end
+    button("Cancelar",235,134,90,32,function()
+        commandForm.Visible=false
+        editing=nil
+        refreshRules()
+        jump(commandTop)
+    end,false,commandForm)
+    button("Salvar",333,134,91,32,function()
+        local n,text=draft()
+        if not n then previewCommand(); return end
+        if #rules==0 then ui.savePreference("scaleCommandEnabled",true) end
+        local index=editing or #rules+1
+        if rules[index] and rules[index].number~=n then
+            table.remove(rules,index)
+            index=#rules+1
+        end
+        rules[index]={number=n,text=text}
+        while index>1 and rules[index-1].number>n do
+            rules[index-1],rules[index]=rules[index],rules[index-1]
+            index=index-1
+        end
+        editing=nil
+        commandForm.Visible=false
+        refreshRules(true)
+        jump(commandTop+(index>1 and 83+(index-2)*55 or 0))
+    end,false,commandForm).Name="SaveScaleCommand"
+    for _,box in ipairs({first,step,scaleEnd}) do
+        connect(box:GetPropertyChangedSignal("Text"),function()
+            table.clear(completed)
+            refreshRules()
+        end)
+    end
+    refreshRules()
+    -- Um dígito hexadecimal por número guarda a cor dos títulos de 1 a 1000.
+    local map=pref.titleNumberColors
+    if #map~=1000 or map:find("[^0-9a]") then map=string.rep("0",1000) end
+    local fields={titleStart=first,titleStep=step,titleScaleEnd=scaleEnd,titleDigits=digits,
+        titleColorFrom=low,titleColorTo=high}
+    for key,box in pairs(fields) do
+        box.Name=key
+        connect(box:GetPropertyChangedSignal("Text"),function()
+            if (box==high and box.Text=="") or integer(box,box==digits and 100 or 1000) then
+                ui.savePreference(key,box.Text)
+            end
+        end)
+    end
+    local function colorAt(n) return palette[tonumber(map:sub(n,n),16)+1] end
+    local rangeSwatches,numberButtons={},{}
+    local previousPage,nextPage
+    local function colorRange()
+        local a=integer(low,1000)
+        local b=high.Text=="" and a or integer(high,1000)
+        if a and b and a<=b then return a,b end
+    end
+    local function showRange()
+        local a,b=colorRange()
+        local selected
+        if not a then
+            rangeLabel.Text="Confira a faixa de 1 a 1000."
+        else
+            if not map:sub(a,b):find("[^"..map:sub(a,a).."]") then selected=colorAt(a)[1] end
+            local span=a==b and tostring(a) or (a.."–"..b)
+            rangeLabel.Text=span.."  ·  "..(selected or "Cores variadas")
+        end
+        for name,sw in pairs(rangeSwatches) do sw.Text=name==selected and "✓" or "" end
+        local base=math.floor(((integer(low,1000) or 1)-1)/10)*10
+        pageLabel.Text=(base+1).." – "..(base+10)
+        previousPage.Interactable=base>0
+        nextPage.Interactable=base<990
+        for i,item in ipairs(numberButtons) do
+            local n=base+i
+            local color=colorAt(n)
+            local rgb=Color3.fromRGB(color[3],color[4],color[5])
+            item.slot.Text=tostring(n)
+            item.dot.BackgroundColor3=rgb
+            local active=a and a<=n and n<=b
+            styleMode(item.slot,active)
+            item.border.Enabled=active==true
+        end
+    end
+    local function pickNumber(n)
+        high.Text=""
+        low.Text=tostring(n)
+        showRange()
+    end
+    local function pageArrow(x,direction)
+        local b=button("",x,75,32,29,function()
+            local current=integer(low,1000) or 1
+            local base=math.floor((current-1)/10)*10
+            pickNumber(math.clamp(base+direction*10,0,990)+1)
+        end,false,editor)
+        b.Name=direction<0 and "PreviousColors" or "NextColors"
+        for _,side in ipairs({-1,1}) do
+            local stroke=ui.surface(b,12,13+side*2,8,2,Color3.fromRGB(185,185,192),1)
+            stroke.Rotation=-direction*side*45
+        end
+        return b
+    end
+    previousPage=pageArrow(260,-1)
+    nextPage=pageArrow(418,1)
+    for i=1,10 do
+        local item={}
+        local x=14+((i-1)%5)*89
+        local y=i<=5 and 124 or 170
+        item.slot=button("",x,y,80,33,function() pickNumber(item.slot.Text) end,false,editor)
+        item.slot.Name="EditNumber"..i
+        item.dot=ui.surface(item.slot,9,12,9,9,nil,5)
+        item.border=Instance.new("UIStroke",item.slot)
+        item.border.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+        item.border.Color=Color3.fromRGB(128,128,138)
+        numberButtons[i]=item
+    end
+    connect(low:GetPropertyChangedSignal("Text"),showRange)
+    connect(high:GetPropertyChangedSignal("Text"),showRange)
+    for i,color in ipairs(palette) do
+        rangeSwatches[color[1]]=swatch(editor,i,259,color,function()
+            local a,b=colorRange()
+            if not a then showRange(); return end
+            map=map:sub(1,a-1)..string.rep(string.format("%x",i-1),b-a+1)..map:sub(b+1)
+            ui.savePreference("titleNumberColors",map)
+            showRange()
+        end)
+    end
+    -- Só lê o título do jogador. Outros textos acima da cabeça podem ser contadores.
+    local function readNumber(other)
+        local head=other.Character and other.Character:FindFirstChild("Head")
+        if not head then return nil end
+        local title=head:FindFirstChild("HDAdminTitle")
+        local overhead=head:FindFirstChild("Overhead")
+        if not title and overhead then
+            title=overhead:FindFirstChild("HDAdminTitle",true) or overhead:FindFirstChild("Title",true)
+                or overhead:FindFirstChild("Titulo",true) or overhead:FindFirstChild("Título",true)
+        end
+        if not title then return 0,"" end
+        local text=title:IsA("TextLabel") and title or title:FindFirstChildWhichIsA("TextLabel",true)
+        if not text then return nil end
+        local raw=text.Text:gsub("<[^>]+>",""):match("^%s*(.-)%s*$")
+        if raw=="" or raw:match("^#+$") then return nil end
+        return tonumber(raw:match("^(%d+)$") or "0"),raw
+    end
+    local function nextTitle(other)
+        local n,delta,width=integer(first,1000),integer(step,1000),integer(digits,100)
+        if not n or not delta or not width then return nil,"Início e passo: 1–1000. Dígitos: 1–100." end
+        if pref.tafPrefix:find("%c") then return nil,"Revise o prefixo em Xerife." end
+        if mode=="Escala" then
+            local limit=integer(scaleEnd,1000)
+            if not limit or limit<n then return nil,"Fim da escala deve estar entre o início e 1000." end
+            local current,raw=readNumber(other)
+            if current==nil then return nil,"Aguardando o título do jogador." end
+            if current>0 then n=current+delta end
+            if pref.scaleCommandEnabled then
+                local done=completed[other]
+                -- Um title com texto pode substituir o contador. Aceita apenas o título
+                -- anterior ou a resposta esperada da última ação deste jogador.
+                if done and (done.character~=other.Character or
+                    (raw~=done.previous and raw~=done.expected)) then
+                    completed[other]=nil
+                    done=nil
+                end
+                local index=1
+                if done then
+                    n=done.number
+                    index=done.index+1
+                    if not byNumber[n] or not byNumber[n][index] then
+                        n=n+delta
+                        index=1
+                    end
+                end
+                local template=byNumber[n] and byNumber[n][index]
+                if n<=limit and template then
+                    local message=renderCommand(template,other.Name)
+                    local action,target,value=message:match("^(%S+)%s+(%S+)%s+(.+)$")
+                    local expected=done and done.expected or nil
+                    if action and action:lower():match("title%a*$") and target==other.Name then
+                        expected=value:gsub("<[^>]+>",""):match("^%s*(.-)%s*$")
+                    end
+                    return message,n,{character=other.Character,previous=raw,expected=expected,number=n,index=index}
+                end
+            end
+            if n>limit then return nil,"Fim da escala atingido ("..limit..")." end
+        else
+            if assigned[other.UserId] then return nil,"Este jogador já recebeu um número nesta fila." end
+            if n<=lastIssued then n=n+(math.floor((lastIssued-n)/delta)+1)*delta end
+            local occupied={}
+            for _,p in ipairs(Players:GetPlayers()) do
+                local num=readNumber(p)
+                if num then occupied[num]=true end
+            end
+            while n<=1000 and (used[n] or occupied[n]) do n=n+delta end
+        end
+        if n>1000 then return nil,"Limite de 1000 atingido." end
+        local value=tostring(n)
+        value=string.rep("0",math.max(0,width-#value))..value
+        return pref.tafPrefix.."title"..colorAt(n)[2].." "..other.Name.." "..value,n
+    end
+    local function hovered()
+        if input:GetFocusedTextBox() or game:GetService("GuiService").MenuIsOpen then return end
+        for _,obj in ipairs(playerGui:GetGuiObjectsAtPosition(mouse.X,mouse.Y)) do
+            if obj.Active or obj:IsA("GuiButton") or obj:IsDescendantOf(panel) or obj:IsDescendantOf(strip) then return end
+        end
+        local part=mouse.Target
+        while part and part~=workspace do
+            if part:IsA("Model") then
+                local other=Players:GetPlayerFromCharacter(part)
+                if other and other~=player then return other end
+            end
+            part=part.Parent
+        end
+    end
+    local lastTarget,lastUpdate
+    local function startPick(repeatPick)
+        if busy or collapsed or ui.hidden then return end
+        if not integer(first,1000) or not integer(step,1000) or not integer(digits,100) then
+            jump(0)
+            ui.notifyCourse("Numeração","Revise o início, o passo e os dígitos.",false)
+            return
+        end
+        if mode=="Escala" and (not integer(scaleEnd,1000) or integer(scaleEnd,1000)<integer(first,1000)) then
+            jump(0)
+            ui.notifyCourse("Numeração","Revise o campo Fim da escala.",false)
+            return
+        end
+        if mode=="Escala" and commandForm.Visible then
+            jump(commandTop+89)
+            return
+        end
+        multiple=repeatPick
+        armed=true
+        lastTarget,lastUpdate=nil,nil
+        stripTitle.Text=mode..(multiple and " · Seleção em série" or " · Selecionar jogador")
+        stripPreview.Text="Passe o mouse sobre um jogador."
+        strip.Visible=true
+        ui.expandedPos=panel.Position
+        collapsed=true
+        refreshTabs()
+    end
+    for i,caption in ipairs({"Selecionar um","Selecionar vários"}) do
+        local b=button(caption,14+(i-1)*221,243,215,33,function() startPick(i==2) end,false,numbers)
+        b.TextColor3=Color3.fromRGB(210,210,217)
+    end
+    connect(RunService.RenderStepped,function()
+        if not armed then lastTarget=nil; return end
+        if closed or not collapsed or not numbers.Visible or activeTab~="Others" or not gui.Enabled then disarm(); return end
+        local other=hovered()
+        outline.Adornee=other and other.Character
+        outline.Enabled=other~=nil
+        if other~=lastTarget or not lastUpdate or os.clock()-lastUpdate>0.3 then
+            lastTarget,lastUpdate=other,os.clock()
+            if other then
+                local cmd,reason=nextTitle(other)
+                stripPreview.Text=cmd or reason
+            else stripPreview.Text="Passe o mouse sobre um jogador." end
+        end
+    end)
+    connect(input.InputBegan,function(key,processed)
+        if not armed then return end
+        if key.KeyCode==Enum.KeyCode.Escape then returnToMenu(); return end
+        if processed or busy or not collapsed or not gui.Enabled or key.UserInputType~=Enum.UserInputType.MouseButton1 then return end
+        local other=hovered()
+        if not other or not outline.Enabled or other.Character~=outline.Adornee then return end
+        local cmd,n,stage=nextTitle(other)
+        if not cmd then stripPreview.Text=n; return end
+        local isQueue=mode=="Valor"
+        busy=true
+        if not multiple then returnToMenu() end
+        local ok,notice=sendTitleCommand(cmd)
+        busy=false
+        if ok~=false then
+            if stage and other.Parent==Players then completed[other]=stage end
+            if isQueue then used[n]=true; assigned[other.UserId]=n; lastIssued=n end
+            lastUpdate=nil
+        end
+        if not closed then ui.notifyCourse("Título",notice or cmd,ok~=false,ok==nil and muted or nil) end
+    end)
+    setMode(mode)
+    showRange()
+    local function show(open)
+        if activeList then activeList.Visible=false end
+        ui.othersList.Visible=not open
+        if open then
+            switchPanel(pref.titleSection=="Numeração")
+        else
+            disarm()
+            numbers.Visible=false
+            card.Visible=false
+        end
+    end
+    button("Voltar",374,7,76,25,function() show(false) end,false,numbers)
+    button("Abrir",143,8,70,28,function() show(true) end,false,row).Name="OpenTitle"
+    button("Voltar",374,7,76,25,function() show(false) end,false,card).Name="CloseTitle"
+    connect(page:GetPropertyChangedSignal("Visible"),function()
+        if page.Visible then
+            if armed then disarm() end
+        elseif not collapsed and not armed and (card.Visible or numbers.Visible) then
+            show(false)
+        end
+    end)
+    local function playersChanged()
+        if closed then return end
+        if activeList.Visible then listPlayers() end
+        refresh()
+    end
+    connect(Players.PlayerAdded,playersChanged)
+    connect(Players.PlayerRemoving,function(other)
+        completed[other]=nil
+        task.defer(playersChanged)
+    end)
+    refresh()
+end
+ui.mountTitle()
+
 -- [JM-DOC] [JM-33] VOLVER'S
 -- [JM-DOC] Interface de verificação de comandos e histórico de resultados.
 -- [JM-DOC] =============================================================
@@ -13781,18 +14692,30 @@ do
         ui.tween(button,0.18,{BackgroundColor3=value and C.text or C.surface},key.."Toggle")
         ui.tween(handle,0.18,{Position=UDim2.fromOffset(value and 22 or 3,3),BackgroundColor3=value and C.bg or C.text},key.."Knob")
     end
-    local correctCount=label("Corretos: 0",14,66,140,18,12,muted,page)
-    local warningCount=label("Suspeitos: 0",160,66,140,18,12,C.warning,page)
-    local incorrectCount=label("Incorretos: 0",310,66,140,18,12,muted,page)
-    ui.surface(page,14,89,436,1,C.line)
-    local logTitle=label("Últimos comandos",14,95,325,18,13,nil,page)
+    local footer=ui.surface(page,14,247,436,30,C.surface,7)
+    footer.Name="VerifiedCommandsSummary"
+    ui.surface(footer,145,7,1,16,C.line)
+    ui.surface(footer,290,7,1,16,C.line)
+    local function footerCount(x,title,color)
+        ui.surface(footer,x+10,12,6,6,color,3)
+        label(title,x+22,0,72,30,12,muted,footer)
+        local value=label("0",x+94,0,41,30,12,C.text,footer)
+        value.TextXAlignment=Enum.TextXAlignment.Right
+        value.Font=Enum.Font.GothamBold
+        return value
+    end
+    local correctCount=footerCount(0,"Corretos",C.good)
+    local warningCount=footerCount(145,"Suspeitos",C.warning)
+    local incorrectCount=footerCount(290,"Incorretos",C.bad)
+    ui.surface(page,14,73,436,1,C.line)
+    local logTitle=label("Últimos comandos",14,82,325,18,13,nil,page)
     logTitle.Font=Enum.Font.GothamBold
-    local logCount=label("0/30",365,95,85,18,11,muted,page)
+    local logCount=label("0/30",365,82,85,18,11,muted,page)
     logCount.TextXAlignment=Enum.TextXAlignment.Right
     local list=Instance.new("ScrollingFrame",page)
     list.Name="VerifiedCommandsLog"
-    list.Position=UDim2.fromOffset(14,119)
-    list.Size=UDim2.fromOffset(436,153)
+    list.Position=UDim2.fromOffset(14,106)
+    list.Size=UDim2.fromOffset(436,134)
     list.BackgroundTransparency=1
     list.BorderSizePixel=0
     list.ScrollBarThickness=3
@@ -13875,9 +14798,9 @@ do
         local valid=classify(raw)
         if valid==nil or (source and isEcho(raw,sender,source)) then return end
         if valid=="confusable" then counts.warning+=1 elseif valid==true then counts.good+=1 else counts.bad+=1 end
-        correctCount.Text="Corretos: "..counts.good
-        warningCount.Text="Suspeitos: "..counts.warning
-        incorrectCount.Text="Incorretos: "..counts.bad
+        correctCount.Text=tostring(counts.good)
+        warningCount.Text=tostring(counts.warning)
+        incorrectCount.Text=tostring(counts.bad)
         local result=valid==true and "Correto" or valid=="confusable" and "Suspeito" or "Incorreto"
         local color=valid==true and C.good or valid=="confusable" and C.warning or C.bad
         appendLog(raw,sender,result,color)
@@ -14002,13 +14925,14 @@ do
         local function show(open)
             local selected=ui.preferences.exerciseType
             list.Visible=open
-            selector.Text=names[selected]..(open and "  ▲" or "  ▼")
+            selector.Text=names[selected]
             for id,row in pairs(rows) do
                 row.Text=names[id]..(id==selected and "  ✓" or "")
             end
         end
         selector=button("",14,66,436,26,function() show(not list.Visible) end,false,exercisePage)
         selector.Name="ExerciseTypeDropdown"
+        addDropdownIcon(selector,list)
         for i,id in ipairs(ui.exerciseTypes) do
             local row=button(names[id],3,3+(i-1)*24,430,24,function()
                 ui.savePreference("exerciseType",id)
@@ -14034,9 +14958,6 @@ do
     corner(sliderKnob,6)
     create("Frame",exercisePage,{Position=UDim2.fromOffset(14,143),Size=UDim2.fromOffset(436,1),BackgroundColor3=C.line,BorderSizePixel=0})
     local qstatus=label(allowed and "" or "Disponível apenas no mapa EB",14,147,294,22,11,muted,exercisePage)
-    local countLabel=label("",310,147,140,22,11,muted,exercisePage)
-    countLabel.Visible=false
-    countLabel.TextXAlignment=Enum.TextXAlignment.Right
     -- [JM-DOC] Atualiza o texto de estado da interface de exercícios.
     local function setStatusQTE(text)
         if alive and qstatus.Text~=text then qstatus.Text=text end
@@ -14064,14 +14985,12 @@ do
         sliderFill.Size=UDim2.new(delayMs/2000,0,1,0)
         sliderKnob.Position=UDim2.new(delayMs/2000,0,0.5,0)
         local hasCount=actualCount~=nil
-        countLabel.Visible=hasCount
         exerciseProgress.Visible=hasCount
         if hasCount then
             local shown=tostring(actualCount)
-            countLabel.Text=shown.." feitos"
-            exerciseProgress.Text=exerciseLimit==0 and (shown.." feitos") or (shown.." / "..tostring(exerciseLimit))
+            exerciseProgress.Text=exerciseLimit>0 and (shown.." / "..tostring(exerciseLimit))
+                or (shown..(actualCount==1 and " feito" or " feitos"))
         else
-            countLabel.Text=""
             exerciseProgress.Text=""
         end
         if not limitBox:IsFocused() then limitBox.Text=exerciseLimit==0 and "" or tostring(exerciseLimit) end
@@ -14291,9 +15210,34 @@ do
         local container=activity and activity:FindFirstChild("Container")
         local field=container and container:FindFirstChild("Value")
         if not field then return nil,"Aguardando contador do exercício" end
+        local node=field
+        while node and node~=head do
+            if (node:IsA("GuiObject") and not node.Visible) or (node:IsA("BillboardGui") and not node.Enabled) then
+                return nil,"Aguardando contador visível"
+            end
+            node=node.Parent
+        end
         local value=counterText(field)
         if value==nil then return nil,"Aguardando quantidade em Value" end
-        return value
+        return value,nil,field
+    end
+
+    -- O Value pode começar com o total acumulado do jogador.
+    local lastScreen,lastCharacter,lastField,baseCount,lastValue
+    local function sessionCount()
+        local char=player.Character
+        if runningScreen~=lastScreen or char~=lastCharacter then
+            lastScreen,lastCharacter=runningScreen,char
+            lastField,baseCount,lastValue=nil,nil,nil
+        end
+        if not runningScreen or not char then return nil,"Aguardando exercício..." end
+        local value,reason,field=readExerciseCounter()
+        if value==nil then return nil,reason end
+        if field~=lastField or value<lastValue then
+            lastField,baseCount=field,value
+        end
+        lastValue=value
+        return value-baseCount
     end
     -- [JM-DOC] Alterna o estado do módulo de exercícios.
     local function setEnabled(value)
@@ -14438,6 +15382,7 @@ do
         end
         nextStopAt=now+0.5
         runningScreen=nil
+        lastScreen=nil
         refresh()
         setStatusQTE("Parada solicitada")
     end
@@ -14489,11 +15434,11 @@ do
     end
     pollExercise=function(launchOnly)
         if (enabled or autoActivate) and (mode~="idle" or exporting) then disableQTE() end
-        if allowed and (exercisePage.Visible or autoActivate or runningScreen) then syncExerciseSwitch() end
+        if allowed and (exercisePage.Visible or enabled or autoActivate or runningScreen) then syncExerciseSwitch() end
         -- Uma nova ativação espera a tela da parada anterior sair antes de confirmar o QTE.
         if activation and os.clock()<nextStopAt then return 0.15 end
-        if allowed and (enabled or exercisePage.Visible or autoActivate) then
-            local value,reason=readExerciseCounter()
+        if allowed then
+            local value,reason=sessionCount()
             counterReason=reason or "Contador identificado"
             if actualCount~=value then
                 actualCount=value
