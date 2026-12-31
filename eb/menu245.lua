@@ -94,6 +94,7 @@ ui.sessionStarted=os.clock()
 do
     local path="Jamerson_Menu_Preferences.json"
     local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoTimerMessage=false,autoTimerDelayMs=0,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseType="Polichinelos",exerciseDelay=140,exerciseLimit=0,CombatAimbot=false,CombatNearest=false,CombatIgnoreTeam=false,CombatNearestKey="",CombatIgnoreTeamKey="",CombatClearSight=true,CombatOverlay=false,CombatMode="Hold",CombatKey="MouseButton2",CombatPart="Head",CombatMaxRange=500,CombatTrackingTenths=6,CombatSwitchDelayTenths=5,CombatSelectedUserId="",CombatAimToggleKey="",CombatOverlayToggleKey="",CombatPickKey="",CombatHitboxSize=10,CombatHitboxPart="HumanoidRootPart",CombatHitboxVisuals=true,CombatHitboxToggleKey="",CombatHitboxPanelKey="KeypadMultiply",
+        titleSection="Xerife",titleMode="Escala",titleColorFrom="1",titleColorTo="",
         titleNumberColors="",titleStart="1",titleStep="1",titleDigits="2",titleScaleEnd="1000",
         tafPrefix=";",tafColor="Padrão",tafTarget="me",tafRole="XERIFE",tafEnding="!",tafUser="",
         CombatHitboxHeadSize=4,CombatHitboxColor="6EE1FF",CombatHitboxColorKey="",CombatHitboxEnabled=false,CombatHitboxUserId="",CombatHitboxPage=false,
@@ -13739,8 +13740,8 @@ function ui.mountTitle()
     end
 
     ui.surface(card,14,38,436,1,Color3.fromRGB(57,57,62))
-    local previewBox=ui.surface(card,14,228,295,39,Color3.fromRGB(33,33,35),7)
-    local preview=label("",10,0,275,39,12,nil,previewBox)
+    local previewBox=ui.surface(card,14,228,332,34,Color3.fromRGB(33,33,35),7)
+    local preview=label("",10,0,312,34,12,nil,previewBox)
     local colorName=label("",256,146,194,19,12,muted,card)
     colorName.TextXAlignment=Enum.TextXAlignment.Right
     local function swatch(parent,index,y,color,onClick)
@@ -13771,9 +13772,10 @@ function ui.mountTitle()
         preview.Text=message or reason
         preview.TextColor3=message and Color3.fromRGB(235,235,239) or muted
         if send then
-            send.Text=sending and "Enviando…" or "Enviar no chat"
+            send.Text=sending and "Enviando…" or "Enviar"
             send.AutoButtonColor=message~=nil and not sending
-            send.BackgroundTransparency=send.AutoButtonColor and 0.04 or 0.55
+            send.BackgroundTransparency=send.AutoButtonColor and 0.18 or 0.6
+            send.TextColor3=send.AutoButtonColor and Color3.fromRGB(210,210,217) or muted
         end
     end
     local function field(title,key,x,y,w,placeholder)
@@ -13879,7 +13881,7 @@ function ui.mountTitle()
         end
         return false,"O chat recusou o comando ("..status.Name..")."
     end
-    send=button("Enviar no chat",319,228,131,39,function()
+    send=button("Enviar",354,228,96,34,function()
         if sending then return end
         sending=true
         if closed or not card.Parent then return end
@@ -13896,12 +13898,14 @@ function ui.mountTitle()
         if closed or not card.Parent then return end
         refresh()
         ui.notifyCourse("Título",notice or "Comando enviado no chat.",sent~=false,sent==nil and muted or nil)
-    end,true,card)
+    end,false,card)
+    send.BackgroundColor3=Color3.fromRGB(53,53,58)
     local numbers=ui.surface(page,0,0,464,286,nil,10,true)
+    numbers.Name="NumberPanel"
     numbers.Visible=false
-    local mode="Escala"
+    local mode=pref.titleMode=="Valor" and "Valor" or "Escala"
     local armed,busy=false,false
-    local assigned,used,lastSent={},{},{}
+    local assigned,used={},{}
     local lastIssued=0
     local mouse=player:GetMouse()
     local input=game:GetService("UserInputService")
@@ -13911,7 +13915,9 @@ function ui.mountTitle()
     outline.OutlineColor=Color3.fromRGB(127,255,162)
     outline.FillTransparency=0.83
     outline.Enabled=false
-    local hint=label("",14,205,436,29,12,nil,numbers)
+    local hint=label("",233,110,217,27,11,muted,numbers)
+    hint.TextWrapped=true
+    hint.TextXAlignment=Enum.TextXAlignment.Right
     local multiple=false
     local strip=ui.surface(gui,0,0,320,50,Color3.fromRGB(29,29,33),10)
     strip.Name="TitlePicker"
@@ -13941,15 +13947,22 @@ function ui.mountTitle()
     end
     local back=button("Voltar",244,10,66,30,returnToMenu,false,strip)
     back.ZIndex=81
+    local function styleMode(b,selected)
+        b.BackgroundColor3=Color3.fromRGB(54,54,59)
+        b.BackgroundTransparency=selected and 0.16 or 0.84
+        b.TextColor3=selected and Color3.fromRGB(216,216,222) or muted
+    end
     local function tab(parent,caption,x,selected,action)
-        return button(caption,x,6,130,27,action,selected,parent)
+        local b=button(caption,x,6,130,27,action,false,parent)
+        styleMode(b,selected)
     end
     local function switchPanel(numeric)
         disarm()
         if activeList then activeList.Visible=false end
         card.Visible=not numeric
         numbers.Visible=numeric
-        if numeric then hint.Text="Configure a numeração e ative a seleção." else refresh() end
+        ui.savePreference("titleSection",numeric and "Numeração" or "Xerife")
+        if not numeric then refresh() end
     end
     tab(card,"Xerife",14,true,function() end)
     tab(card,"Numeração",148,false,function() switchPanel(true) end)
@@ -13958,9 +13971,10 @@ function ui.mountTitle()
     local function setMode(value)
         disarm()
         mode=value
-        scaleBtn.BackgroundTransparency=value=="Escala" and 0 or 0.66
-        valueBtn.BackgroundTransparency=value=="Valor" and 0 or 0.66
-        hint.Text=value=="Escala" and "Escala avança a partir do título de cada jogador." or "Valor reserva um número por jogador nesta fila."
+        ui.savePreference("titleMode",mode)
+        styleMode(scaleBtn,value=="Escala")
+        styleMode(valueBtn,value=="Valor")
+        hint.Text=value=="Escala" and "Avança pelo título atual." or "Um número por jogador na fila."
     end
     scaleBtn=button("Escala",14,40,215,25,function() setMode("Escala") end,false,numbers)
     valueBtn=button("Valor",235,40,215,25,function() setMode("Valor") end,false,numbers)
@@ -13984,9 +13998,12 @@ function ui.mountTitle()
     local step=entry("Passo",117,71,80,pref.titleStep)
     local scaleEnd=entry("Fim da escala",205,71,112,pref.titleScaleEnd)
     local digits=entry("Dígitos mínimos",325,71,125,pref.titleDigits)
-    local low=entry("Cor de",14,119,104,"1")
-    local high=entry("Cor até",126,119,104,"1")
-    local rangeLabel=label("",240,134,210,25,11,muted,numbers)
+    local low=entry("Número",14,112,98,pref.titleColorFrom)
+    local high=entry("Até (opcional)",120,112,101,pref.titleColorTo)
+    high.PlaceholderText="Só um"
+    high.PlaceholderColor3=muted
+    local rangeLabel=label("",233,135,217,18,11,muted,numbers)
+    rangeLabel.TextXAlignment=Enum.TextXAlignment.Right
     local function integer(box,limit)
         local n=box.Text:match("^%d+$") and tonumber(box.Text)
         if n and n>=1 and n<=limit then return n end
@@ -13994,46 +14011,83 @@ function ui.mountTitle()
     -- Um dígito hexadecimal por número guarda a cor dos títulos de 1 a 1000.
     local map=pref.titleNumberColors
     if #map~=1000 or map:find("[^0-9a]") then map=string.rep("0",1000) end
-    for key,box in pairs({titleStart=first,titleStep=step,titleScaleEnd=scaleEnd,titleDigits=digits}) do
-        connect(box.FocusLost,function()
-            if integer(box,key=="titleDigits" and 100 or 1000) then ui.savePreference(key,box.Text) end
+    local fields={titleStart=first,titleStep=step,titleScaleEnd=scaleEnd,titleDigits=digits,
+        titleColorFrom=low,titleColorTo=high}
+    for key,box in pairs(fields) do
+        box.Name=key
+        connect(box:GetPropertyChangedSignal("Text"),function()
+            if (box==high and box.Text=="") or integer(box,box==digits and 100 or 1000) then
+                ui.savePreference(key,box.Text)
+            end
         end)
     end
     local function colorAt(n) return palette[tonumber(map:sub(n,n),16)+1] end
-    local rangeSwatches={}
+    local rangeSwatches,numberButtons={},{}
+    local function colorRange()
+        local a=integer(low,1000)
+        local b=high.Text=="" and a or integer(high,1000)
+        if a and b and a<=b then return a,b end
+    end
     local function showRange()
-        local a,b=integer(low,1000),integer(high,1000)
+        local a,b=colorRange()
         local selected
-        if not a or not b or a>b then
-            rangeLabel.Text="Faixa inválida (1–1000)"
+        if not a then
+            rangeLabel.Text="Confira a faixa de 1 a 1000."
         else
             if not map:sub(a,b):find("[^"..map:sub(a,a).."]") then selected=colorAt(a)[1] end
-            rangeLabel.Text=selected or "Cores variadas"
+            local span=a==b and tostring(a) or (a.."–"..b)
+            rangeLabel.Text=span.."  ·  "..(selected or "Cores variadas")
         end
         for name,sw in pairs(rangeSwatches) do sw.Text=name==selected and "✓" or "" end
+        local base=math.floor(((integer(low,1000) or 1)-1)/10)*10
+        for i,item in ipairs(numberButtons) do
+            local n=base+i
+            local color=colorAt(n)
+            item.button.Text=tostring(n)
+            styleMode(item.button,a and a<=n and n<=b)
+            item.mark.BackgroundColor3=Color3.fromRGB(color[3],color[4],color[5])
+        end
+    end
+    -- Um clique escolhe só aquele número. O campo Até estende a mesma cor à faixa.
+    for i=1,10 do
+        local b
+        b=button("",14+(i-1)*44,158,40,28,function()
+            low.Text=b.Text
+            high.Text=""
+            showRange()
+        end,false,numbers)
+        b.Name="NumberColorSlot"..i
+        b.TextSize=11
+        local mark=ui.surface(b,10,23,20,3,nil,2)
+        numberButtons[i]={button=b,mark=mark}
     end
     connect(low:GetPropertyChangedSignal("Text"),showRange)
     connect(high:GetPropertyChangedSignal("Text"),showRange)
     for i,color in ipairs(palette) do
-        rangeSwatches[color[1]]=swatch(numbers,i,166,color,function()
-            disarm()
-            local a,b=integer(low,1000),integer(high,1000)
-            if not a or not b or a>b then showRange(); return end
+        rangeSwatches[color[1]]=swatch(numbers,i,196,color,function()
+            local a,b=colorRange()
+            if not a then showRange(); return end
             map=map:sub(1,a-1)..string.rep(string.format("%x",i-1),b-a+1)..map:sub(b+1)
             ui.savePreference("titleNumberColors",map)
             showRange()
-            hint.Text="Cor aplicada de "..a.." a "..b.."."
         end)
     end
+    -- Só lê o título do jogador. Outros textos acima da cabeça podem ser contadores.
     local function readNumber(other)
         local head=other.Character and other.Character:FindFirstChild("Head")
         if not head then return nil end
         local title=head:FindFirstChild("HDAdminTitle")
+        local overhead=head:FindFirstChild("Overhead")
+        if not title and overhead then
+            title=overhead:FindFirstChild("HDAdminTitle",true) or overhead:FindFirstChild("Title",true)
+                or overhead:FindFirstChild("Titulo",true) or overhead:FindFirstChild("Título",true)
+        end
         if not title then return 0 end
-        local text=title:FindFirstChild("TextLabel")
-        if not text or not text:IsA("TextLabel") then return nil end
-        local raw=text.Text:gsub("<[^>]+>","")
-        return tonumber(raw:match("^%s*(%d+)%s*$") or "0")
+        local text=title:IsA("TextLabel") and title or title:FindFirstChildWhichIsA("TextLabel",true)
+        if not text then return nil end
+        local raw=text.Text:gsub("<[^>]+>",""):match("^%s*(.-)%s*$")
+        if raw=="" or raw:match("^#+$") then return nil end
+        return tonumber(raw:match("^(%d+)$") or "0")
     end
     local function nextTitle(other)
         local n,delta,width=integer(first,1000),integer(step,1000),integer(digits,100)
@@ -14043,15 +14097,6 @@ function ui.mountTitle()
             local limit=integer(scaleEnd,1000)
             if not limit or limit<n then return nil,"Fim da escala deve estar entre o início e 1000." end
             local current=readNumber(other)
-            -- A confirmação do chat pode chegar antes do título sobre o personagem.
-            local sent=lastSent[other.UserId]
-            if sent then
-                if current and current>=sent then
-                    lastSent[other.UserId]=nil
-                else
-                    current=sent
-                end
-            end
             if current==nil then return nil,"Aguardando o título do jogador." end
             if current>0 then n=current+delta end
             if n>limit then return nil,"Fim da escala atingido ("..limit..")." end
@@ -14105,8 +14150,10 @@ function ui.mountTitle()
         collapsed=true
         refreshTabs()
     end
-    button("Selecionar um",14,243,215,30,function() startPick(false) end,true,numbers)
-    button("Selecionar vários",235,243,215,30,function() startPick(true) end,false,numbers)
+    for i,caption in ipairs({"Selecionar um","Selecionar vários"}) do
+        local b=button(caption,14+(i-1)*221,240,215,31,function() startPick(i==2) end,false,numbers)
+        b.TextColor3=Color3.fromRGB(210,210,217)
+    end
     connect(RunService.RenderStepped,function()
         if not armed then lastTarget=nil; return end
         if closed or not collapsed or not numbers.Visible or activeTab~="Others" or not gui.Enabled then disarm(); return end
@@ -14135,27 +14182,33 @@ function ui.mountTitle()
         local ok,notice=sendTitleCommand(cmd)
         busy=false
         if ok~=false then
-            lastSent[other.UserId]=n
             if isQueue then used[n]=true; assigned[other.UserId]=n; lastIssued=n end
             lastUpdate=nil
         end
         if not closed then ui.notifyCourse("Título",notice or cmd,ok~=false,ok==nil and muted or nil) end
     end)
-    setMode("Escala")
+    setMode(mode)
     showRange()
     local function show(open)
         if activeList then activeList.Visible=false end
-        disarm()
-        numbers.Visible=false
-        card.Visible=open
         ui.othersList.Visible=not open
-        if open then refresh() end
+        if open then
+            switchPanel(pref.titleSection=="Numeração")
+        else
+            disarm()
+            numbers.Visible=false
+            card.Visible=false
+        end
     end
     button("Voltar",374,7,76,25,function() show(false) end,false,numbers)
     button("Abrir",143,8,70,28,function() show(true) end,false,row).Name="OpenTitle"
     button("Voltar",374,7,76,25,function() show(false) end,false,card).Name="CloseTitle"
     connect(page:GetPropertyChangedSignal("Visible"),function()
-        if not page.Visible and not armed and (card.Visible or numbers.Visible) then show(false) end
+        if page.Visible then
+            if armed then disarm() end
+        elseif not collapsed and not armed and (card.Visible or numbers.Visible) then
+            show(false)
+        end
     end)
     connect(Players.PlayerAdded,refresh)
     connect(Players.PlayerRemoving,function() task.defer(function() if not closed then refresh() end end) end)
