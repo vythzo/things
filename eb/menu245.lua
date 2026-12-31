@@ -94,6 +94,9 @@ ui.sessionStarted=os.clock()
 do
     local path="Jamerson_Menu_Preferences.json"
     local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoTimerMessage=false,autoTimerDelayMs=0,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseType="Polichinelos",exerciseDelay=140,exerciseLimit=0,CombatAimbot=false,CombatNearest=false,CombatIgnoreTeam=false,CombatNearestKey="",CombatIgnoreTeamKey="",CombatClearSight=true,CombatOverlay=false,CombatMode="Hold",CombatKey="MouseButton2",CombatPart="Head",CombatMaxRange=500,CombatTrackingTenths=6,CombatSwitchDelayTenths=5,CombatSelectedUserId="",CombatAimToggleKey="",CombatOverlayToggleKey="",CombatPickKey="",CombatHitboxSize=10,CombatHitboxPart="HumanoidRootPart",CombatHitboxVisuals=true,CombatHitboxToggleKey="",CombatHitboxPanelKey="KeypadMultiply",
+        titleSection="Xerife",titleMode="Escala",titleColorFrom="1",titleColorTo="",
+        titleNumberColors="",titleStart="1",titleStep="1",titleDigits="2",titleScaleEnd="1000",
+        tafPrefix=";",tafColor="Padrão",tafTarget="me",tafRole="XERIFE",tafEnding="!",tafUser="",
         CombatHitboxHeadSize=4,CombatHitboxColor="6EE1FF",CombatHitboxColorKey="",CombatHitboxEnabled=false,CombatHitboxUserId="",CombatHitboxPage=false,
         CombatHitboxIndividual=false,CombatHitboxIndividualKey="",CombatHitboxPlayersKey="",CombatHitboxNextKey="",CombatHitboxAllKey="",CombatHitboxVisualsKey="",CombatHitboxPartKey=""}
     ui.exerciseTypes={"Polichinelos","Flexões","BarraFixa"}
@@ -121,6 +124,7 @@ do
     local function normalize(key,value)
         local default=defaults[key]
         if type(value)~=type(default) then return default end
+        if key=="lastTab" and value=="TAF" then return "Others" end
         if key=="exerciseType" and not table.find(ui.exerciseTypes,value) then return default end
         if key=="CombatHitboxColor" and not value:match("^%x%x%x%x%x%x$") then return default end
         if key=="CombatHitboxPart" and not table.find(ui.HitboxParts,value) then return default end
@@ -314,6 +318,39 @@ local function label(text, x, y, w, h, size, color, parent)
     l.TextTruncate = Enum.TextTruncate.AtEnd
     l.Parent = parent or panel
     return l
+end
+local function addDropdownIcon(button,list,padText)
+    local inset=16
+    if padText then
+        local pad=Instance.new("UIPadding",button)
+        pad.PaddingLeft=UDim.new(0,26)
+        pad.PaddingRight=UDim.new(0,26)
+        button.TextTruncate=Enum.TextTruncate.AtEnd
+        inset=inset-26
+    end
+    local icon=Instance.new("Frame",button)
+    icon.Name="ExpandIcon"
+    icon.AnchorPoint=Vector2.new(0.5,0.5)
+    icon.Position=UDim2.new(1,-inset,0.5,0)
+    icon.Size=UDim2.fromOffset(12,12)
+    icon.BackgroundTransparency=1
+    icon.ZIndex=button.ZIndex+1
+    for i=1,2 do
+        local line=Instance.new("Frame",icon)
+        line.AnchorPoint=Vector2.new(0.5,0.5)
+        line.Position=UDim2.fromOffset(i==1 and 4 or 8,6)
+        line.Size=UDim2.fromOffset(7,2)
+        line.BackgroundColor3=Color3.fromRGB(156,156,163)
+        line.BorderSizePixel=0
+        line.Rotation=i==1 and 45 or -45
+        line.ZIndex=icon.ZIndex
+        Instance.new("UICorner",line).CornerRadius=UDim.new(0.5,0)
+    end
+    local function update()
+        icon.Rotation=list.Visible and 180 or 0
+    end
+    list:GetPropertyChangedSignal("Visible"):Connect(update)
+    update()
 end
 local muted = Color3.fromRGB(157, 157, 165)
 ui.sidebar=ui.surface(panel,0,56,180,464,Color3.fromRGB(12,12,12),nil,false)
@@ -7096,9 +7133,9 @@ function ui.mountNotebook()
     local input=game:GetService("UserInputService")
     local textService=game:GetService("TextService")
     local page=ui.othersPage
-    local row=ui.surface(ui.othersList,0,188,464,44,nil,10,true)
+    local row=ui.surface(ui.othersList,0,188,227,44,nil,10,true)
     row.Name="NotesRow"
-    label("Bloco de notas",14,7,270,29,13,nil,row).Font=Enum.Font.GothamBold
+    label("Bloco de notas",14,7,123,29,13,nil,row).Font=Enum.Font.GothamBold
 
     -- Os textos completos ficam nos dados da página, sem depender da altura de um TextBox.
     local function blank()
@@ -7812,7 +7849,7 @@ function ui.mountNotebook()
             if part.box:IsFocused() then followCaret(part);break end
         end
     end)
-    button("Abrir",366,8,84,28,function()
+    button("Abrir",143,8,70,28,function()
         search.Text=""
         shade.Visible=true
         mount(book.active)
@@ -13659,6 +13696,592 @@ end
 ui.loading.stage()
 refreshLibrary()
 -- [JM-DOC] =============================================================
+-- [JM-DOC] Outros: configura a aparência do título e envia o comando pelo chat.
+function ui.mountTitle()
+    local page=ui.othersPage
+    local row=ui.surface(ui.othersList,237,188,227,44,nil,10,true)
+    row.Name="TitleRow"
+    label("Título",14,7,123,29,13,nil,row).Font=Enum.Font.GothamBold
+    local card=ui.surface(page,0,0,464,286,nil,10,true)
+    card.Name="TitlePanel"
+    card.Visible=false
+    local pref=ui.preferences
+    local roles={"XERIFE","XERIFA","XERIFINHA","SUB-XERIFINHA","SUB-XERIFE"}
+    local targets={"me","others","all","Jogador específico"}
+    local palette={
+        {"Padrão","",241,241,244},{"Vermelho","r",231,68,70},{"Laranja","o",246,146,55},
+        {"Amarelo","y",248,217,71},{"Verde","g",87,215,83},{"Verde escuro","dg",32,121,64},
+        {"Azul","b",60,163,247},{"Azul escuro","db",48,74,193},{"Roxo","p",158,88,218},
+        {"Rosa","pk",235,116,187},{"Preto","bk",19,19,22}
+    }
+    local codes={}
+    for _,color in ipairs(palette) do codes[color[1]]=color[2] end
+    if codes[pref.tafColor]==nil then ui.savePreference("tafColor","Padrão") end
+    for key,options in pairs({tafRole=roles,tafTarget=targets}) do
+        if not table.find(options,pref[key]) then ui.savePreference(key,options[1]) end
+    end
+
+    local function command()
+        if pref.tafPrefix:find("%c") then return nil,"Use uma única linha para o prefixo." end
+        if pref.tafEnding:find("%c") then
+            return nil,"Use uma única linha para o comando."
+        end
+        local target=pref.tafTarget
+        if target==targets[4] then
+            local name=pref.tafUser:match("^%s*@?([%w_]+)%s*$")
+            if not name then return nil,"Digite o @usuário do jogador." end
+            target=nil
+            for _,other in ipairs(Players:GetPlayers()) do
+                if other.Name:lower()==name:lower() then target=other.Name; break end
+            end
+            if not target then return nil,"Esse usuário não está no servidor." end
+        end
+        return pref.tafPrefix.."title"..codes[pref.tafColor].." "..target.." "..pref.tafRole..pref.tafEnding
+    end
+
+    ui.surface(card,14,38,436,1,Color3.fromRGB(57,57,62))
+    local previewBox=ui.surface(card,14,228,332,34,Color3.fromRGB(33,33,35),7)
+    local preview=label("",10,0,312,34,12,nil,previewBox)
+    local colorName=label("",256,146,194,19,12,muted,card)
+    colorName.TextXAlignment=Enum.TextXAlignment.Right
+    local function swatch(parent,index,y,color,onClick)
+        local b=button("",18+(index-1)*40,y,28,28,onClick,false,parent)
+        b.Name="TitleColor_"..color[1]
+        b.BackgroundTransparency=0
+        b.BackgroundColor3=Color3.fromRGB(color[3],color[4],color[5])
+        b:FindFirstChildOfClass("UICorner").CornerRadius=UDim.new(1,0)
+        local light=color[3]*0.21+color[4]*0.72+color[5]*0.07>140
+        b.TextColor3=light and Color3.fromRGB(22,22,26) or Color3.fromRGB(250,250,252)
+        b.Font=Enum.Font.GothamBold
+        b.TextSize=15
+        local edge=Instance.new("UIStroke",b)
+        edge.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+        edge.Color=Color3.fromRGB(173,173,183)
+        edge.Transparency=0.5
+        return b
+    end
+    local swatches={}
+    local userField,userLabel,send
+    local sending=false
+    local function refresh()
+        colorName.Text=pref.tafColor=="Padrão" and "Branco · padrão" or pref.tafColor
+        for name,b in pairs(swatches) do b.Text=name==pref.tafColor and "✓" or "" end
+        local specific=pref.tafTarget==targets[4]
+        if userField then userField.Visible=specific; userLabel.Visible=specific end
+        local message,reason=command()
+        preview.Text=message or reason
+        preview.TextColor3=message and Color3.fromRGB(235,235,239) or muted
+        if send then
+            send.Text=sending and "Enviando…" or "Enviar"
+            send.AutoButtonColor=message~=nil and not sending
+            send.BackgroundTransparency=send.AutoButtonColor and 0.18 or 0.6
+            send.TextColor3=send.AutoButtonColor and Color3.fromRGB(210,210,217) or muted
+        end
+    end
+    local function field(title,key,x,y,w,placeholder)
+        local caption=label(title,x,y,w,16,12,muted,card)
+        local box=Instance.new("TextBox",card)
+        box.Name=key
+        box.Position=UDim2.fromOffset(x,y+18)
+        box.Size=UDim2.fromOffset(w,26)
+        box.BackgroundColor3=Color3.fromRGB(48,48,48)
+        box.BackgroundTransparency=0.24
+        box.BorderSizePixel=0
+        box.Font=Enum.Font.GothamMedium
+        box.TextSize=12
+        box.TextColor3=Color3.fromRGB(237,237,240)
+        box.PlaceholderColor3=muted
+        box.ClearTextOnFocus=false
+        box.PlaceholderText=placeholder
+        box.Text=pref[key]
+        Instance.new("UICorner",box).CornerRadius=UDim.new(0,7)
+        connect(box:GetPropertyChangedSignal("Text"),function()
+            ui.savePreference(key,box.Text)
+            refresh()
+        end)
+        return box,caption
+    end
+
+    local activeList
+    local dismiss=button("",0,0,464,286,function()
+        if activeList then activeList.Visible=false end
+    end,false,card)
+    dismiss.BackgroundTransparency=1
+    dismiss.ZIndex=7
+    dismiss.Visible=false
+    local function selectField(title,key,options,x,y,w)
+        label(title,x,y,w,16,12,muted,card)
+        local list=Instance.new("ScrollingFrame",card)
+        list.Name=key.."Options"
+        list.Position=UDim2.fromOffset(x,y+46)
+        list.Size=UDim2.fromOffset(w,math.min(128,#options*25+4))
+        list.CanvasSize=UDim2.fromOffset(0,#options*25+4)
+        list.ScrollingDirection=Enum.ScrollingDirection.Y
+        list.ScrollBarThickness=3
+        list.BackgroundColor3=Color3.fromRGB(34,34,38)
+        list.BorderSizePixel=0
+        list.ZIndex=9
+        list.Visible=false
+        Instance.new("UICorner",list).CornerRadius=UDim.new(0,7)
+        local selector=button(pref[key],x,y+18,w,26,function()
+            list.Visible=not list.Visible
+            if list.Visible then
+                activeList=list
+                list.CanvasPosition=Vector2.new(0,math.max(0,(table.find(options,pref[key])-2)*25))
+            end
+        end,false,card)
+        selector.Name=key
+        addDropdownIcon(selector,list)
+        connect(list:GetPropertyChangedSignal("Visible"),function()
+            dismiss.Visible=list.Visible
+            selector.ZIndex=list.Visible and 8 or 1
+            if not list.Visible then activeList=nil end
+        end)
+        for i,value in ipairs(options) do
+            local row=button(value,3,3+(i-1)*25,w-9,23,function()
+                ui.savePreference(key,value)
+                selector.Text=value
+                list.Visible=false
+                refresh()
+            end,false,list)
+            row.ZIndex=10
+        end
+    end
+    selectField("Conteúdo","tafRole",roles,14,45,234)
+    selectField("Alvo","tafTarget",targets,258,45,192)
+    field("Prefixo","tafPrefix",14,95,98,"Prefixo")
+    field("Símbolo final","tafEnding",122,95,126,"Opcional")
+    userField,userLabel=field("Usuário","tafUser",258,95,192,"@usuário")
+    label("Cor do título",14,146,235,19,12,nil,card)
+    for i,color in ipairs(palette) do
+        local name=color[1]
+        swatches[name]=swatch(card,i,168,color,function()
+            ui.savePreference("tafColor",name)
+            refresh()
+        end)
+    end
+    ui.surface(card,14,206,436,1,Color3.fromRGB(57,57,62))
+    label("Prévia do comando",14,209,295,17,12,muted,card)
+    local function sendTitleCommand(message)
+        local chat=game:GetService("TextChatService")
+        local channels=chat:FindFirstChild("TextChannels")
+        local channel=channels and channels:FindFirstChild("RBXGeneral")
+        if not channel then
+            local bar=chat:FindFirstChildOfClass("ChatInputBarConfiguration")
+            channel=bar and bar.TargetTextChannel
+        end
+        if not channel then return false,"Nenhum canal de chat disponível." end
+        local ok,result=pcall(function() return channel:SendAsync(message) end)
+        if not ok then return false,"Erro ao chamar o chat." end
+        local status=result and result.Status
+        if status==Enum.TextChatMessageStatus.Success then return true end
+        if not status or status==Enum.TextChatMessageStatus.Sending or status==Enum.TextChatMessageStatus.Unknown then
+            -- Um comando pode ser processado sem a confirmação de uma mensagem pública.
+            return nil,"Comando solicitado."
+        end
+        return false,"O chat recusou o comando ("..status.Name..")."
+    end
+    send=button("Enviar",354,228,96,34,function()
+        if sending then return end
+        sending=true
+        if closed or not card.Parent then return end
+        local message,reason=command()
+        if not message then
+            sending=false
+            refresh()
+            ui.notifyCourse("Título",reason,false)
+            return
+        end
+        refresh()
+        local sent,notice=sendTitleCommand(message)
+        sending=false
+        if closed or not card.Parent then return end
+        refresh()
+        ui.notifyCourse("Título",notice or "Comando enviado no chat.",sent~=false,sent==nil and muted or nil)
+    end,false,card)
+    send.BackgroundColor3=Color3.fromRGB(53,53,58)
+    local numbers=ui.surface(page,0,0,464,286,nil,10,true)
+    numbers.Name="NumberPanel"
+    numbers.Visible=false
+    local mode=pref.titleMode=="Valor" and "Valor" or "Escala"
+    local armed,busy=false,false
+    local assigned,used={},{}
+    local lastIssued=0
+    local mouse=player:GetMouse()
+    local input=game:GetService("UserInputService")
+    local outline=Instance.new("Highlight",ui.worldVisuals)
+    outline.DepthMode=Enum.HighlightDepthMode.Occluded
+    outline.FillColor=Color3.fromRGB(71,210,119)
+    outline.OutlineColor=Color3.fromRGB(127,255,162)
+    outline.FillTransparency=0.83
+    outline.Enabled=false
+    local editor=ui.surface(page,0,0,464,286,nil,10,true)
+    editor.Name="NumberColorEditor"
+    editor.Visible=false
+    local line=Color3.fromRGB(57,57,62)
+    ui.surface(numbers,14,40,436,1,line)
+    local hint=label("",222,50,228,32,11,muted,numbers)
+    hint.TextWrapped=true
+    hint.TextXAlignment=Enum.TextXAlignment.Right
+    local multiple=false
+    local strip=ui.surface(gui,0,0,320,50,Color3.fromRGB(29,29,33),10)
+    strip.Name="TitlePicker"
+    strip.AnchorPoint=Vector2.new(0.5,1)
+    strip.Position=UDim2.new(0.5,0,1,-48)
+    strip.Active=true
+    strip.Visible=false
+    strip.ZIndex=80
+    local stripTitle=label("",12,3,226,19,12,nil,strip)
+    stripTitle.Font=Enum.Font.GothamBold
+    stripTitle.ZIndex=81
+    local stripPreview=label("",12,23,226,21,11,muted,strip)
+    stripPreview.ZIndex=81
+    local function disarm()
+        armed=false
+        outline.Enabled=false
+        outline.Adornee=nil
+        strip.Visible=false
+    end
+    local function returnToMenu()
+        disarm()
+        if collapsed and not closed and not ui.hidden and activeTab=="Others" then
+            collapsed=false
+            refreshTabs()
+        end
+    end
+    local back=button("Voltar",244,10,66,30,returnToMenu,false,strip)
+    back.ZIndex=81
+    local function styleMode(b,selected)
+        b.BackgroundColor3=Color3.fromRGB(54,54,59)
+        b.BackgroundTransparency=selected and 0.16 or 0.84
+        b.TextColor3=selected and Color3.fromRGB(216,216,222) or muted
+    end
+    local function tab(parent,caption,x,selected,action)
+        local b=button(caption,x,6,130,27,action,false,parent)
+        styleMode(b,selected)
+    end
+    local function switchPanel(numeric)
+        disarm()
+        if activeList then activeList.Visible=false end
+        card.Visible=not numeric
+        numbers.Visible=numeric
+        ui.savePreference("titleSection",numeric and "Numeração" or "Xerife")
+        if not numeric then refresh() end
+    end
+    tab(card,"Xerife",14,true,function() end)
+    tab(card,"Numeração",148,false,function() switchPanel(true) end)
+    tab(numbers,"Xerife",14,false,function() switchPanel(false) end)
+    tab(numbers,"Numeração",148,true,function() end)
+    local function entry(parent,title,x,y,w,initial)
+        local caption=label(title,x,y,w,16,12,muted,parent)
+        local box=Instance.new("TextBox",parent)
+        box.Position=UDim2.fromOffset(x,y+20)
+        box.Size=UDim2.fromOffset(w,29)
+        box.ClearTextOnFocus=false
+        box.Text=initial
+        box.Font=Enum.Font.GothamMedium
+        box.TextSize=13
+        box.TextColor3=Color3.fromRGB(226,226,230)
+        box.BackgroundColor3=Color3.fromRGB(44,44,47)
+        box.BorderSizePixel=0
+        Instance.new("UICorner",box).CornerRadius=UDim.new(0,7)
+        connect(box.Focused,disarm)
+        return box,caption
+    end
+    local first,firstLabel=entry(numbers,"Início",14,91,100,pref.titleStart)
+    local step,stepLabel=entry(numbers,"Passo",126,91,100,pref.titleStep)
+    local scaleEnd,endLabel=entry(numbers,"Fim da escala",238,91,100,pref.titleScaleEnd)
+    local digits,digitLabel=entry(numbers,"Dígitos",350,91,100,pref.titleDigits)
+    local scaleBtn,valueBtn
+    local function setMode(value)
+        disarm()
+        mode=value
+        ui.savePreference("titleMode",mode)
+        local scale=mode=="Escala"
+        styleMode(scaleBtn,scale)
+        styleMode(valueBtn,not scale)
+        hint.Text=scale and "Avança pelo título atual." or "Um número por jogador na fila."
+        scaleEnd.Visible=scale
+        endLabel.Visible=scale
+        local width=scale and 100 or 138
+        local function place(box,caption,x)
+            caption.Position=UDim2.fromOffset(x,91)
+            caption.Size=UDim2.fromOffset(width,16)
+            box.Position=UDim2.fromOffset(x,111)
+            box.Size=UDim2.fromOffset(width,29)
+        end
+        place(first,firstLabel,14)
+        place(step,stepLabel,scale and 126 or 163)
+        place(digits,digitLabel,scale and 350 or 312)
+    end
+    scaleBtn=button("Escala",14,51,96,30,function() setMode("Escala") end,false,numbers)
+    valueBtn=button("Valor",114,51,96,30,function() setMode("Valor") end,false,numbers)
+    label("Cores dos números",14,153,280,24,13,nil,numbers).Font=Enum.Font.GothamBold
+    ui.surface(numbers,14,225,436,1,line)
+
+    local function editColors(open)
+        numbers.Visible=not open
+        editor.Visible=open
+    end
+    button("Editar cores",348,153,102,24,function() editColors(true) end,false,numbers)
+    label("Cores dos números",14,8,320,26,15,nil,editor).Font=Enum.Font.GothamBold
+    button("Concluir",362,8,88,26,function() editColors(false) end,false,editor)
+    ui.surface(editor,14,42,436,1,line)
+    local low=entry(editor,"Número",14,51,110,pref.titleColorFrom)
+    local high=entry(editor,"Até (opcional)",134,51,116,pref.titleColorTo)
+    high.PlaceholderText="Só um"
+    high.PlaceholderColor3=muted
+    local rangeLabel=label("",14,201,436,21,12,muted,editor)
+    local pageLabel=label("",301,71,108,29,12,muted,editor)
+    pageLabel.TextXAlignment=Enum.TextXAlignment.Center
+    local function integer(box,limit)
+        local n=box.Text:match("^%d+$") and tonumber(box.Text)
+        if n and n>=1 and n<=limit then return n end
+    end
+    -- Um dígito hexadecimal por número guarda a cor dos títulos de 1 a 1000.
+    local map=pref.titleNumberColors
+    if #map~=1000 or map:find("[^0-9a]") then map=string.rep("0",1000) end
+    local fields={titleStart=first,titleStep=step,titleScaleEnd=scaleEnd,titleDigits=digits,
+        titleColorFrom=low,titleColorTo=high}
+    for key,box in pairs(fields) do
+        box.Name=key
+        connect(box:GetPropertyChangedSignal("Text"),function()
+            if (box==high and box.Text=="") or integer(box,box==digits and 100 or 1000) then
+                ui.savePreference(key,box.Text)
+            end
+        end)
+    end
+    local function colorAt(n) return palette[tonumber(map:sub(n,n),16)+1] end
+    local rangeSwatches,numberButtons={},{}
+    local previousPage,nextPage
+    local function colorRange()
+        local a=integer(low,1000)
+        local b=high.Text=="" and a or integer(high,1000)
+        if a and b and a<=b then return a,b end
+    end
+    local function showRange()
+        local a,b=colorRange()
+        local selected
+        if not a then
+            rangeLabel.Text="Confira a faixa de 1 a 1000."
+        else
+            if not map:sub(a,b):find("[^"..map:sub(a,a).."]") then selected=colorAt(a)[1] end
+            local span=a==b and tostring(a) or (a.."–"..b)
+            rangeLabel.Text=span.."  ·  "..(selected or "Cores variadas")
+        end
+        for name,sw in pairs(rangeSwatches) do sw.Text=name==selected and "✓" or "" end
+        local base=math.floor(((integer(low,1000) or 1)-1)/10)*10
+        pageLabel.Text=(base+1).." – "..(base+10)
+        previousPage.Interactable=base>0
+        nextPage.Interactable=base<990
+        for i,item in ipairs(numberButtons) do
+            local n=base+i
+            local color=colorAt(n)
+            local rgb=Color3.fromRGB(color[3],color[4],color[5])
+            item.quick.Text=tostring(n)
+            item.mark.BackgroundColor3=rgb
+            item.slot.Text=tostring(n)
+            item.dot.BackgroundColor3=rgb
+            local active=a and a<=n and n<=b
+            styleMode(item.slot,active)
+            item.border.Enabled=active==true
+        end
+    end
+    local function pickNumber(n)
+        high.Text=""
+        low.Text=tostring(n)
+        showRange()
+    end
+    local function pageArrow(x,direction)
+        local b=button("",x,71,32,29,function()
+            local current=integer(low,1000) or 1
+            local base=math.floor((current-1)/10)*10
+            pickNumber(math.clamp(base+direction*10,0,990)+1)
+        end,false,editor)
+        b.Name=direction<0 and "PreviousColors" or "NextColors"
+        for _,side in ipairs({-1,1}) do
+            local stroke=ui.surface(b,12,13+side*2,8,2,Color3.fromRGB(185,185,192),1)
+            stroke.Rotation=-direction*side*45
+        end
+        return b
+    end
+    previousPage=pageArrow(260,-1)
+    nextPage=pageArrow(418,1)
+    for i=1,10 do
+        local item={}
+        item.quick=button("",14+(i-1)*44,184,40,30,function()
+            pickNumber(item.quick.Text)
+            editColors(true)
+        end,false,numbers)
+        item.quick.Name="NumberColorSlot"..i
+        item.quick.TextSize=11
+        item.mark=ui.surface(item.quick,10,24,20,3,nil,2)
+        local x=14+((i-1)%5)*89
+        local y=i<=5 and 113 or 154
+        item.slot=button("",x,y,80,33,function() pickNumber(item.slot.Text) end,false,editor)
+        item.slot.Name="EditNumber"..i
+        item.dot=ui.surface(item.slot,9,12,9,9,nil,5)
+        item.border=Instance.new("UIStroke",item.slot)
+        item.border.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+        item.border.Color=Color3.fromRGB(128,128,138)
+        numberButtons[i]=item
+    end
+    connect(low:GetPropertyChangedSignal("Text"),showRange)
+    connect(high:GetPropertyChangedSignal("Text"),showRange)
+    for i,color in ipairs(palette) do
+        rangeSwatches[color[1]]=swatch(editor,i,233,color,function()
+            local a,b=colorRange()
+            if not a then showRange(); return end
+            map=map:sub(1,a-1)..string.rep(string.format("%x",i-1),b-a+1)..map:sub(b+1)
+            ui.savePreference("titleNumberColors",map)
+            showRange()
+        end)
+    end
+    -- Só lê o título do jogador. Outros textos acima da cabeça podem ser contadores.
+    local function readNumber(other)
+        local head=other.Character and other.Character:FindFirstChild("Head")
+        if not head then return nil end
+        local title=head:FindFirstChild("HDAdminTitle")
+        local overhead=head:FindFirstChild("Overhead")
+        if not title and overhead then
+            title=overhead:FindFirstChild("HDAdminTitle",true) or overhead:FindFirstChild("Title",true)
+                or overhead:FindFirstChild("Titulo",true) or overhead:FindFirstChild("Título",true)
+        end
+        if not title then return 0 end
+        local text=title:IsA("TextLabel") and title or title:FindFirstChildWhichIsA("TextLabel",true)
+        if not text then return nil end
+        local raw=text.Text:gsub("<[^>]+>",""):match("^%s*(.-)%s*$")
+        if raw=="" or raw:match("^#+$") then return nil end
+        return tonumber(raw:match("^(%d+)$") or "0")
+    end
+    local function nextTitle(other)
+        local n,delta,width=integer(first,1000),integer(step,1000),integer(digits,100)
+        if not n or not delta or not width then return nil,"Início e passo: 1–1000. Dígitos: 1–100." end
+        if pref.tafPrefix:find("%c") then return nil,"Revise o prefixo em Xerife." end
+        if mode=="Escala" then
+            local limit=integer(scaleEnd,1000)
+            if not limit or limit<n then return nil,"Fim da escala deve estar entre o início e 1000." end
+            local current=readNumber(other)
+            if current==nil then return nil,"Aguardando o título do jogador." end
+            if current>0 then n=current+delta end
+            if n>limit then return nil,"Fim da escala atingido ("..limit..")." end
+        else
+            if assigned[other.UserId] then return nil,"Este jogador já recebeu um número nesta fila." end
+            if n<=lastIssued then n=n+(math.floor((lastIssued-n)/delta)+1)*delta end
+            local occupied={}
+            for _,p in ipairs(Players:GetPlayers()) do
+                local num=readNumber(p)
+                if num then occupied[num]=true end
+            end
+            while n<=1000 and (used[n] or occupied[n]) do n=n+delta end
+        end
+        if n>1000 then return nil,"Limite de 1000 atingido." end
+        local value=tostring(n)
+        value=string.rep("0",math.max(0,width-#value))..value
+        return pref.tafPrefix.."title"..colorAt(n)[2].." "..other.Name.." "..value,n
+    end
+    local function hovered()
+        if input:GetFocusedTextBox() or game:GetService("GuiService").MenuIsOpen then return end
+        for _,obj in ipairs(playerGui:GetGuiObjectsAtPosition(mouse.X,mouse.Y)) do
+            if obj.Active or obj:IsA("GuiButton") or obj:IsDescendantOf(panel) or obj:IsDescendantOf(strip) then return end
+        end
+        local part=mouse.Target
+        while part and part~=workspace do
+            if part:IsA("Model") then
+                local other=Players:GetPlayerFromCharacter(part)
+                if other and other~=player then return other end
+            end
+            part=part.Parent
+        end
+    end
+    local lastTarget,lastUpdate
+    local function startPick(repeatPick)
+        if busy or collapsed or ui.hidden then return end
+        if not integer(first,1000) or not integer(step,1000) or not integer(digits,100) then
+            hint.Text="Revise o início, o passo e os dígitos."
+            return
+        end
+        if mode=="Escala" and (not integer(scaleEnd,1000) or integer(scaleEnd,1000)<integer(first,1000)) then
+            hint.Text="Revise o campo Fim da escala."
+            return
+        end
+        multiple=repeatPick
+        armed=true
+        lastTarget,lastUpdate=nil,nil
+        stripTitle.Text=mode..(multiple and " · Seleção em série" or " · Selecionar jogador")
+        stripPreview.Text="Passe o mouse sobre um jogador."
+        strip.Visible=true
+        ui.expandedPos=panel.Position
+        collapsed=true
+        refreshTabs()
+    end
+    for i,caption in ipairs({"Selecionar um","Selecionar vários"}) do
+        local b=button(caption,14+(i-1)*221,240,215,31,function() startPick(i==2) end,false,numbers)
+        b.TextColor3=Color3.fromRGB(210,210,217)
+    end
+    connect(RunService.RenderStepped,function()
+        if not armed then lastTarget=nil; return end
+        if closed or not collapsed or not numbers.Visible or activeTab~="Others" or not gui.Enabled then disarm(); return end
+        local other=hovered()
+        outline.Adornee=other and other.Character
+        outline.Enabled=other~=nil
+        if other~=lastTarget or not lastUpdate or os.clock()-lastUpdate>0.3 then
+            lastTarget,lastUpdate=other,os.clock()
+            if other then
+                local cmd,reason=nextTitle(other)
+                stripPreview.Text=cmd or reason
+            else stripPreview.Text="Passe o mouse sobre um jogador." end
+        end
+    end)
+    connect(input.InputBegan,function(key,processed)
+        if not armed then return end
+        if key.KeyCode==Enum.KeyCode.Escape then returnToMenu(); return end
+        if processed or busy or not collapsed or not gui.Enabled or key.UserInputType~=Enum.UserInputType.MouseButton1 then return end
+        local other=hovered()
+        if not other or not outline.Enabled or other.Character~=outline.Adornee then return end
+        local cmd,n=nextTitle(other)
+        if not cmd then stripPreview.Text=n; return end
+        local isQueue=mode=="Valor"
+        busy=true
+        if not multiple then returnToMenu() end
+        local ok,notice=sendTitleCommand(cmd)
+        busy=false
+        if ok~=false then
+            if isQueue then used[n]=true; assigned[other.UserId]=n; lastIssued=n end
+            lastUpdate=nil
+        end
+        if not closed then ui.notifyCourse("Título",notice or cmd,ok~=false,ok==nil and muted or nil) end
+    end)
+    setMode(mode)
+    showRange()
+    local function show(open)
+        if activeList then activeList.Visible=false end
+        ui.othersList.Visible=not open
+        if open then
+            switchPanel(pref.titleSection=="Numeração")
+        else
+            disarm()
+            numbers.Visible=false
+            editor.Visible=false
+            card.Visible=false
+        end
+    end
+    button("Voltar",374,7,76,25,function() show(false) end,false,numbers)
+    button("Abrir",143,8,70,28,function() show(true) end,false,row).Name="OpenTitle"
+    button("Voltar",374,7,76,25,function() show(false) end,false,card).Name="CloseTitle"
+    connect(page:GetPropertyChangedSignal("Visible"),function()
+        if page.Visible then
+            if armed then disarm() end
+        elseif not collapsed and not armed and (card.Visible or numbers.Visible or editor.Visible) then
+            show(false)
+        end
+    end)
+    connect(Players.PlayerAdded,refresh)
+    connect(Players.PlayerRemoving,function() task.defer(function() if not closed then refresh() end end) end)
+    refresh()
+end
+ui.mountTitle()
+
 -- [JM-DOC] [JM-33] VOLVER'S
 -- [JM-DOC] Interface de verificação de comandos e histórico de resultados.
 -- [JM-DOC] =============================================================
