@@ -13894,7 +13894,7 @@ function ui.mountTitle()
     numbers.Visible=false
     local mode="Escala"
     local armed,busy=false,false
-    local assigned,used,pending={},{},{}
+    local assigned,used,lastSent={},{},{}
     local lastIssued=0
     local mouse=player:GetMouse()
     local input=game:GetService("UserInputService")
@@ -14033,9 +14033,16 @@ function ui.mountTitle()
         if pref.tafPrefix:find("%c") then return nil,"Revise o prefixo em Xerife." end
         if mode=="Escala" then
             local current=readNumber(other)
+            -- A confirmação do chat pode chegar antes do título sobre o personagem.
+            local sent=lastSent[other.UserId]
+            if sent then
+                if current and current>=sent then
+                    lastSent[other.UserId]=nil
+                else
+                    current=sent
+                end
+            end
             if current==nil then return nil,"Aguardando o título do jogador." end
-            local last=pending[other.UserId]
-            if last and current==last.before and os.clock()<last.untilTime then return nil,"Aguardando a atualização do título." end
             if current>0 then n=current+delta end
         else
             if assigned[other.UserId] then return nil,"Este jogador já recebeu um número nesta fila." end
@@ -14107,15 +14114,15 @@ function ui.mountTitle()
         if not other or not outline.Enabled or other.Character~=outline.Adornee then return end
         local cmd,n=nextTitle(other)
         if not cmd then stripPreview.Text=n; return end
-        local before=readNumber(other)
         local isQueue=mode=="Valor"
         busy=true
         if not multiple then returnToMenu() end
         local ok=sendTitleCommand(cmd)
         busy=false
         if ok then
-            if isQueue then used[n]=true; assigned[other.UserId]=n; lastIssued=n
-            else pending[other.UserId]={before=before,untilTime=os.clock()+4} end
+            lastSent[other.UserId]=n
+            if isQueue then used[n]=true; assigned[other.UserId]=n; lastIssued=n end
+            lastUpdate=nil
         end
         if not closed then ui.notifyCourse("Título",ok and cmd or "O chat não confirmou o envio.",ok) end
     end)
