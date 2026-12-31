@@ -94,7 +94,7 @@ ui.sessionStarted=os.clock()
 do
     local path="Jamerson_Menu_Preferences.json"
     local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoTimerMessage=false,autoTimerDelayMs=0,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseType="Polichinelos",exerciseDelay=140,exerciseLimit=0,CombatAimbot=false,CombatNearest=false,CombatIgnoreTeam=false,CombatNearestKey="",CombatIgnoreTeamKey="",CombatClearSight=true,CombatOverlay=false,CombatMode="Hold",CombatKey="MouseButton2",CombatPart="Head",CombatMaxRange=500,CombatTrackingTenths=6,CombatSwitchDelayTenths=5,CombatSelectedUserId="",CombatAimToggleKey="",CombatOverlayToggleKey="",CombatPickKey="",CombatHitboxSize=10,CombatHitboxPart="HumanoidRootPart",CombatHitboxVisuals=true,CombatHitboxToggleKey="",CombatHitboxPanelKey="KeypadMultiply",
-        titleNumberColors="",titleStart="1",titleStep="1",titleDigits="2",
+        titleNumberColors="",titleStart="1",titleStep="1",titleDigits="2",titleScaleEnd="1000",
         tafPrefix=";",tafColor="Padrão",tafTarget="me",tafRole="XERIFE",tafEnding="!",tafUser="",
         CombatHitboxHeadSize=4,CombatHitboxColor="6EE1FF",CombatHitboxColorKey="",CombatHitboxEnabled=false,CombatHitboxUserId="",CombatHitboxPage=false,
         CombatHitboxIndividual=false,CombatHitboxIndividualKey="",CombatHitboxPlayersKey="",CombatHitboxNextKey="",CombatHitboxAllKey="",CombatHitboxVisualsKey="",CombatHitboxPartKey=""}
@@ -13868,9 +13868,16 @@ function ui.mountTitle()
             local bar=chat:FindFirstChildOfClass("ChatInputBarConfiguration")
             channel=bar and bar.TargetTextChannel
         end
-        if not channel then return false end
+        if not channel then return false,"Nenhum canal de chat disponível." end
         local ok,result=pcall(function() return channel:SendAsync(message) end)
-        return ok and result~=nil and result.Status==Enum.TextChatMessageStatus.Success
+        if not ok then return false,"Erro ao chamar o chat." end
+        local status=result and result.Status
+        if status==Enum.TextChatMessageStatus.Success then return true end
+        if not status or status==Enum.TextChatMessageStatus.Sending or status==Enum.TextChatMessageStatus.Unknown then
+            -- Um comando pode ser processado sem a confirmação de uma mensagem pública.
+            return nil,"Comando solicitado."
+        end
+        return false,"O chat recusou o comando ("..status.Name..")."
     end
     send=button("Enviar no chat",319,228,131,39,function()
         if sending then return end
@@ -13884,11 +13891,11 @@ function ui.mountTitle()
             return
         end
         refresh()
-        local sent=sendTitleCommand(message)
+        local sent,notice=sendTitleCommand(message)
         sending=false
         if closed or not card.Parent then return end
         refresh()
-        ui.notifyCourse("Título",sent and "Comando enviado no chat." or "O chat não confirmou o envio.",sent==true)
+        ui.notifyCourse("Título",notice or "Comando enviado no chat.",sent~=false,sent==nil and muted or nil)
     end,true,card)
     local numbers=ui.surface(page,0,0,464,286,nil,10,true)
     numbers.Visible=false
@@ -13973,11 +13980,12 @@ function ui.mountTitle()
         connect(box.Focused,disarm)
         return box
     end
-    local first=entry("Início",14,71,136,pref.titleStart)
-    local step=entry("Passo",161,71,136,pref.titleStep)
-    local digits=entry("Dígitos mínimos",308,71,142,pref.titleDigits)
-    local low=entry("Cor do número",14,119,104,"1")
-    local high=entry("Até",126,119,104,"1")
+    local first=entry("Início",14,71,95,pref.titleStart)
+    local step=entry("Passo",117,71,80,pref.titleStep)
+    local scaleEnd=entry("Fim da escala",205,71,112,pref.titleScaleEnd)
+    local digits=entry("Dígitos mínimos",325,71,125,pref.titleDigits)
+    local low=entry("Cor de",14,119,104,"1")
+    local high=entry("Cor até",126,119,104,"1")
     local rangeLabel=label("",240,134,210,25,11,muted,numbers)
     local function integer(box,limit)
         local n=box.Text:match("^%d+$") and tonumber(box.Text)
@@ -13986,7 +13994,7 @@ function ui.mountTitle()
     -- Um dígito hexadecimal por número guarda a cor dos títulos de 1 a 1000.
     local map=pref.titleNumberColors
     if #map~=1000 or map:find("[^0-9a]") then map=string.rep("0",1000) end
-    for key,box in pairs({titleStart=first,titleStep=step,titleDigits=digits}) do
+    for key,box in pairs({titleStart=first,titleStep=step,titleScaleEnd=scaleEnd,titleDigits=digits}) do
         connect(box.FocusLost,function()
             if integer(box,key=="titleDigits" and 100 or 1000) then ui.savePreference(key,box.Text) end
         end)
@@ -14032,6 +14040,8 @@ function ui.mountTitle()
         if not n or not delta or not width then return nil,"Início e passo: 1–1000. Dígitos: 1–100." end
         if pref.tafPrefix:find("%c") then return nil,"Revise o prefixo em Xerife." end
         if mode=="Escala" then
+            local limit=integer(scaleEnd,1000)
+            if not limit or limit<n then return nil,"Fim da escala deve estar entre o início e 1000." end
             local current=readNumber(other)
             -- A confirmação do chat pode chegar antes do título sobre o personagem.
             local sent=lastSent[other.UserId]
@@ -14044,6 +14054,7 @@ function ui.mountTitle()
             end
             if current==nil then return nil,"Aguardando o título do jogador." end
             if current>0 then n=current+delta end
+            if n>limit then return nil,"Fim da escala atingido ("..limit..")." end
         else
             if assigned[other.UserId] then return nil,"Este jogador já recebeu um número nesta fila." end
             if n<=lastIssued then n=n+(math.floor((lastIssued-n)/delta)+1)*delta end
@@ -14078,6 +14089,10 @@ function ui.mountTitle()
         if busy or collapsed or ui.hidden then return end
         if not integer(first,1000) or not integer(step,1000) or not integer(digits,100) then
             hint.Text="Revise o início, o passo e os dígitos antes de selecionar."
+            return
+        end
+        if mode=="Escala" and (not integer(scaleEnd,1000) or integer(scaleEnd,1000)<integer(first,1000)) then
+            hint.Text="Revise o campo Fim da escala."
             return
         end
         multiple=repeatPick
@@ -14117,14 +14132,14 @@ function ui.mountTitle()
         local isQueue=mode=="Valor"
         busy=true
         if not multiple then returnToMenu() end
-        local ok=sendTitleCommand(cmd)
+        local ok,notice=sendTitleCommand(cmd)
         busy=false
-        if ok then
+        if ok~=false then
             lastSent[other.UserId]=n
             if isQueue then used[n]=true; assigned[other.UserId]=n; lastIssued=n end
             lastUpdate=nil
         end
-        if not closed then ui.notifyCourse("Título",ok and cmd or "O chat não confirmou o envio.",ok) end
+        if not closed then ui.notifyCourse("Título",notice or cmd,ok~=false,ok==nil and muted or nil) end
     end)
     setMode("Escala")
     showRange()
