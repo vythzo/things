@@ -94,6 +94,7 @@ ui.sessionStarted=os.clock()
 do
     local path="Jamerson_Menu_Preferences.json"
     local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoTimerMessage=false,autoTimerDelayMs=0,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseType="Polichinelos",exerciseDelay=140,exerciseLimit=0,CombatAimbot=false,CombatNearest=false,CombatIgnoreTeam=false,CombatNearestKey="",CombatIgnoreTeamKey="",CombatClearSight=true,CombatOverlay=false,CombatMode="Hold",CombatKey="MouseButton2",CombatPart="Head",CombatMaxRange=500,CombatTrackingTenths=6,CombatSwitchDelayTenths=5,CombatSelectedUserId="",CombatAimToggleKey="",CombatOverlayToggleKey="",CombatPickKey="",CombatHitboxSize=10,CombatHitboxPart="HumanoidRootPart",CombatHitboxVisuals=true,CombatHitboxToggleKey="",CombatHitboxPanelKey="KeypadMultiply",
+        scaleCommandEnabled=false,scaleCommandNumber="5",scaleCommandName="dance",
         titleSection="Xerife",titleMode="Escala",titleColorFrom="1",titleColorTo="",
         titleNumberColors="",titleStart="1",titleStep="1",titleDigits="2",titleScaleEnd="1000",
         tafPrefix=";",tafColor="Padrão",tafTarget="me",tafRole="XERIFE",tafEnding="!",tafUser="",
@@ -13992,6 +13993,15 @@ function ui.mountTitle()
     local step,stepLabel=entry(numbers,"Passo",126,91,100,pref.titleStep)
     local scaleEnd,endLabel=entry(numbers,"Fim da escala",238,91,100,pref.titleScaleEnd)
     local digits,digitLabel=entry(numbers,"Dígitos",350,91,100,pref.titleDigits)
+    local commandPage=ui.surface(page,0,0,464,286,nil,10,true)
+    commandPage.Name="ScaleCommandPanel"
+    commandPage.Visible=false
+    local function editCommand(open)
+        numbers.Visible=not open
+        commandPage.Visible=open
+    end
+    local commandButton=button("Comando",232,153,107,24,function() editCommand(true) end,false,numbers)
+    commandButton.Name="OpenScaleCommand"
     local scaleBtn,valueBtn
     local function setMode(value)
         disarm()
@@ -14001,6 +14011,7 @@ function ui.mountTitle()
         styleMode(scaleBtn,scale)
         styleMode(valueBtn,not scale)
         hint.Text=scale and "Avança pelo título atual." or "Um número por jogador na fila."
+        commandButton.Visible=scale
         scaleEnd.Visible=scale
         endLabel.Visible=scale
         local width=scale and 100 or 138
@@ -14016,7 +14027,7 @@ function ui.mountTitle()
     end
     scaleBtn=button("Escala",14,51,96,30,function() setMode("Escala") end,false,numbers)
     valueBtn=button("Valor",114,51,96,30,function() setMode("Valor") end,false,numbers)
-    label("Cores dos números",14,153,280,24,13,nil,numbers).Font=Enum.Font.GothamBold
+    label("Cores dos números",14,153,210,24,13,nil,numbers).Font=Enum.Font.GothamBold
     ui.surface(numbers,14,225,436,1,line)
 
     local function editColors(open)
@@ -14038,6 +14049,77 @@ function ui.mountTitle()
         local n=box.Text:match("^%d+$") and tonumber(box.Text)
         if n and n>=1 and n<=limit then return n end
     end
+    -- Esta etapa ocupa o lugar de um título, mantendo o número anterior sobre a cabeça.
+    local completed={}
+    local commandNumber=entry(commandPage,"Número da escala",14,92,140,pref.scaleCommandNumber)
+    commandNumber.Name="ScaleCommandNumber"
+    local commandName=entry(commandPage,"Comando",164,92,286,pref.scaleCommandName)
+    commandName.Name="ScaleCommandName"
+    commandName.PlaceholderText="dance"
+    label("Comando da escala",14,8,320,26,15,nil,commandPage).Font=Enum.Font.GothamBold
+    ui.surface(commandPage,14,42,436,1,line)
+    label("Usar comando no lugar do número",14,50,380,27,13,nil,commandPage)
+    label("O prefixo e o nome do jogador entram automaticamente.",14,147,436,20,11,muted,commandPage)
+    label("Prévia da sequência",14,184,436,20,12,muted,commandPage)
+    local exampleBox=ui.surface(commandPage,14,209,436,52,Color3.fromRGB(33,33,35),7)
+    local example=label("",12,0,412,52,12,nil,exampleBox)
+    example.TextWrapped=true
+    local function commandRule()
+        local n=integer(commandNumber,1000)
+        local start,limit=integer(first,1000),integer(scaleEnd,1000)
+        if not n or not start or not limit or n<start or n>limit then
+            return nil,"Escolha um número entre o início e o fim da escala."
+        end
+        local name=commandName.Text:match("^%s*(.-)%s*$")
+        local prefix=pref.tafPrefix
+        if prefix:find("[^%w_%-]") and name:sub(1,#prefix)==prefix and #name>#prefix then
+            name=name:sub(#prefix+1)
+        end
+        name=name:gsub("%s+pessoa$","")
+        if not name:match("^[%w_%-]+$") or prefix:find("%c") then
+            return nil,"Digite apenas o comando, como dance."
+        end
+        return n,prefix..name
+    end
+    local function showCommand()
+        local n,cmd=commandRule()
+        commandButton.Text=pref.scaleCommandEnabled and n and ("Comando · "..n) or "Comando"
+        if not n then example.Text=cmd; return end
+        local delta=integer(step,1000)
+        if not delta then example.Text="Confira o passo da escala."; return end
+        local start=integer(first,1000)
+        if (n-start)%delta~=0 then
+            example.Text="Com o passo atual, a sequência iniciada em "..start.." pula o número "..n.."."
+            return
+        end
+        local before=n>start and (tostring(n-delta).."  →  ") or ""
+        local after=n+delta<=integer(scaleEnd,1000) and ("  →  "..(n+delta)) or ""
+        example.Text=before..cmd.." jogador"..after
+    end
+    local toggleCommand=ui.parkourSwitch(commandPage,"ScaleCommandEnabled",52,function(on)
+        ui.savePreference("scaleCommandEnabled",on)
+        table.clear(completed)
+        showCommand()
+    end)
+    toggleCommand(pref.scaleCommandEnabled)
+    for key,box in pairs({scaleCommandNumber=commandNumber,scaleCommandName=commandName}) do
+        connect(box:GetPropertyChangedSignal("Text"),function()
+            ui.savePreference(key,box.Text)
+            table.clear(completed)
+            showCommand()
+        end)
+    end
+    for _,box in ipairs({first,step,scaleEnd}) do
+        connect(box:GetPropertyChangedSignal("Text"),showCommand)
+    end
+    connect(commandPage:GetPropertyChangedSignal("Visible"),function()
+        if commandPage.Visible then showCommand() end
+    end)
+    button("Concluir",362,8,88,26,function()
+        if pref.scaleCommandEnabled and not commandRule() then showCommand(); return end
+        editCommand(false)
+    end,false,commandPage)
+    showCommand()
     -- Um dígito hexadecimal por número guarda a cor dos títulos de 1 a 1000.
     local map=pref.titleNumberColors
     if #map~=1000 or map:find("[^0-9a]") then map=string.rep("0",1000) end
@@ -14164,6 +14246,22 @@ function ui.mountTitle()
             local current=readNumber(other)
             if current==nil then return nil,"Aguardando o título do jogador." end
             if current>0 then n=current+delta end
+            local done=completed[other]
+            if done and (done.character~=other.Character or done.previous~=current) then
+                completed[other]=nil
+                done=nil
+            end
+            if pref.scaleCommandEnabled then
+                local trigger,cmd=commandRule()
+                if not trigger then return nil,cmd end
+                if n==trigger then
+                    if not done or done.number~=trigger or done.command~=cmd then
+                        local stage={character=other.Character,previous=current,number=trigger,command=cmd}
+                        return cmd.." "..other.Name,n,stage
+                    end
+                    n=n+delta
+                end
+            end
             if n>limit then return nil,"Fim da escala atingido ("..limit..")." end
         else
             if assigned[other.UserId] then return nil,"Este jogador já recebeu um número nesta fila." end
@@ -14205,6 +14303,10 @@ function ui.mountTitle()
             hint.Text="Revise o campo Fim da escala."
             return
         end
+        if mode=="Escala" and pref.scaleCommandEnabled and not commandRule() then
+            editCommand(true)
+            return
+        end
         multiple=repeatPick
         armed=true
         lastTarget,lastUpdate=nil,nil
@@ -14239,7 +14341,7 @@ function ui.mountTitle()
         if processed or busy or not collapsed or not gui.Enabled or key.UserInputType~=Enum.UserInputType.MouseButton1 then return end
         local other=hovered()
         if not other or not outline.Enabled or other.Character~=outline.Adornee then return end
-        local cmd,n=nextTitle(other)
+        local cmd,n,stage=nextTitle(other)
         if not cmd then stripPreview.Text=n; return end
         local isQueue=mode=="Valor"
         busy=true
@@ -14247,6 +14349,7 @@ function ui.mountTitle()
         local ok,notice=sendTitleCommand(cmd)
         busy=false
         if ok~=false then
+            if stage and other.Parent==Players then completed[other]=stage end
             if isQueue then used[n]=true; assigned[other.UserId]=n; lastIssued=n end
             lastUpdate=nil
         end
@@ -14263,6 +14366,7 @@ function ui.mountTitle()
             disarm()
             numbers.Visible=false
             editor.Visible=false
+            commandPage.Visible=false
             card.Visible=false
         end
     end
@@ -14272,12 +14376,15 @@ function ui.mountTitle()
     connect(page:GetPropertyChangedSignal("Visible"),function()
         if page.Visible then
             if armed then disarm() end
-        elseif not collapsed and not armed and (card.Visible or numbers.Visible or editor.Visible) then
+        elseif not collapsed and not armed and (card.Visible or numbers.Visible or editor.Visible or commandPage.Visible) then
             show(false)
         end
     end)
     connect(Players.PlayerAdded,refresh)
-    connect(Players.PlayerRemoving,function() task.defer(function() if not closed then refresh() end end) end)
+    connect(Players.PlayerRemoving,function(other)
+        completed[other]=nil
+        task.defer(function() if not closed then refresh() end end)
+    end)
     refresh()
 end
 ui.mountTitle()
