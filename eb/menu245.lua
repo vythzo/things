@@ -13915,7 +13915,12 @@ function ui.mountTitle()
     outline.OutlineColor=Color3.fromRGB(127,255,162)
     outline.FillTransparency=0.83
     outline.Enabled=false
-    local hint=label("",233,110,217,27,11,muted,numbers)
+    local editor=ui.surface(page,0,0,464,286,nil,10,true)
+    editor.Name="NumberColorEditor"
+    editor.Visible=false
+    local line=Color3.fromRGB(57,57,62)
+    ui.surface(numbers,14,40,436,1,line)
+    local hint=label("",222,50,228,32,11,muted,numbers)
     hint.TextWrapped=true
     hint.TextXAlignment=Enum.TextXAlignment.Right
     local multiple=false
@@ -13931,7 +13936,6 @@ function ui.mountTitle()
     stripTitle.ZIndex=81
     local stripPreview=label("",12,23,226,21,11,muted,strip)
     stripPreview.ZIndex=81
-    local scaleBtn,valueBtn
     local function disarm()
         armed=false
         outline.Enabled=false
@@ -13968,42 +13972,68 @@ function ui.mountTitle()
     tab(card,"Numeração",148,false,function() switchPanel(true) end)
     tab(numbers,"Xerife",14,false,function() switchPanel(false) end)
     tab(numbers,"Numeração",148,true,function() end)
+    local function entry(parent,title,x,y,w,initial)
+        local caption=label(title,x,y,w,16,12,muted,parent)
+        local box=Instance.new("TextBox",parent)
+        box.Position=UDim2.fromOffset(x,y+20)
+        box.Size=UDim2.fromOffset(w,29)
+        box.ClearTextOnFocus=false
+        box.Text=initial
+        box.Font=Enum.Font.GothamMedium
+        box.TextSize=13
+        box.TextColor3=Color3.fromRGB(226,226,230)
+        box.BackgroundColor3=Color3.fromRGB(44,44,47)
+        box.BorderSizePixel=0
+        Instance.new("UICorner",box).CornerRadius=UDim.new(0,7)
+        connect(box.Focused,disarm)
+        return box,caption
+    end
+    local first,firstLabel=entry(numbers,"Início",14,91,100,pref.titleStart)
+    local step,stepLabel=entry(numbers,"Passo",126,91,100,pref.titleStep)
+    local scaleEnd,endLabel=entry(numbers,"Fim da escala",238,91,100,pref.titleScaleEnd)
+    local digits,digitLabel=entry(numbers,"Dígitos",350,91,100,pref.titleDigits)
+    local scaleBtn,valueBtn
     local function setMode(value)
         disarm()
         mode=value
         ui.savePreference("titleMode",mode)
-        styleMode(scaleBtn,value=="Escala")
-        styleMode(valueBtn,value=="Valor")
-        hint.Text=value=="Escala" and "Avança pelo título atual." or "Um número por jogador na fila."
+        local scale=mode=="Escala"
+        styleMode(scaleBtn,scale)
+        styleMode(valueBtn,not scale)
+        hint.Text=scale and "Avança pelo título atual." or "Um número por jogador na fila."
+        scaleEnd.Visible=scale
+        endLabel.Visible=scale
+        local width=scale and 100 or 138
+        local function place(box,caption,x)
+            caption.Position=UDim2.fromOffset(x,91)
+            caption.Size=UDim2.fromOffset(width,16)
+            box.Position=UDim2.fromOffset(x,111)
+            box.Size=UDim2.fromOffset(width,29)
+        end
+        place(first,firstLabel,14)
+        place(step,stepLabel,scale and 126 or 163)
+        place(digits,digitLabel,scale and 350 or 312)
     end
-    scaleBtn=button("Escala",14,40,215,25,function() setMode("Escala") end,false,numbers)
-    valueBtn=button("Valor",235,40,215,25,function() setMode("Valor") end,false,numbers)
-    local function entry(title,x,y,w,initial)
-        label(title,x,y,w,15,11,muted,numbers)
-        local box=Instance.new("TextBox",numbers)
-        box.Position=UDim2.fromOffset(x,y+16)
-        box.Size=UDim2.fromOffset(w,24)
-        box.ClearTextOnFocus=false
-        box.Text=initial
-        box.Font=Enum.Font.GothamMedium
-        box.TextSize=12
-        box.TextColor3=Color3.fromRGB(238,238,240)
-        box.BackgroundColor3=Color3.fromRGB(44,44,47)
-        box.BorderSizePixel=0
-        Instance.new("UICorner",box).CornerRadius=UDim.new(0,6)
-        connect(box.Focused,disarm)
-        return box
+    scaleBtn=button("Escala",14,51,96,30,function() setMode("Escala") end,false,numbers)
+    valueBtn=button("Valor",114,51,96,30,function() setMode("Valor") end,false,numbers)
+    label("Cores dos números",14,153,280,24,13,nil,numbers).Font=Enum.Font.GothamBold
+    ui.surface(numbers,14,225,436,1,line)
+
+    local function editColors(open)
+        numbers.Visible=not open
+        editor.Visible=open
     end
-    local first=entry("Início",14,71,95,pref.titleStart)
-    local step=entry("Passo",117,71,80,pref.titleStep)
-    local scaleEnd=entry("Fim da escala",205,71,112,pref.titleScaleEnd)
-    local digits=entry("Dígitos mínimos",325,71,125,pref.titleDigits)
-    local low=entry("Número",14,112,98,pref.titleColorFrom)
-    local high=entry("Até (opcional)",120,112,101,pref.titleColorTo)
+    button("Editar cores",348,153,102,24,function() editColors(true) end,false,numbers)
+    label("Cores dos números",14,8,320,26,15,nil,editor).Font=Enum.Font.GothamBold
+    button("Concluir",362,8,88,26,function() editColors(false) end,false,editor)
+    ui.surface(editor,14,42,436,1,line)
+    local low=entry(editor,"Número",14,51,110,pref.titleColorFrom)
+    local high=entry(editor,"Até (opcional)",134,51,116,pref.titleColorTo)
     high.PlaceholderText="Só um"
     high.PlaceholderColor3=muted
-    local rangeLabel=label("",233,135,217,18,11,muted,numbers)
-    rangeLabel.TextXAlignment=Enum.TextXAlignment.Right
+    local rangeLabel=label("",14,201,436,21,12,muted,editor)
+    local pageLabel=label("",301,71,108,29,12,muted,editor)
+    pageLabel.TextXAlignment=Enum.TextXAlignment.Center
     local function integer(box,limit)
         local n=box.Text:match("^%d+$") and tonumber(box.Text)
         if n and n>=1 and n<=limit then return n end
@@ -14023,6 +14053,7 @@ function ui.mountTitle()
     end
     local function colorAt(n) return palette[tonumber(map:sub(n,n),16)+1] end
     local rangeSwatches,numberButtons={},{}
+    local previousPage,nextPage
     local function colorRange()
         local a=integer(low,1000)
         local b=high.Text=="" and a or integer(high,1000)
@@ -14040,31 +14071,65 @@ function ui.mountTitle()
         end
         for name,sw in pairs(rangeSwatches) do sw.Text=name==selected and "✓" or "" end
         local base=math.floor(((integer(low,1000) or 1)-1)/10)*10
+        pageLabel.Text=(base+1).." – "..(base+10)
+        previousPage.Interactable=base>0
+        nextPage.Interactable=base<990
         for i,item in ipairs(numberButtons) do
             local n=base+i
             local color=colorAt(n)
-            item.button.Text=tostring(n)
-            styleMode(item.button,a and a<=n and n<=b)
-            item.mark.BackgroundColor3=Color3.fromRGB(color[3],color[4],color[5])
+            local rgb=Color3.fromRGB(color[3],color[4],color[5])
+            item.quick.Text=tostring(n)
+            item.mark.BackgroundColor3=rgb
+            item.slot.Text=tostring(n)
+            item.dot.BackgroundColor3=rgb
+            local active=a and a<=n and n<=b
+            styleMode(item.slot,active)
+            item.border.Enabled=active==true
         end
     end
-    -- Um clique escolhe só aquele número. O campo Até estende a mesma cor à faixa.
+    local function pickNumber(n)
+        high.Text=""
+        low.Text=tostring(n)
+        showRange()
+    end
+    local function pageArrow(x,direction)
+        local b=button("",x,71,32,29,function()
+            local current=integer(low,1000) or 1
+            local base=math.floor((current-1)/10)*10
+            pickNumber(math.clamp(base+direction*10,0,990)+1)
+        end,false,editor)
+        b.Name=direction<0 and "PreviousColors" or "NextColors"
+        for _,side in ipairs({-1,1}) do
+            local stroke=ui.surface(b,12,13+side*2,8,2,Color3.fromRGB(185,185,192),1)
+            stroke.Rotation=-direction*side*45
+        end
+        return b
+    end
+    previousPage=pageArrow(260,-1)
+    nextPage=pageArrow(418,1)
     for i=1,10 do
-        local b
-        b=button("",14+(i-1)*44,158,40,28,function()
-            low.Text=b.Text
-            high.Text=""
-            showRange()
+        local item={}
+        item.quick=button("",14+(i-1)*44,184,40,30,function()
+            pickNumber(item.quick.Text)
+            editColors(true)
         end,false,numbers)
-        b.Name="NumberColorSlot"..i
-        b.TextSize=11
-        local mark=ui.surface(b,10,23,20,3,nil,2)
-        numberButtons[i]={button=b,mark=mark}
+        item.quick.Name="NumberColorSlot"..i
+        item.quick.TextSize=11
+        item.mark=ui.surface(item.quick,10,24,20,3,nil,2)
+        local x=14+((i-1)%5)*89
+        local y=i<=5 and 113 or 154
+        item.slot=button("",x,y,80,33,function() pickNumber(item.slot.Text) end,false,editor)
+        item.slot.Name="EditNumber"..i
+        item.dot=ui.surface(item.slot,9,12,9,9,nil,5)
+        item.border=Instance.new("UIStroke",item.slot)
+        item.border.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+        item.border.Color=Color3.fromRGB(128,128,138)
+        numberButtons[i]=item
     end
     connect(low:GetPropertyChangedSignal("Text"),showRange)
     connect(high:GetPropertyChangedSignal("Text"),showRange)
     for i,color in ipairs(palette) do
-        rangeSwatches[color[1]]=swatch(numbers,i,196,color,function()
+        rangeSwatches[color[1]]=swatch(editor,i,233,color,function()
             local a,b=colorRange()
             if not a then showRange(); return end
             map=map:sub(1,a-1)..string.rep(string.format("%x",i-1),b-a+1)..map:sub(b+1)
@@ -14133,7 +14198,7 @@ function ui.mountTitle()
     local function startPick(repeatPick)
         if busy or collapsed or ui.hidden then return end
         if not integer(first,1000) or not integer(step,1000) or not integer(digits,100) then
-            hint.Text="Revise o início, o passo e os dígitos antes de selecionar."
+            hint.Text="Revise o início, o passo e os dígitos."
             return
         end
         if mode=="Escala" and (not integer(scaleEnd,1000) or integer(scaleEnd,1000)<integer(first,1000)) then
@@ -14197,6 +14262,7 @@ function ui.mountTitle()
         else
             disarm()
             numbers.Visible=false
+            editor.Visible=false
             card.Visible=false
         end
     end
@@ -14206,7 +14272,7 @@ function ui.mountTitle()
     connect(page:GetPropertyChangedSignal("Visible"),function()
         if page.Visible then
             if armed then disarm() end
-        elseif not collapsed and not armed and (card.Visible or numbers.Visible) then
+        elseif not collapsed and not armed and (card.Visible or numbers.Visible or editor.Visible) then
             show(false)
         end
     end)
