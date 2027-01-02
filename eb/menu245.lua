@@ -28,6 +28,7 @@
 -- [JM-DOC] [JM-23] OUTROS: CHAT LOGS
 -- [JM-DOC] [JM-23B] OUTROS: BLOCO DE NOTAS
 -- [JM-DOC] [JM-24] OUTROS: FREECAM
+-- [JM-DOC] [JM-24B] OUTROS: FAST TYPE
 -- [JM-DOC] [JM-25] TAS: CONTROLES RÁPIDOS
 -- [JM-DOC] [JM-26] TAS: BIBLIOTECA
 -- [JM-DOC] [JM-28] CombatE: ASSISTÊNCIA PVP
@@ -94,6 +95,7 @@ ui.sessionStarted=os.clock()
 do
     local path="Jamerson_Menu_Preferences.json"
     local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoTimerMessage=false,autoTimerDelayMs=0,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseType="Polichinelos",exerciseDelay=140,exerciseLimit=0,CombatAimbot=false,CombatNearest=false,CombatIgnoreTeam=false,CombatNearestKey="",CombatIgnoreTeamKey="",CombatClearSight=true,CombatOverlay=false,CombatMode="Hold",CombatKey="MouseButton2",CombatPart="Head",CombatMaxRange=500,CombatTrackingTenths=6,CombatSwitchDelayTenths=5,CombatSelectedUserId="",CombatAimToggleKey="",CombatOverlayToggleKey="",CombatPickKey="",CombatHitboxSize=10,CombatHitboxPart="HumanoidRootPart",CombatHitboxVisuals=true,CombatHitboxToggleKey="",CombatHitboxPanelKey="KeypadMultiply",
+        fastTypePhrases="",
         scaleCommandEnabled=false,scaleCommands="",
         titleSection="Xerife",titleMode="Escala",titleColorFrom="1",titleColorTo="",
         titleNumberColors="",titleStart="1",titleStep="1",titleDigits="2",titleScaleEnd="1000",
@@ -2990,9 +2992,10 @@ end
 local function elapsed()
     if mode == "step" then return clock end
     if mode == "record" then
-        return math.max(0, savedElapsed + now() - recordStart)
+        if ui.tasSlow then return ui.tasSlow.time end
+        return math.max(0,savedElapsed+(now()-recordStart))
     elseif mode == "replay" then
-        return math.min(clock, math.max(0, now() - replayStart))
+        return math.min(clock,math.max(0,ui.replayOffset+(now()-ui.replayStamp)*ui.tasReplayRate))
     end
     return clock
 end
@@ -3025,6 +3028,271 @@ end
 -- [JM-DOC] Verifica a disponibilidade do personagem.
 local function validCharacter()
     return root and root.Parent and hum and hum.Parent and hum.Health > 0 and player.Character == root.Parent
+end
+-- O relógio do TAS mede o tempo do percurso. A contagem usa segundos reais.
+ui.tasRate=1
+ui.tasCountdown=3
+ui.tasReplayRate=1
+do
+    -- A câmera lenta da gravação atua só no avatar local. Aceleração varia com
+    -- a taxa ao quadrado, velocidade com a taxa e distância permanece igual.
+    local function setScaled(s,key,factor)
+        local current=s.hum[key]
+        if s.applied[key]~=current then s.original[key]=current end
+        local value=s.original[key]*factor
+        if current~=value then s.hum[key]=value end
+        s.applied[key]=s.hum[key]
+    end
+    local function horizontal(v)
+        return Vector3.new(v.X,0,v.Z)
+    end
+    local function movingState(h)
+        local state=h:GetState()
+        return state==Enum.HumanoidStateType.Running or state==Enum.HumanoidStateType.Jumping
+            or state==Enum.HumanoidStateType.Freefall or state==Enum.HumanoidStateType.Landed
+    end
+    -- Mede a resposta do próprio personagem em velocidade normal. Desconsidera
+    -- o último passo da arrancada (limitado pela velocidade alvo) e impactos.
+    local motion={}
+    function ui.observeTasMotion(dt)
+        local char=player.Character
+        if ui.tasSlow or not char or (mode~="idle" and mode~="record" and mode~="paused")
+            or ui.tasResume or not dt or dt<=0 or dt>0.1 then
+            motion.v=nil
+            return
+        end
+        if motion.char~=char or not motion.h or not motion.r or motion.h.Parent~=char or motion.r.Parent~=char then
+            motion={char=char,h=char:FindFirstChildOfClass("Humanoid"),r=char:FindFirstChild("HumanoidRootPart")}
+        end
+        local h,r=motion.h,motion.r
+        if not h or not r or not r:IsA("BasePart") or r.Anchored or h.Sit or h.PlatformStand or h.Health<=0
+            or h.WalkSpeed<=0 or h.MoveDirection.Magnitude<0.05 or not movingState(h) then
+            motion.v=nil
+            return
+        end
+        local air=h.FloorMaterial==Enum.Material.Air
+        local v=horizontal(r.AssemblyLinearVelocity)
+        if motion.v and motion.air==air and motion.speed==h.WalkSpeed then
+            local gain=v-motion.v
+            local needed=motion.target-motion.v
+            local amount=gain.Magnitude
+            -- Perto da velocidade desejada, pequenas oscilações não medem a arrancada.
+            if needed.Magnitude>h.WalkSpeed*0.2 and amount>0.05 and amount<needed.Magnitude*0.95
+                and gain:Dot(needed)>0.98*amount*needed.Magnitude then
+                local value=amount/motion.dt
+                local key=air and "airControl" or "groundControl"
+                local ref=motion[key]
+                if not ref or ref.speed~=h.WalkSpeed then ref={speed=h.WalkSpeed} end
+                if ref.sample and math.abs(value-ref.sample)<=value*0.2 then
+                    ref.accel=(value+ref.sample)*0.5
+                end
+                ref.sample=value
+                motion[key]=ref
+            end
+        end
+        motion.v,motion.dt,motion.air,motion.speed=v,dt,air,h.WalkSpeed
+        motion.target=horizontal(h.MoveDirection)*h.WalkSpeed
+    end
+    -- Limita a variação do comando durante um único passo, sem segurar
+    -- as teclas do jogador nem misturar a resposta do chão com a do ar.
+    local function prepareMotion(s,dt)
+        if motion.r~=root or motion.h~=hum or s.applied.WalkSpeed<=0 then return end
+        local ref=motion[hum.FloorMaterial==Enum.Material.Air and "airControl" or "groundControl"]
+        if not ref or not ref.accel or ref.speed~=s.original.WalkSpeed or not movingState(hum) then return end
+        local v=horizontal(root.AssemblyLinearVelocity)
+        local input=hum.MoveDirection
+        local speed=s.applied.WalkSpeed
+        local delta=horizontal(input)*speed-v
+        local budget=ref.accel*dt*s.rate*s.rate
+        if input.Magnitude<0.01 or delta.Magnitude<=budget or v.Magnitude>speed+0.01 then return end
+        s.input=input
+        hum:Move((v+delta.Unit*budget)/speed,false)
+        s.appliedInput=hum.MoveDirection
+    end
+    local function restoreMotion(s)
+        if not s.input then return end
+        local input=s.input
+        s.input=nil
+        if s.hum.Parent and s.hum.Health>0 and not s.hum.Sit and not s.hum.PlatformStand
+            and s.hum.MoveDirection==s.appliedInput then
+            s.hum:Move(input,false)
+        end
+    end
+    function ui.endTasSlow()
+        local s=ui.tasSlow
+        if not s then return end
+        ui.tasSlow=nil
+        restoreMotion(s)
+        if s.force then s.force:Destroy() end
+        if s.attachment then s.attachment:Destroy() end
+        if s.hum.Parent then
+            for key,value in pairs(s.original) do
+                if s.hum[key]==s.applied[key] then s.hum[key]=value end
+            end
+        end
+        if s.scaled and s.root.Parent and not s.root.Anchored and s.hum.Health>0 and not s.hum.Sit
+            and not s.hum.PlatformStand and not (ui.courseRestrained and ui.courseRestrained()) then
+            s.root.AssemblyLinearVelocity=s.root.AssemblyLinearVelocity/s.rate
+            s.root.AssemblyAngularVelocity=s.root.AssemblyAngularVelocity/s.rate
+        end
+        for track,speed in pairs(s.tracks) do
+            pcall(function()
+                if track.IsPlaying and track.Speed==speed.applied then track:AdjustSpeed(speed.original) end
+            end)
+        end
+    end
+    function ui.stepTasSlow(dt)
+        local s=ui.tasSlow
+        if not s then return end
+        if mode~="record" or not validCharacter() or root~=s.root or hum~=s.hum
+            or root.Anchored or hum.Sit or hum.PlatformStand or root.AssemblyMass==math.huge
+            or not s.force.Parent or not s.attachment.Parent or (ui.courseRestrained and ui.courseRestrained()) then
+            return false
+        end
+        setScaled(s,"WalkSpeed",s.rate)
+        setScaled(s,"JumpPower",s.rate)
+        setScaled(s,"JumpHeight",s.rate*s.rate)
+        s.force.Force=Vector3.new(0,root.AssemblyMass*workspace.Gravity*(1-s.rate*s.rate),0)
+        -- Só o passo de física consome tempo. Abrir, trocar a taxa ou parar
+        -- entre dois passos não encurta o próximo quadro.
+        if dt and dt>0 and dt<math.huge then
+            restoreMotion(s)
+            s.time=s.time+dt*s.rate
+            s.dt=dt
+            s.from=root.Position
+            if not ui.resumeAnimation then prepareMotion(s,dt) end
+        end
+        return true
+    end
+    -- A velocidade pedida ao Humanoid pode ser reaplicada pelo jogo durante
+    -- o passo. Confere o avanço real antes de converter a velocidade para 1×.
+    function ui.finishTasStep(s)
+        restoreMotion(s)
+        local dt=s.dt
+        s.dt=nil
+        if not dt or dt>0.1 or s.root~=root or s.hum~=hum or root.Anchored
+            or hum.PlatformStand or hum.Sit then return end
+        if not movingState(hum) then return end
+        local velocity=root.AssemblyLinearVelocity
+        local planar=horizontal(velocity)
+        local shift=horizontal(root.Position-s.from)
+        local limit=math.max(s.applied.WalkSpeed,s.carry)
+        local speed=planar.Magnitude
+        local length=shift.Magnitude
+        local input=horizontal(hum.MoveDirection)
+        -- Preserva o impulso de entrada, a queda e deslocamentos externos.
+        if limit>0 and input.Magnitude>0.01 and shift:Dot(input)>0.95*length*input.Magnitude
+            and length<=s.original.WalkSpeed*dt+0.1
+            and (length>limit*dt+0.001 or speed>limit+0.01)
+            and not (ui.courseRestrained and ui.courseRestrained()) then
+            if length>limit*dt+0.001 then
+                root.CFrame=root.CFrame+shift*(limit*dt/length-1)
+            end
+            if speed>limit and planar:Dot(input)>0 then
+                velocity=velocity+planar*(limit/speed-1)
+                speed=limit
+            end
+            root.AssemblyLinearVelocity=velocity
+        end
+        s.carry=math.min(limit,speed)
+    end
+    local function startSlow(rate)
+        if not validCharacter() or root.Anchored or hum.Sit or hum.PlatformStand or
+            (ui.courseRestrained and ui.courseRestrained()) then return false end
+        local s={rate=rate,root=root,hum=hum,original={},applied={},tracks={},
+            time=clock,carry=horizontal(root.AssemblyLinearVelocity).Magnitude*rate}
+        ui.tasSlow=s
+        s.attachment=Instance.new("Attachment",root)
+        s.attachment.Name="TASSlowAnchor"
+        s.force=Instance.new("VectorForce")
+        s.force.Name="TASSlowGravity"
+        s.force.Attachment0=s.attachment
+        s.force.ApplyAtCenterOfMass=true
+        s.force.RelativeTo=Enum.ActuatorRelativeTo.World
+        s.force.Force=Vector3.zero
+        s.force.Parent=root
+        -- Mede as faixas em 1× antes de reduzir o movimento do personagem.
+        ui.slowTasAnimations()
+        root.AssemblyLinearVelocity=root.AssemblyLinearVelocity*rate
+        root.AssemblyAngularVelocity=root.AssemblyAngularVelocity*rate
+        s.scaled=true
+        return ui.stepTasSlow()
+    end
+    function ui.startTasSlow()
+        if ui.tasRate==1 or not ui.tasAdvanced or mode~="record" or ui.tasSlow then return end
+        local ok,ready=pcall(startSlow,ui.tasRate)
+        if not ok or not ready then
+            ui.endTasSlow()
+            ui.tasRate=1
+            ui.notifyCourse("TAS","Câmera lenta indisponível. Gravação em 1×.",false)
+        end
+    end
+    function ui.setTasRate(rate)
+        if rate~=1 and rate~=0.5 and rate~=0.25 then return end
+        if ui.tasRate==rate or ui.courseRunning or ui.markerCourse or (mode=="replay" and not ui.manualAdvancedReplay) then return end
+        local t=now()
+        if mode=="record" then
+            if not ui.tasAdvanced or not validCharacter() then return end
+            savedElapsed=ui.tasSlow and ui.tasSlow.time or clock
+            ui.tasFirstStep=rate==1 or nil
+            recordStart=t
+            ui.endTasSlow()
+        elseif mode=="replay" then
+            local at=ui.replayOffset+(t-ui.replayStamp)*ui.tasReplayRate
+            ui.replayStamp,ui.replayOffset,ui.tasReplayRate=t,at,rate
+        end
+        if ui.changeGhostSpeed then ui.changeGhostSpeed(rate,t) end
+        ui.tasRate=rate
+        if mode=="record" then ui.startTasSlow() end
+    end
+    -- Velocidade que o arquivo deve usar em 1×. O Animator pode reaplicar
+    -- sua própria velocidade entre dois passos, inclusive no meio da corrida.
+    function ui.tasAnimationSpeed(s,track)
+        local speed=track.Speed
+        local last=s.tracks[track]
+        if last then
+            if speed==last.applied then return last.original end
+            if not last.byMotion and speed==last.original then return speed end
+        end
+        local pace=math.abs(speed)
+        if not s.scaled or pace==0 or pace>=1 or not track.Looped then return speed end
+        -- Algumas passadas começam com a velocidade já reduzida pelo Animate.
+        -- Confere o ritmo pelo deslocamento horizontal, inclusive durante o salto.
+        local name=(track.Name.." "..(track.Animation and track.Animation.Name or "")):lower()
+        if name:find("run",1,true) or name:find("walk",1,true)
+            or name:find("sprint",1,true) or name:find("corr",1,true) then
+            local v=s.root.AssemblyLinearVelocity
+            local stride=math.sqrt(v.X*v.X+v.Z*v.Z)/16
+            local limit=math.max(1.5*s.rate,(s.applied.WalkSpeed or 0)/16*1.25)
+            if pace==s.rate or (pace<=limit and math.abs(pace-stride)<=stride*0.25) then
+                return speed/s.rate
+            end
+        end
+        return speed
+    end
+    function ui.slowTasAnimations()
+        local s=ui.tasSlow
+        if not s or not validCharacter() or hum~=s.hum then return end
+        local animator=hum:FindFirstChildOfClass("Animator")
+        if not animator then return end
+        local playing={}
+        for _,track in ipairs(animator:GetPlayingAnimationTracks()) do
+            if track.IsPlaying and track.Speed~=0 then
+                local timing=s.tracks[track]
+                if not timing or track.Speed~=timing.applied then
+                    local original=ui.tasAnimationSpeed(s,track)
+                    local target=original*s.rate
+                    local byMotion=track.Speed==target
+                    if not byMotion then track:AdjustSpeed(target) end
+                    timing={original=original,applied=track.Speed,byMotion=byMotion}
+                    -- Se a próxima faixa falhar, a saída já pode restaurar esta.
+                    s.tracks[track]=timing
+                end
+                playing[track]=timing
+            end
+        end
+        s.tracks=playing
+    end
 end
 local animSession
 -- [JM-DOC] Identificador de uma articulação no modelo.
@@ -3061,24 +3329,29 @@ end
 local function snapshot(t)
     local camera = workspace.CurrentCamera
     local pose = cf(root.CFrame)
-    local velocity = vec(root.AssemblyLinearVelocity)
+    local slow=ui.tasSlow
+    local rate=slow and slow.rate or 1
+    local velocity=vec(root.AssemblyLinearVelocity/rate)
     local animations = {}
     local animator = hum:FindFirstChildOfClass("Animator")
     if animator then
         for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
             local animation = track.Animation
             if animation then
-                animations[#animations+1] = {Name=track.Name, Id=animation.AnimationId, Time=track.TimePosition, Weight=track.WeightCurrent, Speed=track.Speed, Priority=track.Priority.Name, Looped=track.Looped}
+                local speed=slow and ui.tasAnimationSpeed(slow,track) or track.Speed
+                animations[#animations+1] = {Name=track.Name, Id=animation.AnimationId, Time=track.TimePosition, Weight=track.WeightCurrent, Speed=speed, Priority=track.Priority.Name, Looped=track.Looped}
             end
         end
     end
     return {
         t=t, time=t, position=vec(root.Position), rotation=pose, CCFrame=pose,
-        velocity=velocity, VVelocity=velocity, angularVelocity=vec(root.AssemblyAngularVelocity),
+        velocity=velocity, VVelocity=velocity, angularVelocity=vec(root.AssemblyAngularVelocity/rate),
+        moveDirection=vec(hum.MoveDirection),
         CCameraCFrame=camera and cf(camera.CFrame) or {}, animations=animations, jointPose=capturePose(),
-        speed=hum.WalkSpeed, state=hum:GetState().Name, floor=hum.FloorMaterial.Name,
+        speed=slow and slow.original.WalkSpeed or hum.WalkSpeed, state=hum:GetState().Name, floor=hum.FloorMaterial.Name,
         grounded=hum.FloorMaterial~=Enum.Material.Air, air=hum.FloorMaterial==Enum.Material.Air,
-        jumpPower=hum.JumpPower, jumpHeight=hum.JumpHeight, useJumpPower=hum.UseJumpPower,
+        jumpPower=slow and slow.original.JumpPower or hum.JumpPower,
+        jumpHeight=slow and slow.original.JumpHeight or hum.JumpHeight, useJumpPower=hum.UseJumpPower,
         gravity=workspace.Gravity
     }
 end
@@ -3122,6 +3395,7 @@ local function applyFrame(f)
         local joint=ui.tasHeldJoints[key]
         if joint and joint.Parent then joint.Transform=cframe(transform) end
     end
+    if ui.tasResume and not ui.tasResume.replay then return end
     local animator=hum:FindFirstChildOfClass("Animator")
     if animator then
         local saved={}
@@ -3225,6 +3499,7 @@ function ui.tasBranch(deferLibrary)
 end
 -- [JM-DOC] Libera recursos temporários da sessão TAS.
 function ui.tasRelease(keepTransition)
+    if not keepTransition then ui.tasFirstStep=nil; ui.endTasSlow() end
     if not keepTransition and ui.clearResumeJumpGuard then ui.clearResumeJumpGuard() end
     if not keepTransition and ui.stopResumeAnimation then ui.stopResumeAnimation() end
     if ui.cancelTasResume then ui.cancelTasResume() end
@@ -3251,119 +3526,142 @@ local function animationKeys(f)
     end
     return entries
 end
--- [JM-DOC] Encerra o estado de animação da retomada.
-function ui.stopResumeAnimation()
-    local transition=ui.resumeAnimation
-    if not transition then return end
-    ui.resumeAnimation=nil
-    for _,item in ipairs(transition.tracks) do
-        pcall(function() item.track:Stop(0) end)
-        pcall(function() item.track:Destroy() end)
-        if item.asset then item.asset:Destroy() end
-    end
+-- [JM-DOC] Usa o tempo real das amostras. Não escreve nos quadros do histórico.
+function ui.tasBetween(a,b,t)
+    if not b or b.t<=a.t or b.t-a.t>0.10 then return 0 end
+    return math.clamp((t-a.t)/(b.t-a.t),0,1)
 end
--- [JM-DOC] Prepara os dados de animação para a retomada.
-function ui.prepareResumeAnimation(frame)
+function ui.tasPoseAt(a,b,alpha)
+    local result={}
+    for key,value in pairs(a.jointPose or {}) do
+        local first=cframe(value)
+        local second=b and b.jointPose and b.jointPose[key]
+        result[key]=second and alpha>0 and first:Lerp(cframe(second),alpha) or first
+    end
+    return result
+end
+function ui.tasRootAt(a,b,alpha)
+    local first=cframe(a.CCFrame)
+    return b and alpha>0 and first:Lerp(cframe(b.CCFrame),alpha) or first
+end
+
+-- A prévia usa o avatar clonado. Na retomada só ajustamos a fase das
+-- animações reais, sem iniciar uma segunda corrida ou um segundo salto.
+function ui.stopResumeAnimation()
+    ui.resumeAnimation=nil
+end
+function ui.prepareResumeAnimation(frame,index)
     ui.stopResumeAnimation()
     if not validCharacter() then return end
-    local transition={character=root.Parent,frame=frame,joints=collectJoints(root.Parent),tracks={},started=nil,fadeStarted=false}
-    ui.resumeAnimation=transition
-    local animator=hum:FindFirstChildOfClass("Animator")
-    if not animator then return end
+    local transition={character=root.Parent,frame=frame,joints=collectJoints(root.Parent),
+        samples={frame},tracks={},synced={},index=1}
+    -- O trecho pode ser cortado ao sair da contagem. Guarde só a pose
+    -- dos primeiros instantes seguintes, nunca a trajetória ou os comandos.
+    for i=index+1,math.min(#frames,index+60) do
+        local f=frames[i]
+        if f.t-frames[i-1].t>0.1 then break end
+        table.insert(transition.samples,f)
+        if f.t-frame.t>=0.16 then break end
+    end
     for _,a in pairs(animationKeys(frame)) do
-        local weight=math.clamp(tonumber(a.Weight) or 1,0,1)
-        if weight>0.001 then
-            local asset=Instance.new("Animation")
-            asset.AnimationId=a.Id
-            local ok,track=pcall(function() return animator:LoadAnimation(asset) end)
-            if ok and track then
-                local item={asset=asset,track=track,data=a,weight=weight,ready=false}
-                transition.tracks[#transition.tracks+1]=item
-                pcall(function()
-                    if a.Priority and Enum.AnimationPriority[a.Priority] then track.Priority=Enum.AnimationPriority[a.Priority] end
-                    track.Looped=a.Looped==true
-                    track:Play(0,weight,0)
-                    if track.Length>0 then
-                        track.TimePosition=math.clamp(tonumber(a.Time) or 0,0,math.max(0,track.Length-0.0001))
-                        item.ready=true
-                    end
-                end)
-            else
-                asset:Destroy()
-            end
+        local weight=tonumber(a.Weight) or 1
+        local existing=transition.tracks[a.Id]
+        if weight>0.01 and (not existing or weight>(tonumber(existing.Weight) or 1)) then
+            transition.tracks[a.Id]=a
         end
     end
+    ui.resumeAnimation=transition
 end
--- [JM-DOC] Inicia o estado visual de retomada.
 function ui.startResumeAnimation()
     local transition=ui.resumeAnimation
     if not transition then return end
-    transition.started=now()
-    for _,item in ipairs(transition.tracks) do
-        pcall(function()
-            local track,a=item.track,item.data
-            if track.Length>0 then
-                if not track.IsPlaying then track:Play(0,item.weight,0) end
-                track.TimePosition=math.clamp(tonumber(a.Time) or 0,0,math.max(0,track.Length-0.0001))
-                track:AdjustSpeed(tonumber(a.Speed) or 1)
-                item.ready=true
-            end
-        end)
+    transition.started=clock
+    local frame=transition.frame
+    local input=frame.moveDirection
+    local velocity=v3(frame.VVelocity)
+    local direction=Vector3.new(velocity.X,0,velocity.Z)
+    if type(input)=="table" and type(input[1])=="number" and type(input[3])=="number" then
+        direction=Vector3.new(input[1],0,input[3])
+    end
+    if direction.Magnitude>0.05 then
+        transition.direction=direction.Magnitude>1 and direction.Unit or direction
     end
 end
--- [JM-DOC] Atualiza a animação de retomada.
+function ui.resumeTracks()
+    local tr=ui.resumeAnimation
+    if not tr or not tr.started or mode~="record" or not validCharacter() or root.Parent~=tr.character then return end
+    local dt=elapsed()-tr.started
+    if dt>=0.14 then return end
+    local animator=hum:FindFirstChildOfClass("Animator")
+    if not animator then return end
+    for _,track in ipairs(animator:GetPlayingAnimationTracks()) do
+        local a=track.Animation and tr.tracks[track.Animation.AnimationId]
+        if a and track.IsPlaying and not tr.synced[track] and track.Length>0 then
+            local phase=(tonumber(a.Time) or 0)+dt*(tonumber(a.Speed) or 1)
+            if track.Looped then phase=phase%track.Length end
+            if phase>=0 and phase<track.Length then track.TimePosition=phase end
+            tr.synced[track]=true
+        end
+    end
+end
 function ui.updateResumeAnimation()
-    local transition=ui.resumeAnimation
-    if not transition then return end
-    if not validCharacter() or root.Parent~=transition.character or (mode~="record" and not (mode=="paused" and ui.tasResume)) then
+    local tr=ui.resumeAnimation
+    if not tr or not tr.started then return end
+    if not validCharacter() or root.Parent~=tr.character or mode~="record" then
         ui.stopResumeAnimation()
         return
     end
-    if not transition.started then
-        for _,item in ipairs(transition.tracks) do
-            if not item.ready then
-                pcall(function()
-                    if item.track.Length>0 then
-                        item.track.TimePosition=math.clamp(tonumber(item.data.Time) or 0,0,math.max(0,item.track.Length-0.0001))
-                        item.ready=true
-                    end
-                end)
-            end
-        end
-        return
+    local dt=math.max(0,elapsed()-tr.started)
+    local input=hum.MoveDirection
+    if input.Magnitude>0.05 then
+        if tr.direction and input.Unit:Dot(tr.direction.Unit)<0.6 then tr.turned=true end
+        tr.controlled=true
+    elseif dt<0.10 and tr.direction and not tr.controlled then
+        hum:Move(tr.direction,false)
     end
-    local elapsedTime=now()-transition.started
-    if elapsedTime>=0.7 then
-        ui.stopResumeAnimation()
-        return
+    local airborne=hum.FloorMaterial==Enum.Material.Air
+    if dt>0.025 and airborne~=tr.frame.air and tr.frame.air~=nil then tr.changed=true end
+    local span=(tr.changed or tr.turned) and 0.075 or 0.15
+    if dt>=span then ui.stopResumeAnimation(); return end
+    local at=tr.frame.t+dt
+    local samples=tr.samples
+    while samples[tr.index+1] and samples[tr.index+1].t<=at do tr.index=tr.index+1 end
+    local a,b=samples[tr.index],samples[tr.index+1]
+    -- Não arrasta a pose congelada do último quadro para o novo trecho.
+    if not b then span=math.min(span,a.t-tr.frame.t+0.055) end
+    if dt>=span and tr.controlled then ui.stopResumeAnimation(); return end
+    local blend=math.clamp(dt/span,0,1)
+    blend=blend*blend*(3-2*blend)
+    local pose=ui.tasPoseAt(a,b,ui.tasBetween(a,b,at))
+    for key,transform in pairs(pose) do
+        local joint=tr.joints[key]
+        if joint and joint.Parent then joint.Transform=transform:Lerp(joint.Transform,blend) end
     end
-    for _,item in ipairs(transition.tracks) do
-        if not item.ready and elapsedTime<0.25 then
-            pcall(function()
-                local track,a=item.track,item.data
-                if track.Length>0 then
-                    if not track.IsPlaying then track:Play(0,item.weight,0) end
-                    track.TimePosition=math.clamp((tonumber(a.Time) or 0)+elapsedTime*(tonumber(a.Speed) or 1),0,math.max(0,track.Length-0.0001))
-                    track:AdjustSpeed(tonumber(a.Speed) or 1)
-                    item.ready=true
+end
+-- Distribui a diferença da passada pelos últimos instantes da tentativa.
+-- B e todo o trecho posterior ficam idênticos aos originais.
+function ui.smoothTasJoin(merged,first,join,p,q,t)
+    local b=merged[join]
+    if not b.jointPose then return end
+    local observed=ui.tasPoseAt(p,q,ui.tasBetween(p,q,t))
+    local span=math.min(0.10,t-merged[first].t)
+    if span<=0 then return end
+    for i=join-1,first+1,-1 do
+        local frame=merged[i]
+        local alpha=1-(t-frame.t)/span
+        if alpha<=0 then break end
+        if frame.jointPose then
+            alpha=alpha*alpha*(3-2*alpha)
+            local copy=table.clone(frame)
+            copy.jointPose=table.clone(frame.jointPose)
+            for key,value in pairs(frame.jointPose) do
+                local target=b.jointPose[key]
+                if target and observed[key] then
+                    local delta=observed[key]:ToObjectSpace(cframe(target))
+                    copy.jointPose[key]=cf(cframe(value)*CFrame.identity:Lerp(delta,alpha))
                 end
-            end)
-        end
-    end
-    if elapsedTime>=0.25 and not transition.fadeStarted then
-        transition.fadeStarted=true
-        for _,item in ipairs(transition.tracks) do
-            pcall(function() item.track:Stop(0.35) end)
-        end
-    end
-    if elapsedTime<0.30 then
-        local alpha=math.clamp(elapsedTime/0.30,0,1)
-        alpha=alpha*alpha*(3-2*alpha)
-        for key,transform in pairs(transition.frame.jointPose or {}) do
-            local joint=transition.joints[key]
-            if joint and joint.Parent then
-                joint.Transform=cframe(transform):Lerp(joint.Transform,alpha)
             end
+            merged[i]=copy
         end
     end
 end
@@ -3416,11 +3714,13 @@ local function beginAnimations()
     animSession = session
 end
 -- [JM-DOC] Aplica o estado de animação associado ao quadro.
-local function applyAnimations(f)
+local function applyAnimations(f,b,alpha)
     local session = animSession
     if not session then return 0, 0 end
     if session.kind == "joint_pose" then
         session.target = f.jointPose or {}
+        session.nextPose=b and b.jointPose
+        session.alpha=alpha or 0
         return 0, 0
     end
     local desired = animationKeys(f)
@@ -3462,7 +3762,11 @@ local function applyJointPose()
     for key, transform in pairs(session.target) do
         local joint = session.joints[key]
         if joint and joint:IsDescendantOf(session.character) then
-            local ok = pcall(function() joint.Transform = cframe(transform) end)
+            local ok = pcall(function()
+                local pose=cframe(transform)
+                local following=session.nextPose and session.nextPose[key]
+                joint.Transform=following and session.alpha>0 and pose:Lerp(cframe(following),session.alpha) or pose
+            end)
             if ok then applied = applied + 1 else missing = missing + 1 end
         else
             missing = missing + 1
@@ -3476,11 +3780,16 @@ local function applyJointPose()
     end
 end
 -- [JM-DOC] Libera os recursos de animação da sessão.
-local function endAnimations()
+local function endAnimations(completed)
     local session = animSession
     animSession = nil
     if not session then return end
     if session.kind == "joint_pose" then
+        -- A saída normal começa na última pose, nunca na pose anterior à largada.
+        if completed and ui.manualAdvancedReplay and session.target and validCharacter() and root.Parent==session.character then
+            ui.tasExitPose={character=session.character,joints=session.joints,pose=session.target}
+            return
+        end
         for key, transform in pairs(session.saved) do
             local joint = session.joints[key]
             if joint and joint.Parent then pcall(function() joint.Transform = transform end) end
@@ -3512,7 +3821,10 @@ local showMarker, clearMarker
 -- [JM-DOC] =============================================================
 -- [JM-DOC] Finaliza a reprodução e registra seu resultado.
 local function finishReplay(reason, completed)
-    endAnimations()
+    if completed and ui.manualAdvancedReplay then applyJointPose() end
+    endAnimations(completed)
+    ui.manualAdvancedReplay=nil
+    ui.tasReplayRate=1
     if currentTrial then
         currentTrial.reason = reason
         currentTrial.duration = now() - replayStart
@@ -3771,7 +4083,8 @@ local function stop()
     end
     if ui.tasSegment.take then ui.tasSegment.resolve(false,true) end
     ui.tasSegment.clear()
-    if mode=="record" and validCharacter() then appendFrame(elapsed()) end
+    -- O clique acontece entre passos da física. Não duplica a pose final com um tempo fictício.
+    if mode=="record" and validCharacter() and (not ui.tasAdvanced or #frames<2) then appendFrame(elapsed()) end
     if mode=="paused" and #frames>0 and ui.tasCursor and ui.tasCursor<#frames then
         ui.tasCursor=#frames
         clock=frames[#frames].t
@@ -3857,13 +4170,16 @@ local function startRecord()
     ui.tasAuditCache=nil
     recordStart=now()
     mode="record"
+    ui.startTasSlow()
     setStatus("Gravando")
     update()
 end
 -- [JM-DOC] Pausa a sessão de gravação.
 local function pauseRecord()
     if mode ~= "record" or not validCharacter() then return end
-    appendFrame(elapsed())
+    if not ui.tasAdvanced or #frames<2 then appendFrame(elapsed()) end
+    ui.tasFirstStep=nil
+    ui.endTasSlow()
     clock = frames[#frames].t
     ui.tasCursor=#frames
     ui.tasPositionIndex=#frames
@@ -4039,7 +4355,7 @@ do
         segment.target=pin
         pin.Parent=ui.worldVisuals
         restoreIndex(a)
-        return "Vá até o fantasma em A e toque em Gravar A–B."
+        return "Gravar A–B leva você direto ao fantasma em A."
     end
     function segment.nearest()
         if not validCharacter() or not frames[1] then return end
@@ -4160,6 +4476,7 @@ do
             f.time=f.t
             merged[join+i-segment.b]=f
         end
+        ui.smoothTasJoin(merged,segment.a,join,p,q,t)
         local marks={}
         for _,index in ipairs(take.original.saves) do
             if type(index)=="number" and source[index] then
@@ -4176,6 +4493,18 @@ do
         ui.showTimelinePreview(join)
         setStatus("Trecho pronto para revisar.")
     end
+end
+-- Encerra a gravação no cursor sem acrescentar outro quadro ou mudar os tempos.
+function ui.trimTasEnd()
+    local index=ui.tasCursor
+    if mode~="paused" or not ui.tasAdvanced or ui.tasResume or ui.ghostActive or ui.tasSegment.take then return end
+    if not index or index<2 or index>=#frames then return "Escolha um quadro entre o início e o fim." end
+    ui.tasSegment.clear()
+    ui.tasBranch(false)
+    ui.tasPositionIndex=index
+    ui.showTimelinePreview(index)
+    update()
+    return "Final cortado no cursor. Desfazer recupera o trecho."
 end
 -- [JM-DOC] Rotina de auditoria dos dados da gravação.
 function ui.tasAudit()
@@ -4231,6 +4560,10 @@ local function beginReplay(trial, startedAt)
     currentTrial = trial
     trial.animationMode = animSession and (animSession.kind or "tracks") or "none"
     replayStart = startedAt
+    ui.manualAdvancedReplay=ui.tasAdvanced and not ui.markerCourse and ui.tasPanelOpen()
+    ui.tasReplayRate=ui.manualAdvancedReplay and ui.tasRate or 1
+    ui.replayStamp,ui.replayOffset=startedAt,0
+    ui.tasExitPose=nil
     mode = "replay"
     ui.courseRunning=ui.markerCourse
     ui.courseMotionSample=ui.courseRunning and {root=root,position=root.Position,time=now(),speed=root.AssemblyLinearVelocity.Magnitude,mode="replay"} or nil
@@ -4390,13 +4723,20 @@ function ui.courseRouteTarget(r)
     return points[r.routeIndex] or r.goal
 end
 ui.tasGhostRadius=5
-function ui.nearTasGhost(frame)
+function ui.nearTasGhost(frame,editing)
     if not frame then return false,"Grave um percurso","empty" end
     local char=player.Character
     local r=char and char:FindFirstChild("HumanoidRootPart")
     local h=char and char:FindFirstChildOfClass("Humanoid")
     if not r or not h or h.Health<=0 then return false,"Personagem indisponível","character" end
     if r.Anchored then return false,"Personagem pausado","anchored" end
+    if editing then
+        if h.Sit or h.PlatformStand or ui.freecamActive or (ui.courseRestrained and ui.courseRestrained())
+            or (r.AssemblyRootPart and not r.AssemblyRootPart:IsDescendantOf(char)) then
+            return false,"Recupere o controle do personagem para editar."
+        end
+        return true,"Entrar no quadro selecionado."
+    end
     local distance=(r.Position-cframe(frame.CCFrame).Position).Magnitude
     if distance>ui.tasGhostRadius then
         return false,string.format("Fantasma: %.1f studs | Alcance: %d",distance,ui.tasGhostRadius),"distance"
@@ -4418,7 +4758,7 @@ function ui.armResumeJumpGuard(frame)
     if not validCharacter() then return end
     local air=frame.air==true or frame.grounded==false or frame.state=="Jumping" or frame.state=="Freefall"
     if not air then return end
-    local guard={humanoid=hum,root=root,jumpEnabled=hum:GetStateEnabled(Enum.HumanoidStateType.Jumping),started=now(),landedFrames=0}
+    local guard={humanoid=hum,root=root,jumpEnabled=hum:GetStateEnabled(Enum.HumanoidStateType.Jumping),started=now()}
     ui.resumeJumpGuard=guard
     hum.Jump=false
     hum:SetStateEnabled(Enum.HumanoidStateType.Jumping,false)
@@ -4435,43 +4775,57 @@ function ui.updateResumeJumpGuard()
         ui.clearResumeJumpGuard()
         return
     end
-    hum.Jump=false
     local grounded=hum.FloorMaterial~=Enum.Material.Air and (humanoidState==Enum.HumanoidStateType.Landed or humanoidState==Enum.HumanoidStateType.Running or humanoidState==Enum.HumanoidStateType.RunningNoPhysics) and root.AssemblyLinearVelocity.Y<=1
-    if grounded and now()-guard.started>=0.08 then
-        guard.landedFrames+=1
+    if grounded or now()-guard.started>4 then
+        ui.clearResumeJumpGuard()
     else
-        guard.landedFrames=0
+        hum.Jump=false
     end
-    if guard.landedFrames>=2 then ui.clearResumeJumpGuard() end
 end
 function ui.cancelTasResume(reason)
     local state=ui.tasResume
     if not state then return end
-    ui.tasResume=nil
     if state.number then state.number:Destroy() end
+    local same=validCharacter() and root==state.root and hum==state.humanoid
+    local committed=state.committed and not reason and mode=="record" and same
     if state.humanoid and state.humanoid.Parent then
+        if not committed then
+            state.humanoid:Move(Vector3.zero,false)
+            state.humanoid.Jump=false
+        end
         state.humanoid.AutoRotate=state.autoRotate
-        state.humanoid:Move(Vector3.zero,false)
-        state.humanoid.Jump=false
     end
     if state.holding then
         ui.tasHeldFrame=nil
         ui.tasHeldJoints=nil
-        if state.committed and not reason and mode=="record" and validCharacter() and root==state.root then
+        if committed then
             local velocity=v3(state.frame.velocity or state.frame.VVelocity)
             local angular=v3(state.frame.angularVelocity)
             ui.armResumeJumpGuard(state.frame)
             unfreeze(velocity,angular)
             if ui.resumeJumpGuard then
+                -- O impulso já está na velocidade gravada. Não dispara outro salto.
                 hum:ChangeState(Enum.HumanoidStateType.Freefall)
                 hum.Jump=false
-                root.AssemblyLinearVelocity=velocity
-                root.AssemblyAngularVelocity=angular
+            elseif state.jumpUntil and state.jumpUntil>=now() then
+                hum.Jump=true
+            end
+            root.AssemblyLinearVelocity=velocity
+            root.AssemblyAngularVelocity=angular
+            if ui.resumeOrientation then ui.resumeOrientation(state.pose) end
+        elseif state.origin and same and root.Anchored and (root.Position-state.goal).Magnitude<0.09
+            and not hum.Sit and not hum.PlatformStand and not (ui.courseRestrained and ui.courseRestrained()) then
+            root.CFrame=state.origin
+            unfreeze(state.originalVelocity,state.originalAngular)
+            if state.camera and state.camera==workspace.CurrentCamera and state.camera.CameraType~=Enum.CameraType.Scriptable then
+                state.camera.CFrame=state.view
+                state.camera.Focus=state.focus
             end
         else
             unfreeze(Vector3.zero,Vector3.zero)
         end
     end
+    ui.tasResume=nil
     if mode~="record" then ui.stopResumeAnimation() end
     if state.replay and mode=="countdown" then
         endAnimations()
@@ -4479,7 +4833,7 @@ function ui.cancelTasResume(reason)
         if not closed and validCharacter() then showMarker() end
     end
     if reason and not closed then
-        if state.holding and mode=="paused" and validCharacter() and frames[state.index]==state.frame and ui.showTimelinePreview then
+        if state.holding and mode=="paused" and same and frames[state.index]==state.frame and ui.showTimelinePreview then
             ui.showTimelinePreview(state.index)
         end
         setStatus(reason)
@@ -4497,16 +4851,26 @@ function ui.beginTasResume(replay)
     local index=replay and 1 or (ui.tasCursor or #frames)
     local frame=frames[index]
     if not frame or (not replay and index>=maxFrames) then setStatus("Frame indisponível."); return end
-    local ready,reason=ui.nearTasGhost(frame)
+    local ready,reason=ui.nearTasGhost(frame,not replay)
     if not ready then setStatus(reason); return end
     local pose=cframe(frame.CCFrame)
     local state={index=index,frame=frame,goal=pose.Position,pose=pose,root=root,humanoid=hum,autoRotate=hum.AutoRotate,replay=replay==true}
+    if not replay then
+        state.origin=root.CFrame
+        state.originalVelocity=root.AssemblyLinearVelocity
+        state.originalAngular=root.AssemblyAngularVelocity
+        local camera=workspace.CurrentCamera
+        if camera and camera.CameraType~=Enum.CameraType.Scriptable then
+            state.camera,state.view,state.focus=camera,camera.CFrame,camera.Focus
+        end
+    end
     ui.tasResume=state
     if replay then mode="countdown" end
     hum.AutoRotate=false
     hum:Move(Vector3.zero,false)
     hum.Jump=false
-    ui.tickTasResume(now())
+    local ok,err=pcall(ui.tickTasResume,now())
+    if not ok then warn("[TAS Resume] "..tostring(err)); ui.cancelTasResume("Falha ao entrar no fantasma.") end
 end
 function ui.tickTasResume(t)
     local state=ui.tasResume
@@ -4521,6 +4885,11 @@ function ui.tickTasResume(t)
             ui.cancelTasResume("Posição alterada | Operação cancelada.")
             return
         end
+        if not state.replay and (hum.Sit or hum.PlatformStand or (ui.courseRestrained and ui.courseRestrained())) then
+            ui.cancelTasResume("Retomada cancelada. Controle indisponível.")
+            return
+        end
+        if not state.replay and hum.Jump then state.jumpUntil=t+0.12 end
         local remaining=state.ends-t
         if remaining>0 then
             local digit=tostring(math.max(1,math.ceil(remaining)))
@@ -4528,8 +4897,6 @@ function ui.tickTasResume(t)
             hum.Jump=false
             return
         end
-        state.number.Text="PREPARANDO"
-        state.number.TextSize=30
         if state.replay then
             local trial={id=HttpService:GenerateGUID(false),test="frame_replay",sampleCount=0,alignment={},startTarget=state.frame.position,maxError=0,sum=0}
             beginReplay(trial,now())
@@ -4547,12 +4914,15 @@ function ui.tickTasResume(t)
             state.committed=true
             ui.startResumeAnimation()
             ui.tasRelease(true)
+            ui.startTasSlow()
+            ui.tasFirstStep=true
+            recordStart=now()
             setStatus("Gravando")
             update()
         end
         return
     end
-    local ready,reason=ui.nearTasGhost(state.frame)
+    local ready,reason=ui.nearTasGhost(state.frame,not state.replay)
     if not ready then ui.cancelTasResume(reason); return end
     freeze()
     state.holding=true
@@ -4562,7 +4932,14 @@ function ui.tickTasResume(t)
         applyAnimations(state.frame)
         clearMarker()
     else
-        ui.prepareResumeAnimation(state.frame)
+        ui.prepareResumeAnimation(state.frame,state.index)
+        -- Recupera o ângulo uma vez. A câmera continua livre durante a contagem.
+        if state.camera then
+            local view=state.frame.CCameraCFrame
+            local goal=type(view)=="table" and #view==12 and cframe(view) or (state.view+(state.goal-state.origin.Position))
+            state.camera.CFrame=goal
+            state.camera.Focus=CFrame.new(state.goal)
+        end
     end
     freezeVelocity=Vector3.zero
     freezeAngular=Vector3.zero
@@ -4571,21 +4948,22 @@ function ui.tickTasResume(t)
     local number=Instance.new("TextLabel",gui)
     number.Name="TASResumeCountdown"
     number.AnchorPoint=Vector2.new(0.5,0.5)
-    number.Position=UDim2.fromScale(0.5,0.44)
+    number.Position=UDim2.fromScale(0.5,0.27)
     number.Size=UDim2.fromOffset(210,170)
     number.BackgroundTransparency=1
-    number.Text="3"
+    local seconds=state.replay and 3 or ui.tasCountdown
+    number.Text=tostring(seconds)
     number.TextColor3=Color3.fromRGB(250,250,252)
     number.TextStrokeColor3=Color3.fromRGB(12,12,14)
     number.TextStrokeTransparency=0.25
     number.Font=Enum.Font.GothamBlack
-    number.TextSize=132
+    number.TextSize=76
     number.ZIndex=90
     number.Active=false
     state.number=number
     if ui.stopTimelinePreview then ui.stopTimelinePreview() end
-    state.ends=now()+3
-    setStatus(state.replay and "Preparando reprodução | 3 segundos" or "Preparando retomada | 3 segundos")
+    state.ends=now()+seconds
+    setStatus(state.replay and "Preparando reprodução | 3 segundos" or "Prepare a direção. O movimento volta no zero.")
     update()
 end
 -- [JM-DOC] Atualização do estado de alinhamento do percurso.
@@ -4784,6 +5162,14 @@ do
         ui.ghostElapsed=0
         if old then
             if old.connection then old.connection:Disconnect() end
+            local camera=old.camera
+            if camera and camera==workspace.CurrentCamera and camera.CameraSubject==old.focusRoot then
+                if old.subject and old.subject.Parent then camera.CameraSubject=old.subject end
+                if camera.CameraType==Enum.CameraType.Custom then
+                    camera.CFrame=old.view
+                    camera.Focus=old.focus
+                end
+            end
             if old.model then old.model:Destroy() end
             if not quiet and not closed then ui.notifyCourse("Fantasma","Prévia encerrada.",true) end
         end
@@ -4868,7 +5254,7 @@ do
                     end
                 end
             end
-            local shift=approach and approach.groundShift(placed)
+            local shift=approach and approach.groundShift and approach.groundShift(placed)
             for _,part in ipairs(parts) do
                 local pose=placed[part] or origin*base[part]
                 part.CFrame=shift and pose+shift or pose
@@ -4880,8 +5266,14 @@ do
         end
         return draw
     end
+    function ui.changeGhostSpeed(rate,stamp)
+        if not state or state.preview then return end
+        state.at=state.at+(stamp-state.stamp)*state.speed
+        state.stamp=stamp
+        state.speed=rate
+    end
     -- [JM-DOC] Inicia a prévia visual da gravação.
-    function ui.startGhost(speed,previewIndex,clipA,clipB)
+    function ui.startGhost(speed,previewIndex,clipA,clipB,fromCursor)
         speed=math.clamp(tonumber(speed) or 1,0.25,1)
         if closed or exporting or #frames<1 or (previewIndex and (mode~="paused" or not frames[previewIndex]) or not previewIndex and ((mode~="idle" and not (mode=="paused" and ui.tasAdvanced and not ui.tasResume)) or #frames<2)) then return false,"Carregue ou grave um percurso." end
         if not markerTemplate then
@@ -4902,43 +5294,61 @@ do
             while first>1 and run[first].t>run[clipA].t-0.6 do first=first-1 end
             while last<#run and run[last].t<run[clipB].t+0.8 do last=last+1 end
         end
-        local item={model=ghost,index=first+1,started=os.clock(),speed=speed,preview=previewIndex~=nil,draw=draw,run=run,playMode=mode}
+        if fromCursor and not previewIndex and not clipB and run[fromCursor] then
+            first=fromCursor
+            -- Ao editar o último instante, dê contexto suficiente para ver a chegada.
+            local lead=run[last].t-run[first].t<0.35 and 1.5 or 0.35
+            while first>1 and run[first].t>run[fromCursor].t-lead do first=first-1 end
+        end
+        local item={model=ghost,index=first,stamp=now(),at=run[first].t,speed=speed,preview=previewIndex~=nil,draw=draw,run=run,playMode=mode}
         local ok,err=pcall(draw,run[previewIndex or first])
         if not ok then ghost:Destroy(); warn("[TAS Ghost] "..tostring(err)); return false,"Falha ao montar a pose." end
         ghost.Parent=ui.worldVisuals
         state=item
-        if item.preview then
-            return true,"Prévia visual da timeline."
+        if item.preview then return true,"Prévia visual da timeline." end
+        local camera=workspace.CurrentCamera
+        if mode=="paused" and validCharacter() and not ui.freecamActive and camera
+            and camera.CameraType==Enum.CameraType.Custom and (camera.CameraSubject==hum or camera.CameraSubject==root)
+            and (gr.Position-root.Position).Magnitude>12 then
+            item.camera,item.subject,item.focusRoot=camera,camera.CameraSubject,gr
+            item.view,item.focus=camera.CFrame,camera.Focus
+            camera.CameraSubject=gr
         end
         ui.ghostActive=true
-        ui.ghostElapsed=run[first].t
+        ui.ghostElapsed=item.at
+        local function finish(problem)
+            ui.stopGhost(true)
+            if item.playMode=="paused" and mode=="paused" and not ui.tasResume then ui.showTimelinePreview(ui.tasCursor or #frames) end
+            if problem then
+                warn("[TAS Ghost] "..tostring(problem))
+                ui.notifyCourse("Fantasma","Falha na prévia visual.",false)
+            else
+                ui.notifyCourse("Fantasma","Prévia concluída.",true)
+            end
+        end
+        local function render()
+            local t=math.min(run[last].t,item.at+(now()-item.stamp)*item.speed)
+            ui.ghostElapsed=t
+            while item.index<last and run[item.index+1].t<=t do item.index=item.index+1 end
+            local a=run[item.index]
+            local b=item.index<last and run[item.index+1] or nil
+            local alpha=ui.tasBetween(a,b,t)
+            if alpha>0 then
+                draw(a,{origin=ui.tasRootAt(a,b,alpha),pose=ui.tasPoseAt(a,b,alpha)})
+            else
+                draw(a)
+            end
+            item.finished=item.index==last
+        end
         item.connection=RunService.RenderStepped:Connect(function()
             if closed or state~=item or frames~=run or mode~=item.playMode or ui.tasResume or not ghost.Parent then
                 if state==item then ui.stopGhost(true) end
                 return
             end
-            local t=math.min(run[last].t,run[first].t+(os.clock()-item.started)*item.speed)
-            ui.ghostElapsed=t
-            local target
-            while item.index<=last and run[item.index].t<=t do
-                target=run[item.index]
-                item.index=item.index+1
-            end
-            if target then
-                local success,problem=pcall(draw,target)
-                if not success then
-                    warn("[TAS Ghost] "..tostring(problem))
-                    ui.stopGhost(true)
-                    if item.playMode=="paused" and mode=="paused" and not ui.tasResume then ui.showTimelinePreview(ui.tasCursor or #frames) end
-                    ui.notifyCourse("Fantasma","Falha na prévia visual.",false)
-                    return
-                end
-            end
-            if item.index>last then
-                ui.stopGhost(true)
-                if item.playMode=="paused" and mode=="paused" and not ui.tasResume then ui.showTimelinePreview(ui.tasCursor or #frames) end
-                ui.notifyCourse("Fantasma","Prévia concluída.",true)
-            end
+            -- Exibe o último quadro antes de destruir o modelo.
+            if item.finished then finish(); return end
+            local success,problem=pcall(render)
+            if not success then finish(problem) end
         end)
         return true,run[1].jointPose and next(run[1].jointPose) and "Fantasma reproduzindo." or "Prévia: gravação sem poses completas."
     end
@@ -5134,6 +5544,7 @@ local function cleanup(animated)
     if ui.mainWindowDrag then ui.mainWindowDrag.stop() end
     if ui.stopFreecam then ui.stopFreecam() end
     if ui.stopPublicChatLogs then ui.stopPublicChatLogs() end
+    if ui.stopAutoTimerChat then ui.stopAutoTimerChat() end
     if ui.flushPreferences then ui.flushPreferences() end
     if ui.stopHitbox then ui.stopHitbox() end
     if ui.stopReloadIndicators then ui.stopReloadIndicators() end
@@ -7876,7 +8287,7 @@ ui.mountNotebook()
 -- [JM-DOC] Controle da câmera livre e restauração da câmera original.
 -- [JM-DOC] =============================================================
 do
-    local page=ui.surface(ui.othersList,0,242,464,44,nil,10,true)
+    local page=ui.surface(ui.othersList,0,242,227,44,nil,10,true)
     page.Name="FreecamCard"
     local input=game:GetService("UserInputService")
     local actions=game:GetService("ContextActionService")
@@ -7889,7 +8300,7 @@ do
     local DIRECTION_DOT_MIN=0.94
     local state
     local setFreecam
-    label("Freecam",14,7,260,29,13,nil,page).Font=Enum.Font.GothamBold
+    label("Freecam",14,7,145,29,13,nil,page).Font=Enum.Font.GothamBold
     local back=Instance.new("TextButton",gui)
     back.Name="FreecamReturn"
     back.AnchorPoint=Vector2.new(0.5,1)
@@ -8037,7 +8448,199 @@ do
         startFreecam()
         if not state then setFreecam(false) end
     end)
+    page.FreecamSwitch.Position=UDim2.fromOffset(171,11)
 end
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-24B] OUTROS: FAST TYPE
+-- [JM-DOC] Envio compartilhado com Título. Cada clique solicita uma única mensagem.
+function ui.sendChatMessage(message,phrase)
+    local chat=game:GetService("TextChatService")
+    local channels=chat:FindFirstChild("TextChannels")
+    local channel=channels and channels:FindFirstChild("RBXGeneral")
+    if not channel then
+        local bar=chat:FindFirstChildOfClass("ChatInputBarConfiguration")
+        channel=bar and bar.TargetTextChannel
+    end
+    if not channel then return false,"Nenhum canal de chat disponível." end
+    local ok,result=pcall(function() return channel:SendAsync(message) end)
+    if not ok then return false,"Erro ao chamar o chat." end
+    local status=result and result.Status
+    if status==Enum.TextChatMessageStatus.Success then return true end
+    if not status or status==Enum.TextChatMessageStatus.Sending or status==Enum.TextChatMessageStatus.Unknown then
+        -- O chat pode entregar a mensagem sem devolver um estado final.
+        return nil
+    end
+    local what=phrase and "a mensagem" or "o comando"
+    return false,"O chat recusou "..what.." ("..status.Name..")."
+end
+function ui.mountFastType()
+    local page=ui.othersPage
+    local row=ui.surface(ui.othersList,237,242,227,44,nil,10,true)
+    row.Name="FastTypeRow"
+    label("Fast Type",14,7,123,29,13,nil,row).Font=Enum.Font.GothamBold
+    local card=ui.surface(page,0,0,464,286,nil,10,true)
+    card.Name="FastTypePanel"
+    card.Visible=false
+    local heading=label("Fast Type",14,8,145,28,15,nil,card)
+    heading.Font=Enum.Font.GothamBold
+    local status=label("",160,8,201,28,12,muted,card)
+    status.TextXAlignment=Enum.TextXAlignment.Right
+    local box=Instance.new("TextBox",card)
+    box.Name="FastTypeText"
+    box.Position=UDim2.fromOffset(14,46)
+    box.Size=UDim2.fromOffset(328,34)
+    box.BackgroundColor3=Color3.fromRGB(42,42,46)
+    box.BorderSizePixel=0
+    box.Text=""
+    box.ClearTextOnFocus=false
+    box.PlaceholderText="Escreva uma frase"
+    box.PlaceholderColor3=muted
+    box.TextColor3=Color3.fromRGB(225,225,232)
+    box.TextSize=13
+    box.Font=Enum.Font.GothamMedium
+    box.TextXAlignment=Enum.TextXAlignment.Left
+    box.ClipsDescendants=true
+    Instance.new("UICorner",box).CornerRadius=UDim.new(0,7)
+    local pad=Instance.new("UIPadding",box)
+    pad.PaddingLeft=UDim.new(0,10)
+    pad.PaddingRight=UDim.new(0,10)
+    ui.surface(card,14,92,436,1,Color3.fromRGB(57,57,62))
+    local list=Instance.new("ScrollingFrame",card)
+    list.Name="FastTypeList"
+    list.Position=UDim2.fromOffset(14,105)
+    list.Size=UDim2.fromOffset(436,168)
+    list.ScrollingDirection=Enum.ScrollingDirection.Y
+    list.ScrollBarThickness=3
+    list.ScrollBarImageColor3=Color3.fromRGB(121,121,130)
+    list.BackgroundTransparency=1
+    list.BorderSizePixel=0
+    list.ClipsDescendants=true
+    local empty=label("Nenhuma frase salva.",0,46,436,44,13,muted,list)
+    empty.TextXAlignment=Enum.TextXAlignment.Center
+    local phrases,rows={},{}
+    for text in ui.preferences.fastTypePhrases:gmatch("[^\r\n]+") do
+        if text:find("%S") then phrases[#phrases+1]=text end
+    end
+    local editing,removed,save,cancel,undo,refresh
+    local sending=false
+    local textService=game:GetService("TextService")
+    local function persist()
+        ui.savePreference("fastTypePhrases",table.concat(phrases,"\n"))
+        refresh()
+    end
+    local function edit(index)
+        editing=index
+        box.Text=phrases[index] or ""
+        refresh()
+        if index then box:CaptureFocus() end
+    end
+    local function submit()
+        local text=box.Text:gsub("%c+"," "):match("^%s*(.-)%s*$")
+        if text=="" then
+            ui.notifyCourse("Fast Type","Escreva uma frase antes de salvar.",false)
+            return
+        end
+        if editing then
+            phrases[editing]=text
+        else
+            table.insert(phrases,1,text)
+            list.CanvasPosition=Vector2.new(0,0)
+        end
+        editing,removed=nil,nil
+        box.Text=""
+        persist()
+    end
+    save=button("Adicionar",350,46,100,34,submit,false,card)
+    save.Name="SaveFastType"
+    cancel=button("Cancelar",269,46,75,34,function() edit(nil) end,false,card)
+    undo=button("Desfazer",275,8,86,28,function()
+        if not removed then return end
+        table.insert(phrases,removed.index,removed.text)
+        if editing and editing>=removed.index then editing=editing+1 end
+        removed=nil
+        persist()
+    end,false,card)
+    connect(box.FocusLost,function(enter)
+        if enter and card.Visible and page.Visible then submit() end
+    end)
+    local function makeRow(index)
+        local item=ui.surface(list,0,0,429,48,Color3.fromRGB(33,33,37),8)
+        local text=label("",10,0,195,48,12,nil,item)
+        text.TextWrapped=true
+        local send=button("Mandar",213,9,66,30,function()
+            if sending or not phrases[index] then return end
+            sending=true
+            refresh()
+            local ok,notice=ui.sendChatMessage(phrases[index],true)
+            sending=false
+            if closed or not card.Parent then return end
+            refresh()
+            if ok~=nil then ui.notifyCourse("Fast Type",notice or "Mensagem enviada.",ok) end
+        end,false,item)
+        send.Name="SendPhrase"..index
+        send.BackgroundColor3=Color3.fromRGB(57,57,65)
+        local change=button("Editar",285,9,56,30,function() edit(index) end,false,item)
+        change.Name="EditPhrase"..index
+        local remove=button("Remover",347,9,74,30,function()
+            if not phrases[index] then return end
+            removed={index=index,text=table.remove(phrases,index)}
+            if editing==index then
+                editing=nil
+                box.Text=""
+            elseif editing and editing>index then
+                editing=editing-1
+            end
+            persist()
+        end,false,item)
+        remove.Name="RemovePhrase"..index
+        remove.TextColor3=Color3.fromRGB(231,151,153)
+        return {frame=item,text=text,send=send,change=change,remove=remove}
+    end
+    refresh=function()
+        empty.Visible=#phrases==0
+        undo.Visible=removed~=nil
+        status.Visible=not undo.Visible
+        status.Text=#phrases==1 and "1 frase" or #phrases.." frases"
+        save.Text=editing and "Salvar" or "Adicionar"
+        cancel.Visible=editing~=nil
+        box.Size=UDim2.fromOffset(editing and 248 or 328,34)
+        local y=0
+        for i,value in ipairs(phrases) do
+            local r=rows[i] or makeRow(i)
+            rows[i]=r
+            if r.text.Text~=value then
+                r.text.Text=value
+                local size=textService:GetTextSize(value,12,Enum.Font.GothamMedium,Vector2.new(192,100000))
+                local h=math.max(48,math.ceil(size.Y)+20)
+                r.height=h
+                r.text.Size=UDim2.fromOffset(195,h)
+                r.frame.Size=UDim2.fromOffset(429,h)
+                local top=math.floor((h-30)/2)
+                r.send.Position=UDim2.fromOffset(213,top)
+                r.change.Position=UDim2.fromOffset(285,top)
+                r.remove.Position=UDim2.fromOffset(347,top)
+            end
+            r.frame.Visible=true
+            r.frame.Position=UDim2.fromOffset(0,y)
+            r.frame.BackgroundColor3=editing==i and Color3.fromRGB(45,45,52) or Color3.fromRGB(33,33,37)
+            r.send.Interactable=not sending
+            y=y+r.height+8
+        end
+        for i=#phrases+1,#rows do rows[i].frame.Visible=false end
+        list.CanvasSize=UDim2.fromOffset(0,math.max(0,y-8))
+    end
+    local function show(open)
+        card.Visible=open
+        ui.othersList.Visible=not open
+    end
+    button("Voltar",374,8,76,28,function() show(false) end,false,card).Name="CloseFastType"
+    button("Abrir",143,8,70,28,function() show(true) end,false,row).Name="OpenFastType"
+    connect(page:GetPropertyChangedSignal("Visible"),function()
+        if not page.Visible and card.Visible and not collapsed then show(false) end
+    end)
+    refresh()
+end
+ui.mountFastType()
 ui.settingsTab=nav("Configurações",362,"Settings")
 ui.indicator=ui.surface(ui.sidebar,5,42,3,19,Color3.fromRGB(237,237,241),2)
 primary = button("Iniciar TAS",14,13,216,32,function()
@@ -8066,7 +8669,7 @@ nameBox.Visible=false
 -- [JM-DOC] [JM-25] TAS: CONTROLES RÁPIDOS
 -- [JM-DOC] Painel flutuante, ações de edição e interface de linha do tempo.
 -- [JM-DOC] =============================================================
-do
+function ui.mountTasDock()
     local dock=Instance.new("Frame",gui)
     dock.Name="TASQuickControls"
     dock.AnchorPoint=Vector2.new(1,0)
@@ -8230,11 +8833,10 @@ do
             return string.format("Passe por B no sentido original • %.1f studs",take.distance or 0)
         end
         if segment.b then
-            local ready,reason=ui.nearTasGhost(frames[segment.a])
-            return ready and "Gravar A–B troca só o trecho marcado." or ("Vá até A • "..reason)
+            return "Gravar A–B entra em A e mantém o final depois de B."
         end
         if segment.a then return "Avance até uma parte reta e marque B para preservar o final." end
-        return "Escolha A e B para trocar um trecho ou grave daqui até o fim."
+        return "Retome no fantasma ou marque A e B para preservar o final."
     end
     -- [JM-DOC] Sincroniza os controles rápidos com a sessão TAS.
     local function sync(force)
@@ -8261,8 +8863,8 @@ do
             if review and not field:IsFocused() then field.Text=nameBox.Text end
             field.Visible=review
             save.Visible=review
-            field.Position=UDim2.fromOffset(14,advancedIdle and 201 or 163)
-            save.Position=UDim2.fromOffset(210,advancedIdle and 201 or 163)
+            field.Position=UDim2.fromOffset(14,advancedIdle and 236 or 163)
+            save.Position=UDim2.fromOffset(210,advancedIdle and 236 or 163)
             local full=editing and not take and mode=="paused"
             for _,b in ipairs({checkpoint,restore,deleteCheckpoint,undo,redo,tools.markA,tools.markB,tools.clear}) do b.Visible=full end
             for _,b in ipairs(tools.seek) do b.Visible=full end
@@ -8270,6 +8872,12 @@ do
             timelineInfo.Visible=timeline.Visible
             auditButton.Visible=showAudit
             local hintY=full and 310 or take and (take.join and 137 or 98) or editing and 171 or advancedIdle and 173 or 135
+            tools.rate.Visible=ui.tasAdvanced
+            tools.countdown.Visible=full
+            tools.trim.Visible=full
+            tools.rate.Position=UDim2.fromOffset(14,hintY)
+            tools.rate.Size=UDim2.fromOffset(full and 106 or 278,29)
+            if ui.tasAdvanced then hintY=hintY+35 end
             hint.Position=UDim2.fromOffset(14,hintY)
             reproduce.Visible=not editing
             ghostButton.Visible=not editing or full
@@ -8278,13 +8886,19 @@ do
             orientationButton.Visible=ui.tasAdvanced and not take
             orientationButton.Position=UDim2.fromOffset(sharedRow and 156 or 14,full and 277 or 137)
             orientationButton.Size=UDim2.fromOffset(sharedRow and 136 or 278,29)
-            targetSize=UDim2.fromOffset(306,14+(editing and (hintY+33) or advancedIdle and (review and 242 or 204) or review and 204 or 164))
+            targetSize=UDim2.fromOffset(306,14+(editing and (hintY+33) or advancedIdle and (review and 277 or 239) or review and 204 or 164))
             sizeDock()
             if not minimized and not transitioning then
                 dockTween(dock,0.23,{Size=targetSize},"tasDockSize").Completed:Once(function() clampDock() end)
             end
         end
         local t=ui.ghostActive and ui.ghostElapsed or elapsed()
+        local speed=ui.tasRate==0.25 and "0,25×" or ui.tasRate==0.5 and "0,5×" or "1×"
+        tools.rate.Text=(tools.trim.Visible and "Câm. lenta  " or "Câmera lenta  ·  ")..speed
+        tools.rate.BackgroundColor3=ui.tasRate==1 and Color3.fromRGB(48,48,48) or Color3.fromRGB(39,59,70)
+        tools.rate.TextColor3=ui.tasRate==1 and Color3.fromRGB(222,222,229) or Color3.fromRGB(178,225,248)
+        tools.countdown.Text="Contagem  "..ui.tasCountdown.." s"
+        enable(tools.rate,not exporting and not ui.courseRunning and not ui.markerCourse and not ui.tasResume)
         timer.Text=string.format("%02d:%02d.%03d",math.floor(t/60),math.floor(t%60),math.floor(t*1000)%1000)
         count.Text=editing and (tostring(ui.tasCursor or #frames).."/"..#frames.." f") or tostring(#frames).." frames"
         local record=mode=="record" or mode=="step"
@@ -8300,11 +8914,15 @@ do
         local canEdit=ui.tasAdvanced and canRecord and #frames>=2
         pause.Text=canEdit and "Editar" or paused and "Retomar" or "Pausar"
         local cursor=ui.tasCursor or #frames
+        enable(tools.trim,editReady and cursor>1 and cursor<#frames)
+        enable(tools.countdown,editReady)
         if paused and editing then
             if segment.b then pause.Text="Gravar A–B"
             elseif segment.a then pause.Text="De A ao fim"
             elseif cursor<#frames then pause.Text="Daqui ao fim" end
         end
+        local canEnter=editing and paused and ui.ghostActive and not segment.a and not take and not exporting
+        if canEnter then pause.Text="Entrar" end
         if ui.tasResume then pause.Text="Cancelar" end
         finish.Text="Finalizar"
         enable(undo,editReady and #ui.tasHistory.undo>0)
@@ -8314,7 +8932,7 @@ do
         enable(deleteCheckpoint,editReady and #savestates>0)
         checkpoint.Text="Marco ("..#savestates..")"
         timeline.Active=editReady and #frames>1
-        timelineInfo.Text=string.format("TIMELINE   %.2f / %.2fs",clock,#frames>0 and frames[#frames].t or 0)
+        timelineInfo.Text=string.format("TIMELINE   %.2f / %.2fs",t,#frames>0 and frames[#frames].t or 0)
         local duration=#frames>0 and frames[#frames].t or 0
         local progress=duration>0 and math.clamp(t/duration,0,1) or 0
         drawRange(duration,editing,editReady,take)
@@ -8328,7 +8946,7 @@ do
         end
         enable(auditButton,showAudit and mode=="idle" and not ui.ghostActive)
         enable(rec,not ui.tasStartPending and (canDiscard or (canRecord and not hasRecording)))
-        enable(pause,canEdit or ((record or paused) and not exporting and not ui.ghostActive))
+        enable(pause,canEnter or canEdit or ((record or paused) and not exporting and not ui.ghostActive))
         enable(finish,capture and not exporting and not ui.ghostActive and not ui.tasResume)
         if ui.tasResume and not ui.tasResume.replay then enable(pause,true) end
         if take then
@@ -8343,7 +8961,8 @@ do
         local busy=mode=="align" or mode=="replay"
         local unavailable=why=="invalid" and "Início inválido" or why=="height" and "Ajuste a altura" or why=="distance" and "Aproxime-se" or "Aguarde"
         reproduce.Text=ownReplay and busy and "Parar" or (#frames>=2 and mode=="idle" and not ready and unavailable or "Reproduzir")
-        ghostButton.Text=ui.ghostActive and "Parar prévia" or segment.b and "Ver trecho" or "Fantasma"
+        ghostButton.Text=ui.ghostActive and "Parar prévia" or segment.b and "Ver trecho"
+            or editing and (cursor==#frames and "Ver final" or "Ver daqui") or "Fantasma"
         enable(reproduce,not exporting and not ui.ghostActive and ((ownReplay and busy) or (mode=="idle" and #frames>=2 and ready)))
         enable(ghostButton,not exporting and not ui.tasResume and #frames>=2 and (mode=="idle" or (editing and paused)))
         enable(close,not capture and not exporting and not ownReplay)
@@ -8353,6 +8972,7 @@ do
         dot.BackgroundColor3=color
         if ui.tasResume then hint.Text=status.Text
         elseif ui.tasStartPending then hint.Text="Verificando posição inicial..."
+        elseif canEnter then hint.Text="Entrar retoma deste instante após a contagem."
         elseif take and ui.ghostActive then hint.Text="Prévia do novo trecho e das duas emendas."
         elseif take then hint.Text=segmentHint(take)
         elseif os.clock()<noteUntil then hint.Text=note
@@ -8373,6 +8993,7 @@ do
         end
         if field:IsFocused() then field:ReleaseFocus() end
         ui.stopGhost(true)
+        ui.tasRate=1
         draggingTimeline=false
         discardUntil=0
         if ui.markerOwner=="tas" then clearMarker() end
@@ -8485,7 +9106,8 @@ do
             setNote("Prévia encerrada.")
         else
             local last=segment.take and segment.take.join or segment.b
-            local ok,reason=ui.startGhost(1,nil,segment.a,last)
+            local from=mode=="paused" and (segment.a or ui.tasCursor) or nil
+            local ok,reason=ui.startGhost(ui.tasAdvanced and ui.tasRate or 1,nil,segment.a,last,from)
             setNote(reason,ok and 2 or 4)
         end
         sync()
@@ -8503,7 +9125,21 @@ do
             end
             return
         end
-        if ui.ghostActive then return end
+        if ui.ghostActive then
+            if mode~="paused" or not ui.tasAdvanced or segment.a or exporting then return end
+            -- Congela o tempo visto, antes que stopGhost zere o relógio da prévia.
+            local at=ui.ghostElapsed
+            ui.stopGhost(true)
+            ui.tasSeekTime(at,true)
+            resumeRecord()
+            noteUntil=0
+            if not ui.tasResume then
+                ui.showTimelinePreview(ui.tasCursor or #frames)
+                setNote(status.Text,4)
+            end
+            sync()
+            return
+        end
         if mode=="idle" and ui.tasAdvanced and #frames>=2 and not exporting and not ui.ghostActive then
             if field.Visible then nameBox.Text=field.Text end
             if field:IsFocused() then field:ReleaseFocus() end
@@ -8581,6 +9217,21 @@ do
         b.Visible=false
         return b
     end
+    tools.rate=button("Câmera lenta",14,310,106,29,function()
+        if not running or not ui.tasAdvanced or exporting or ui.tasResume or ui.markerCourse or ui.courseRunning then return end
+        ui.setTasRate(ui.tasRate==1 and 0.5 or ui.tasRate==0.5 and 0.25 or 1)
+        setNote(ui.tasRate==1 and "Velocidade normal." or "Grave mais devagar. O arquivo mantém o tempo do percurso.",2.5)
+        sync()
+    end,false,dock)
+    tools.rate.Name="TASSlowMotion"
+    tools.rate.TextSize=11
+    tools.countdown=editorButton("Contagem",126,310,90,function()
+        ui.tasCountdown=ui.tasCountdown==1 and 3 or ui.tasCountdown-1
+        return "Tempo para preparar o movimento antes de retomar."
+    end)
+    tools.countdown.Name="TASCountdown"
+    tools.trim=editorButton("Cortar fim",222,310,70,ui.trimTasEnd)
+    tools.trim.Name="TASTrimEnd"
     tools.seek={
         editorButton("−0,5 s",14,137,51,function() ui.tasSeekRelative(-0.5) end),
         editorButton("−1 f",70,137,44,rewind),
@@ -8756,6 +9407,7 @@ do
         if closed or transitioning then return end
         if mode=="idle" and not exporting and not ui.ghostActive then
             ui.tasAdvanced=advanced==true
+            if not ui.tasAdvanced then ui.tasRate=1 end
         elseif advanced~=nil and ui.tasAdvanced~=(advanced==true) then
             setNote("Finalize a atividade para trocar de modo.",3)
         end
@@ -8812,6 +9464,7 @@ do
         dot.BackgroundTransparency=(mode=="record" or mode=="step") and (0.18+0.18*math.sin(t*5)) or 0
     end)
 end
+ui.mountTasDock()
 local libraryPanel = Instance.new("ScrollingFrame",parkourPage)
 libraryPanel.Position = UDim2.fromOffset(14,110)
 libraryPanel.Size = UDim2.fromOffset(436,166)
@@ -11842,102 +12495,40 @@ function ui.connectHDHint(receiveHint)
     bindHint()
 end
 function ui.setupAutoTimer(page,onTimerStarted)
-    -- Usa eventos recebidos pelo cliente e a contagem na tela. Não envia comandos.
-    local early=ui.preferences.autoTimerMessage
+    -- Contador escuta o Countdown do HD Admin. Mensagem escuta o comando de um jogador.
+    local messageMode=ui.preferences.autoTimerMessage
     local delayMs=ui.preferences.autoTimerDelayMs
-    local hintUntil=0
-    local resetSource
     local autoTimer=false
-    local timerValue,lastSeen,pendingStart
-    local nextTimerCheck=0
-    local candidates,newLabels={},{}
-    local scanGeneration=0
+    local pendingStart,hintUntil,generation=nil,0,0
     local RETRY_WINDOW=1.5
-    local DISPLAY_GAP=0.25
-    local function normalized(name)
-        return string.lower(name):gsub("[^%w]","")
-    end
-    local function candidate(obj)
-        if not (obj:IsA("TextLabel") or obj:IsA("TextButton")) then return false end
-        -- Nunca examinar os textos do próprio Jamerson.
-        if obj:IsDescendantOf(gui) then return false end
-        local node=obj
-        local admin=false
-        local timer=false
-        local hint=false
-        while node and node~=playerGui do
-            local name=normalized(node.Name)
-            if name:find("hdadmin",1,true) or name=="hdgui" then admin=true end
-            if name:find("countdown",1,true) or name:find("timer",1,true) then timer=true end
-            if name:find("hint",1,true) then hint=true end
-            node=node.Parent
-        end
-        if node==playerGui and admin then
-            if timer then return 2 end
-            if hint then return 1 end
-        end
-    end
-    local function visibleTimer(obj)
-        local node=obj
-        while node and node~=playerGui do
-            if node:IsA("GuiObject") and not node.Visible then return false end
-            if node:IsA("ScreenGui") and not node.Enabled then return false end
-            node=node.Parent
-        end
-        return node==playerGui and obj.AbsoluteSize.X>0 and obj.AbsoluteSize.Y>0
-    end
-    local function seconds(obj)
-        if not visibleTimer(obj) then return nil end
-        local t=obj.Text:gsub("<[^>]+>",""):gsub("\194\160"," "):lower():match("^%s*(.-)%s*$")
-        local prefix,body=t:match("^([^%d]+)(%d.*)$")
-        if prefix and (prefix:find("countdown",1,true) or prefix:find("timer",1,true) or prefix:find("contagem",1,true)) then
-            local number=body:match("^(%d+)%s*[%a%s%.!]*$")
-            if number then return tonumber(number) end
-            t=body
-        end
-        t=t:gsub("[%.!]+$",""):gsub("%s+$","")
-        local m,n=t:match("^(%d+)%s*:%s*(%d%d)$")
-        if m and tonumber(n)<60 then return tonumber(m)*60+tonumber(n) end
-        local v=t:match("^(%d+)$") or t:match("^(%d+)%s*s$") or t:match("^(%d+)%s*seconds?$") or t:match("^(%d+)%s*segundos?$")
-        return v and tonumber(v) or nil
-    end
-    local function sampleTimer()
-        -- O HD Admin pode recriar o texto a cada segundo. Compare a contagem,
-        -- não a identidade do TextLabel. Um contador explícito precede um Hint.
-        local value,baseline,priority=nil,nil,0
-        local sawZero=false
-        for obj,info in pairs(candidates) do
-            if not obj:IsDescendantOf(playerGui) then
-                candidates[obj]=nil
-            else
-                local v=seconds(obj)
-                if v==0 then
-                    sawZero=true
-                elseif v and (info.priority>priority or info.priority==priority and v>value) then
-                    value,baseline,priority=v,info.baseline,info.priority
-                end
-                info.baseline=nil
-            end
-        end
-        if not value and sawZero then return 0 end
-        return value,baseline
-    end
-    label("Auto Timer",14,245,92,23,12,muted,page)
+    local seen,order,echoes={},{},{}
+    local chatListeners={}
+    local resetSource
+
+    local timerLabel=label("Auto Timer",14,245,92,23,12,muted,page)
     local timerStatus=label("",14,268,436,13,10,muted,page)
-    local function waiting()
-        if not autoTimer then return "" end
-        return early and "Aguardando evento Countdown..." or "Aguardando timer..."
+    timerStatus.Name="AutoTimerStatus"
+    local function showTimerStatus(text)
+        -- A espera cabe sob o nome. Avisos mais longos usam a largura do painel.
+        local waiting=autoTimer and not text
+        timerLabel.Position=UDim2.fromOffset(14,waiting and 243 or 245)
+        timerLabel.Size=UDim2.fromOffset(92,waiting and 15 or 23)
+        timerStatus.Position=UDim2.fromOffset(14,waiting and 259 or 268)
+        timerStatus.Size=UDim2.fromOffset(waiting and 96 or 436,13)
+        timerStatus.Text=waiting and "Aguardando…" or text or ""
     end
     local modeButton,delayInput,unit
+    local help=label("cd ou countdown  ·  4 s+",242,245,160,23,11,muted,page)
     local function paintTiming()
-        modeButton.Text=early and "Evento" or "Contador"
-        delayInput.Visible=early
-        unit.Visible=early
+        modeButton.Text=messageMode and "Mensagem" or "Contador"
+        delayInput.Visible=not messageMode
+        unit.Visible=not messageMode
+        help.Visible=messageMode
         delayInput.Text=tostring(delayMs)
     end
     modeButton=button("",118,245,115,23,function()
-        early=not early
-        ui.savePreference("autoTimerMessage",early)
+        messageMode=not messageMode
+        ui.savePreference("autoTimerMessage",messageMode)
         resetSource()
         paintTiming()
     end,false,page)
@@ -11964,45 +12555,122 @@ function ui.setupAutoTimer(page,onTimerStarted)
         delayInput.Text=tostring(delayMs)
     end)
     paintTiming()
-    -- Indexação inicial única, fatiada em pequenas parcelas para evitar
-    -- picos de CPU. DescendantAdded/Removing mantêm o cache depois disso.
-    local function seedCandidates(token)
-        task.spawn(function()
-            local pending=playerGui:GetChildren()
-            local cursor=1
-            local sliceStart=os.clock()
-            local count=0
-            while cursor<=#pending do
-                if not autoTimer or token~=scanGeneration or closed or not gui.Parent then return end
-                local obj=pending[cursor]
-                cursor+=1
-                if obj~=gui and obj:IsDescendantOf(playerGui) and not obj:IsDescendantOf(gui) then
-                    -- Só uma contagem já visível ao indexar é antiga. Textos
-                    -- adicionados após ligar o controle são tratados no Heartbeat.
-                    if not candidates[obj] and not newLabels[obj] then
-                        local priority=candidate(obj)
-                        if priority then candidates[obj]={priority=priority,baseline=seconds(obj)} end
-                    end
-                    for _,child in ipairs(obj:GetChildren()) do pending[#pending+1]=child end
-                end
-                count+=1
-                if count>=96 or os.clock()-sliceStart>=0.001 then
-                    RunService.Heartbeat:Wait()
-                    count=0
-                    sliceStart=os.clock()
-                end
-            end
+    -- Consome o pedido no próprio evento. Só repete se faltar chão ou a seleção estiver carregando.
+    local function tryStart(now)
+        local attempt=pendingStart
+        if not attempt or now<attempt.nextTry then return end
+        pendingStart=nil
+        if not attempt.character or player.Character~=attempt.character then
+            showTimerStatus("Timer cancelado • Personagem alterado")
+            return
+        end
+        if now>attempt.deadline then
+            showTimerStatus("Não iniciou • "..(attempt.reason or "Tempo esgotado"))
+            return
+        end
+        if ui.tasPrompt or ui.hasDraft() or ui.tasResume then
+            showTimerStatus("Timer pausado • confira o TAS")
+            return
+        end
+        local token=generation
+        local ok,reason,retry=onTimerStarted(attempt.seconds,attempt)
+        if token~=generation or closed or not gui.Parent then return end
+        if not ok and retry and not pendingStart then
+            attempt.reason=reason
+            attempt.nextTry=attempt.message and now or now+0.10
+            pendingStart=attempt
+        end
+        showTimerStatus((attempt.message and "Mensagem " or "Contador ")..tostring(attempt.seconds).." s • "..(ok and "Iniciado" or reason or "Não iniciou"))
+    end
+    local function requestStart(seconds,now)
+        local delay=messageMode and 0 or delayMs
+        local due=now+delay/1000
+        pendingStart={seconds=seconds,deadline=due+RETRY_WINDOW,nextTry=due,character=player.Character,message=messageMode}
+        if delay==0 then
+            tryStart(now)
+        else
+            showTimerStatus("Contagem recebida • "..delay.." ms")
+        end
+    end
+    ui.connectHDHint(function(kind,value)
+        if not autoTimer or messageMode or closed or not gui.Parent then return end
+        if type(kind)=="table" then kind,value=kind[1],kind[2] end
+        if kind~="Countdown" or type(value)~="number" or not (value>=4 and value<math.huge) then return end
+        local now=os.clock()
+        if pendingStart or now<hintUntil then return end
+        hintUntil=now+value
+        requestStart(value,now)
+    end)
+
+    -- O prefixo pode conter letras, números, símbolos ou vários caracteres.
+    -- Só aceita o comando completo no início da mensagem, seguido dos segundos.
+    local function commandSeconds(text)
+        if type(text)~="string" then return end
+        local token,digits=text:gsub("\194\160"," "):match("^%s*(%S+)%s+(%d+)%+?%s*$")
+        if not token then return end
+        token=token:lower()
+        if not (token:match("^.+cd$") or token:match("^.+countdown$")) then return end
+        local value=tonumber(digits)
+        if value and value>=4 and value<math.huge then return value end
+    end
+    local function receiveCommand(text,userId,source,id)
+        if not autoTimer or not messageMode or closed or not gui.Parent or not userId then return end
+        local seconds=commandSeconds(text)
+        if not seconds then return end
+        -- O mesmo envio pode chegar pelos dois sinais. Não espere pelo segundo.
+        if id and id~="" then
+            if seen[id] then return end
+            seen[id]=true
+            order[#order+1]=id
+            if #order>48 then seen[table.remove(order,1)]=nil end
+        end
+        local now=os.clock()
+        local last=echoes[userId]
+        if last and last.source~=source and last.seconds==seconds and now-last.at<2 then return end
+        echoes[userId]={source=source,seconds=seconds,at=now}
+        if not pendingStart then requestStart(seconds,now) end
+    end
+    local function watchPlayer(other)
+        if not autoTimer or not messageMode or closed or chatListeners[other] then return end
+        local ok,signal=pcall(function() return other.Chatted end)
+        if not ok or not signal then return end
+        chatListeners[other]=signal:Connect(function(text,recipient)
+            if not recipient then receiveCommand(text,other.UserId,"player") end
         end)
     end
+    local function forgetPlayer(other)
+        local listener=chatListeners[other]
+        if listener then listener:Disconnect(); chatListeners[other]=nil end
+        echoes[other.UserId]=nil
+    end
+    local function stopChat()
+        for other in pairs(chatListeners) do forgetPlayer(other) end
+        table.clear(seen)
+        table.clear(order)
+        table.clear(echoes)
+    end
+    local ok,received=pcall(function() return game:GetService("TextChatService").MessageReceived end)
+    if ok and received then
+        connect(received,function(message)
+            if not autoTimer or not messageMode or closed or not message.TextSource
+                or message.Status~=Enum.TextChatMessageStatus.Success then return end
+            local channel=message.TextChannel
+            if channel and channel.Name:sub(1,11)=="RBXWhisper:" then return end
+            receiveCommand(message.Text,message.TextSource.UserId,"chat",message.MessageId)
+        end)
+    end
+    connect(Players.PlayerAdded,watchPlayer)
+    connect(Players.PlayerRemoving,forgetPlayer)
+    ui.stopAutoTimerChat=stopChat
+    gui.Destroying:Connect(stopChat)
     resetSource=function()
-        scanGeneration+=1
+        generation+=1
         pendingStart,hintUntil=nil,0
-        timerStatus.Text=waiting()
-        nextTimerCheck=0
-        table.clear(candidates)
-        table.clear(newLabels)
-        timerValue,lastSeen=nil,nil
-        if autoTimer and not early then seedCandidates(scanGeneration) end
+        stopChat()
+        if autoTimer and messageMode then
+            for _,other in ipairs(Players:GetPlayers()) do watchPlayer(other) end
+        end
+        showTimerStatus()
     end
     local setTimerEnabled=ui.parkourSwitch(page,"AutoTimer",246,function(value)
         ui.savePreference("autoTimer",value)
@@ -12010,91 +12678,9 @@ function ui.setupAutoTimer(page,onTimerStarted)
         ui.autoTimerEnabled=value
         resetSource()
     end)
-    connect(playerGui.DescendantAdded,function(obj)
-        if autoTimer and not early and (obj:IsA("TextLabel") or obj:IsA("TextButton")) and not obj:IsDescendantOf(gui) then
-            -- O nome e os pais podem ser configurados depois de Parent.
-            newLabels[obj]=0
-        end
+    connect(RunService.Heartbeat,function()
+        if pendingStart and autoTimer and not closed and gui.Parent then tryStart(os.clock()) end
     end)
-    connect(playerGui.DescendantRemoving,function(obj)
-        candidates[obj],newLabels[obj]=nil,nil
-    end)
-    local function tryStart(value,now)
-        local attempt=pendingStart
-        if not attempt or now<attempt.nextTry then return end
-        if not attempt.character or player.Character~=attempt.character then
-            pendingStart=nil
-            timerStatus.Text="Timer cancelado • Personagem alterado"
-            return
-        end
-        if now>attempt.deadline then
-            pendingStart=nil
-            timerStatus.Text="Não iniciou • "..(attempt.reason or "Não iniciou")
-            return
-        end
-        if ui.tasPrompt or ui.hasDraft() or ui.tasResume then
-            pendingStart=nil
-            timerStatus.Text="Timer pausado • confira o TAS"
-            return
-        end
-        -- Consome antes de iniciar. Só falhas transitórias podem rearmar o pedido.
-        pendingStart=nil
-        local token=scanGeneration
-        local ok,reason,retry=onTimerStarted(value,attempt)
-        if token~=scanGeneration or closed or not gui.Parent then return end
-        if not ok and retry and not pendingStart then
-            attempt.reason=reason
-            attempt.nextTry=now+0.10
-            pendingStart=attempt
-        end
-        timerStatus.Text="Timer "..tostring(value).."s | "..(ok and "Iniciado" or reason or "Não iniciou")
-    end
-    local function receiveHint(kind,value)
-        if not autoTimer or not early or closed or not gui.Parent then return end
-        if type(kind)=="table" then kind,value=kind[1],kind[2] end
-        if kind~="Countdown" or type(value)~="number" or not (value>=4 and value<math.huge) then return end
-        local now=os.clock()
-        if pendingStart or now<hintUntil then return end
-        hintUntil=now+value
-        local due=now+delayMs/1000
-        pendingStart={seconds=value,deadline=due+RETRY_WINDOW,nextTry=due,character=player.Character}
-        timerStatus.Text="Countdown recebido • "..delayMs.." ms"
-        if delayMs==0 then tryStart(value,now) end
-    end
-    ui.connectHDHint(receiveHint)
-    local function checkTimer()
-        if not autoTimer or closed or not gui.Parent then return end
-        local now=os.clock()
-        if early then
-            if pendingStart then tryStart(pendingStart.seconds,now) end
-            return
-        end
-        if now<nextTimerCheck then return end
-        nextTimerCheck=now+0.05
-        for obj,due in pairs(newLabels) do
-            if now>=due then
-                local priority=candidate(obj)
-                if priority then candidates[obj]={priority=priority} end
-                newLabels[obj]=not priority and due==0 and now+0.3 or nil
-            end
-        end
-        local value,baseline=sampleTimer()
-        if not value or value<=0 then
-            -- Uma troca breve de interface não rearma uma contagem em curso.
-            -- O zero explícito, por outro lado, encerra o ciclo imediatamente.
-            if not value and lastSeen and now-lastSeen<DISPLAY_GAP then return end
-            if timerValue then timerStatus.Text="Aguardando novo timer..." end
-            timerValue,lastSeen,pendingStart=nil,nil,nil
-            return
-        end
-        local started=(not timerValue or value>timerValue) and (not baseline or value>baseline)
-        timerValue,lastSeen=value,now
-        if started then
-            pendingStart={deadline=now+RETRY_WINDOW,nextTry=now,character=player.Character}
-        end
-        tryStart(value,now)
-    end
-    connect(RunService.Heartbeat,checkTimer)
     ui.applyAutoTimerPreference=function()
         if not closed and gui.Parent then setTimerEnabled(ui.preferences.autoTimer) end
     end
@@ -12132,8 +12718,8 @@ function ui.setupAutoSelection(page,findNearest,selectNearest,isSelected,onDisab
         nextCheck=0
         if not value and onDisabled then onDisabled() end
     end)
-    connect(RunService.Heartbeat,function()
-        if not enabled or closed or os.clock()<nextCheck then return end
+    function ui.checkAutoSelection(immediate)
+        if not enabled or closed or (immediate~=true and os.clock()<nextCheck) then return end
         nextCheck=os.clock()+0.15
         local caption="Auto Seleção"
         if ui.tasPanelOpen() then
@@ -12157,11 +12743,12 @@ function ui.setupAutoSelection(page,findNearest,selectNearest,isSelected,onDisab
             retryAt=0
             return
         end
-        if slot==lastSlot and id==lastId and os.clock()<retryAt then return end
+        if immediate~=true and slot==lastSlot and id==lastId and os.clock()<retryAt then return end
         lastSlot,lastId=slot,id
         retryAt=os.clock()+1.5
         selectNearest(slot,id)
-    end)
+    end
+    connect(RunService.Heartbeat,ui.checkAutoSelection)
     ui.applyAutoSelectionPreference=function()
         if not closed and gui.Parent then setSelectionEnabled(ui.preferences.autoSelection) end
     end
@@ -12415,7 +13002,7 @@ do
         return true
     end
     -- [JM-DOC] Controle da ação de início ou encerramento do percurso.
-    local function activateCourse(automatic)
+    local function activateCourse(automatic,immediate)
         if closed or exporting or selectionBusy or ui.courseRestartBlocked then return end
         if ui.courseRestrained() then
             ui.cancelRestrainedCourse()
@@ -12447,7 +13034,12 @@ do
         disableQTE()
         local i=selectedSlot
         feedback.Visible=false
-        local ok,problem=pcall(play)
+        local ok,problem=pcall(function()
+            play()
+            -- Na largada, executa já o primeiro alinhamento, com as mesmas
+            -- verificações de chão, posição e percurso do ciclo de renderização.
+            if immediate and mode=="align" and not ui.cancelRestrainedCourse() then align(now()) end
+        end)
         if not ok then
             warn("[Jamerson Parkour] "..tostring(problem))
             if mode=="align" or mode=="replay" then pcall(stop) end
@@ -13334,7 +13926,12 @@ do
         if ui.courseRestartBlocked then return false,"Selecione manualmente" end
         if ui.courseRestrained() then return false,"Algemado" end
         if activeSlot or mode~="idle" or exporting then return false,"Ocupado" end
-        -- O timer pode chegar antes do próximo ciclo da Auto Seleção.
+        -- A mensagem pode chegar antes do próximo ciclo de seleção por proximidade.
+        if attempt.message and not attempt.slot and not attempt.variant and not selectionRequest
+            and ui.autoSelectionEnabled and ui.checkAutoSelection and (not selectedSlot
+                or ui.courseSelectedAutomatically and variantOf[selectedSlot]~=ui.preferences.autoSelectionVariant) then
+            ui.checkAutoSelection(true)
+        end
         -- Não transfira uma tentativa pendente para outro percurso.
         local slot=selectionRequest and selectionRequest.slot or selectedSlot
         local id=selectionRequest and selectionRequest.id or selectedId
@@ -13353,13 +13950,13 @@ do
         if not selectedId or selectedId~=activeSaveId or slots[selectedSlot]~=selectedId or #frames<2 then
             return false,"Gravação indisponível"
         end
-        -- O último frame marca a duração real do TAS, inclusive as frações de segundo.
-        if frames[#frames].t>=timerSeconds+2 then
+        -- Em Mensagem o comando é a largada. Só o Contador compara o tempo do percurso.
+        if not attempt.message and frames[#frames].t>=timerSeconds+2 then
             return false,"Tempo insuficiente"
         end
         syncSelectedCourse()
         if actionState~="ready" then return false,"Fora do início",actionState=="waiting" end
-        activateCourse(true)
+        activateCourse(true,attempt.message)
         if activeSlot then return true end
         return false,"Falha ao iniciar"
     end)
@@ -13523,7 +14120,7 @@ do
         hint.Text=selected and "ShiftLock • rotação livre em 360°." or "Escolha a orientação para travar."
     end
     local function enforce(stage)
-        if closed or not selected or adjustment.writing then return end
+        if closed or not selected or adjustment.writing or ui.tasResume or ui.manualAdvancedReplay then return end
         local r,h=getCharacter()
         if not r then
             releaseCharacter()
@@ -13574,8 +14171,16 @@ do
         if look.X*look.X+look.Z*look.Z<=0.00001 then return nil end
         return math.atan2(-look.X,-look.Z)
     end
+    function ui.resumeOrientation(pose)
+        if not selected then return end
+        local look=pose.LookVector
+        targetYaw=math.atan2(-look.X,-look.Z)
+        baseYaw=targetYaw-(selected=="side" and math.pi/2 or math.pi)
+        adjustment.referenceYaw=cameraYaw()
+        adjustment.offset=0
+    end
     local function updateOrientation()
-        if closed or not selected then return end
+        if closed or not selected or ui.tasResume or ui.manualAdvancedReplay then return end
         if input.MouseBehavior==Enum.MouseBehavior.LockCenter then
             local yaw=cameraYaw()
             if yaw and adjustment.referenceYaw then
@@ -13921,25 +14526,6 @@ function ui.mountTitle()
         picker.ZIndex=activeList.Visible and 8 or 1
     end)
     ui.surface(card,14,234,436,1,Color3.fromRGB(57,57,62))
-    local function sendTitleCommand(message)
-        local chat=game:GetService("TextChatService")
-        local channels=chat:FindFirstChild("TextChannels")
-        local channel=channels and channels:FindFirstChild("RBXGeneral")
-        if not channel then
-            local bar=chat:FindFirstChildOfClass("ChatInputBarConfiguration")
-            channel=bar and bar.TargetTextChannel
-        end
-        if not channel then return false,"Nenhum canal de chat disponível." end
-        local ok,result=pcall(function() return channel:SendAsync(message) end)
-        if not ok then return false,"Erro ao chamar o chat." end
-        local status=result and result.Status
-        if status==Enum.TextChatMessageStatus.Success then return true end
-        if not status or status==Enum.TextChatMessageStatus.Sending or status==Enum.TextChatMessageStatus.Unknown then
-            -- Um comando pode ser processado sem a confirmação de uma mensagem pública.
-            return nil,"Comando solicitado."
-        end
-        return false,"O chat recusou o comando ("..status.Name..")."
-    end
     send=button("Enviar",317,241,133,34,function()
         if sending then return end
         sending=true
@@ -13952,11 +14538,11 @@ function ui.mountTitle()
             return
         end
         refresh()
-        local sent,notice=sendTitleCommand(message)
+        local sent,notice=ui.sendChatMessage(message)
         sending=false
         if closed or not card.Parent then return end
         refresh()
-        ui.notifyCourse("Título",notice or "Comando enviado no chat.",sent~=false,sent==nil and muted or nil)
+        if sent~=nil then ui.notifyCourse("Título",notice or "Comando enviado no chat.",sent) end
     end,false,card)
     send.Name="SendSheriffTitle"
     send.BackgroundColor3=Color3.fromRGB(53,53,58)
@@ -14524,14 +15110,14 @@ function ui.mountTitle()
         local isQueue=mode=="Valor"
         busy=true
         if not multiple then returnToMenu() end
-        local ok,notice=sendTitleCommand(cmd)
+        local ok,notice=ui.sendChatMessage(cmd)
         busy=false
         if ok~=false then
             if stage and other.Parent==Players then completed[other]=stage end
             if isQueue then used[n]=true; assigned[other.UserId]=n; lastIssued=n end
             lastUpdate=nil
         end
-        if not closed then ui.notifyCourse("Título",notice or cmd,ok~=false,ok==nil and muted or nil) end
+        if not closed and ok~=nil then ui.notifyCourse("Título",notice or cmd,ok) end
     end)
     setMode(mode)
     showRange()
@@ -15636,8 +16222,42 @@ end)
 -- [JM-DOC] [JM-36] CICLO DE ATUALIZAÇÃO
 -- [JM-DOC] Eventos de atualização, estados ativos e finalização da inicialização.
 -- [JM-DOC] =============================================================
+connect(RunService.PreAnimation,function()
+    if ui.resumeAnimation then
+        local ok,err=pcall(ui.resumeTracks)
+        if not ok then warn("[TAS Fase] "..tostring(err)); ui.stopResumeAnimation() end
+    end
+    if ui.tasSlow then
+        local ok,err=pcall(ui.slowTasAnimations)
+        if not ok then warn("[TAS Animação] "..tostring(err)); ui.setTasRate(1) end
+    end
+end)
 connect(RunService.PreSimulation, function(dt)
     if ui.cancelRestrainedCourse and ui.cancelRestrainedCourse() then return end
+    ui.observeTasMotion(dt)
+    if mode=="record" and ui.tasFirstStep==true and dt>0 and dt<=0.1 then
+        ui.tasFirstStep=dt
+    end
+    if ui.tasSlow then
+        local ok,ready=pcall(ui.stepTasSlow,dt)
+        if not ok or not ready then
+            if mode=="record" and validCharacter() then ui.setTasRate(1) else ui.endTasSlow() end
+        end
+    end
+    -- Mostra a chegada e devolve as articulações ao Animator sem alongar a gravação.
+    local exit=ui.tasExitPose
+    if exit then
+        exit.start=exit.start or now()
+        local alpha=math.clamp((now()-exit.start)/0.065,0,1)
+        if mode~="idle" or not validCharacter() or root.Parent~=exit.character or alpha>=1 then
+            ui.tasExitPose=nil
+        else
+            for key,pose in pairs(exit.pose) do
+                local joint=exit.joints[key]
+                if joint and joint.Parent then joint.Transform=cframe(pose):Lerp(joint.Transform,alpha) end
+            end
+        end
+    end
     if ui.resumeJumpGuard then
         local ok,err=pcall(ui.updateResumeJumpGuard)
         if not ok then warn("[TAS Jump Guard] "..tostring(err)); ui.clearResumeJumpGuard() end
@@ -15662,6 +16282,10 @@ connect(RunService.PreSimulation, function(dt)
     end
 end)
 
+local function captureTasStep()
+    if ui.tasSlow then ui.finishTasStep(ui.tasSlow) end
+    return appendFrame(elapsed())
+end
 local nextIdleUpdate = 0
 local nextMarkerUpdate=0
 connect(RunService.Heartbeat, function()
@@ -15680,7 +16304,12 @@ connect(RunService.Heartbeat, function()
         return
     end
     if mode=="record" then
-        local ok,captured=pcall(appendFrame,elapsed())
+        if ui.tasFirstStep then
+            -- Depois da contagem ou ao voltar a 1×, inclui o primeiro passo completo.
+            if type(ui.tasFirstStep)=="number" then recordStart=now()-ui.tasFirstStep end
+            ui.tasFirstStep=nil
+        end
+        local ok,captured=pcall(captureTasStep)
         if ok and captured and ui.tasSegment.take then
             local matched,err=pcall(ui.tasSegment.check)
             if not matched then ok,captured=false,err end
@@ -15694,6 +16323,7 @@ connect(RunService.Heartbeat, function()
                 return
             end
             warn("[TAS Record] "..tostring(captured))
+            ui.endTasSlow()
             mode="paused"
             ui.clearResumeJumpGuard()
             ui.stopResumeAnimation()
@@ -15713,21 +16343,34 @@ connect(RunService.Heartbeat, function()
         if not captured then stop(); setStatus("Limite de frames atingido"); return end
         ui.tasCursor=#frames
     elseif mode == "replay" then
-        local t = math.min(clock, now()-replayStart)
-        local target
-        while replayIndex <= #frames and frames[replayIndex].t <= t do
-            target = frames[replayIndex]
-            replayIndex = replayIndex + 1
-        end
-        if target then
-            local expected = cframe(target.CCFrame)
+        local t=elapsed()
+        local advanced=ui.manualAdvancedReplay
+        local previous=replayIndex
+        while replayIndex<=#frames and frames[replayIndex].t<=t do replayIndex=replayIndex+1 end
+        if previous~=replayIndex or advanced then
+            local target=frames[replayIndex-1]
+            local following=advanced and frames[replayIndex] or nil
+            local alpha=ui.tasBetween(target,following,t)
+            local expected=ui.tasRootAt(target,following,alpha)
             if ui.cancelRestrainedCourse and ui.cancelRestrainedCourse() then return end
-            root.CFrame = expected
-            root.Velocity = v3(target.VVelocity)
+            root.CFrame=expected
+            if advanced then
+                local velocity=v3(target.VVelocity)
+                local angular=v3(target.angularVelocity)
+                if following then
+                    velocity=velocity:Lerp(v3(following.VVelocity),alpha)
+                    angular=angular:Lerp(v3(following.angularVelocity),alpha)
+                end
+                local rate=following and ui.tasReplayRate or 1
+                root.AssemblyLinearVelocity=velocity*rate
+                root.AssemblyAngularVelocity=angular*rate
+            else
+                root.Velocity=v3(target.VVelocity)
+            end
             if ui.courseRunning then
                 ui.courseMotionSample={root=root,position=root.Position,time=now(),speed=root.AssemblyLinearVelocity.Magnitude,mode="replay"}
             end
-            applyAnimations(target)
+            applyAnimations(target,following,alpha)
             local err = (root.Position-expected.Position).Magnitude
             local tr = currentTrial
             -- O histórico usa apenas o resumo da última tentativa.
