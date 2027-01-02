@@ -28,6 +28,7 @@
 -- [JM-DOC] [JM-23] OUTROS: CHAT LOGS
 -- [JM-DOC] [JM-23B] OUTROS: BLOCO DE NOTAS
 -- [JM-DOC] [JM-24] OUTROS: FREECAM
+-- [JM-DOC] [JM-24A] OUTROS: ANTI AFK
 -- [JM-DOC] [JM-24B] OUTROS: FAST TYPE
 -- [JM-DOC] [JM-25] TAS: CONTROLES RÁPIDOS
 -- [JM-DOC] [JM-26] TAS: BIBLIOTECA
@@ -94,8 +95,8 @@ ui.sessionStarted=os.clock()
 -- [JM-DOC] =============================================================
 do
     local path="Jamerson_Menu_Preferences.json"
-    local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoTimerMessage=false,autoTimerDelayMs=0,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseType="Polichinelos",exerciseDelay=140,exerciseLimit=0,CombatAimbot=false,CombatNearest=false,CombatIgnoreTeam=false,CombatNearestKey="",CombatIgnoreTeamKey="",CombatClearSight=true,CombatOverlay=false,CombatMode="Hold",CombatKey="MouseButton2",CombatPart="Head",CombatMaxRange=500,CombatTrackingTenths=6,CombatSwitchDelayTenths=5,CombatSelectedUserId="",CombatAimToggleKey="",CombatOverlayToggleKey="",CombatPickKey="",CombatHitboxSize=10,CombatHitboxPart="HumanoidRootPart",CombatHitboxVisuals=true,CombatHitboxToggleKey="",CombatHitboxPanelKey="KeypadMultiply",
-        fastTypePhrases="",
+    local defaults={profile=4,sceneLevel=4,playerLevel=7,hidePlayers=false,removeClones=false,simplifyClones=false,particles=true,snow=true,wind=true,transparency=true,postFX=true,liteMode=true,autoTimer=false,autoTimerMessage=false,autoTimerDelayMs=0,autoTimerMessageDelayMs=0,autoSelection=false,autoSelectionVariant=1,autoExercise=false,autoActivateExercise=false,exerciseType="Polichinelos",exerciseDelay=140,exerciseLimit=0,CombatAimbot=false,CombatNearest=false,CombatIgnoreTeam=false,CombatNearestKey="",CombatIgnoreTeamKey="",CombatClearSight=true,CombatOverlay=false,CombatMode="Hold",CombatKey="MouseButton2",CombatPart="Head",CombatMaxRange=500,CombatTrackingTenths=6,CombatSwitchDelayTenths=5,CombatSelectedUserId="",CombatAimToggleKey="",CombatOverlayToggleKey="",CombatPickKey="",CombatHitboxSize=10,CombatHitboxPart="HumanoidRootPart",CombatHitboxVisuals=true,CombatHitboxToggleKey="",CombatHitboxPanelKey="KeypadMultiply",
+        antiAFK=false,fastTypePhrases="",
         scaleCommandEnabled=false,scaleCommands="",
         titleSection="Xerife",titleMode="Escala",titleColorFrom="1",titleColorTo="",
         titleNumberColors="",titleStart="1",titleStep="1",titleDigits="2",titleScaleEnd="1000",
@@ -119,7 +120,7 @@ do
         miniStyle={1,5},miniSize={50,150},miniAlpha={0,80},hoverDelay={0,1500},
         miniX={0,10000},miniY={-1,10000},menuScale={70,130},menuAlpha={0,80},
         motionSpeed={50,200},settingsSection={1,4},toastCorner={1,4},toastSeconds={2,10},toastAlpha={0,80},
-        profile={1,4},sceneLevel={1,14},playerLevel={1,14},autoSelectionVariant={1,4},autoTimerDelayMs={0,5000},exerciseDelay={0,2000},exerciseLimit={0,999999},CombatMaxRange={50,2000},CombatTrackingTenths={1,10},CombatSwitchDelayTenths={0,50}}
+        profile={1,4},sceneLevel={1,14},playerLevel={1,14},autoSelectionVariant={1,4},autoTimerDelayMs={0,5000},autoTimerMessageDelayMs={0,5000},exerciseDelay={0,2000},exerciseLimit={0,999999},CombatMaxRange={50,2000},CombatTrackingTenths={1,10},CombatSwitchDelayTenths={0,50}}
     local available=type(readfile)=="function" and type(writefile)=="function"
     local dirty=false
     local queued=false
@@ -8287,7 +8288,7 @@ ui.mountNotebook()
 -- [JM-DOC] Controle da câmera livre e restauração da câmera original.
 -- [JM-DOC] =============================================================
 do
-    local page=ui.surface(ui.othersList,0,242,227,44,nil,10,true)
+    local page=ui.surface(ui.othersList,0,242,144,44,nil,10,true)
     page.Name="FreecamCard"
     local input=game:GetService("UserInputService")
     local actions=game:GetService("ContextActionService")
@@ -8300,7 +8301,7 @@ do
     local DIRECTION_DOT_MIN=0.94
     local state
     local setFreecam
-    label("Freecam",14,7,145,29,13,nil,page).Font=Enum.Font.GothamBold
+    label("Freecam",14,7,68,29,13,nil,page).Font=Enum.Font.GothamBold
     local back=Instance.new("TextButton",gui)
     back.Name="FreecamReturn"
     back.AnchorPoint=Vector2.new(0.5,1)
@@ -8448,7 +8449,70 @@ do
         startFreecam()
         if not state then setFreecam(false) end
     end)
-    page.FreecamSwitch.Position=UDim2.fromOffset(171,11)
+    page.FreecamSwitch.Position=UDim2.fromOffset(88,11)
+end
+-- [JM-DOC] =============================================================
+-- [JM-DOC] [JM-24A] OUTROS: ANTI AFK
+-- [JM-DOC] Limpa o marcador de ausência do EB pelo evento do próprio mapa.
+-- [JM-DOC] =============================================================
+do
+    local page=ui.surface(ui.othersList,154,242,144,44,nil,10,true)
+    page.Name="AntiAFKCard"
+    label("Anti AFK",14,7,68,29,13,nil,page).Font=Enum.Font.GothamBold
+    local allowed=game.PlaceId==73283852203739
+    local storage=game:GetService("ReplicatedStorage")
+    local active,nextCheck,failures=false,0,0
+    local setAntiAFK
+
+    local function clearAFK()
+        local remotes=storage:FindFirstChild("Remotes")
+        local events=remotes and remotes:FindFirstChild("Events")
+        local afk=events and events:FindFirstChild("AFK")
+        local state=afk and afk:FindFirstChild("Estado")
+        if not state or not state:IsA("RemoteEvent") then return false end
+        return pcall(function() state:FireServer(false) end)
+    end
+    local function refresh()
+        if not active or closed or not gui.Parent then return end
+        local now=os.clock()
+        if now<nextCheck then return end
+        nextCheck=now+5
+        if clearAFK() then
+            failures=0
+            return
+        end
+        -- O evento pode ainda estar carregando. Avise uma vez por indisponibilidade.
+        failures+=1
+        if failures<4 then
+            nextCheck=now+1
+        elseif failures==4 then
+            ui.notifyCourse("Anti AFK","Evento de ausência indisponível. Nova tentativa em 5 s.",false)
+        end
+    end
+    -- Aplica após a mudança de estado do mapa e reúne eventos que chegam juntos.
+    local function refreshSoon()
+        if active then nextCheck=math.min(nextCheck,os.clock()+0.15) end
+    end
+    setAntiAFK=ui.parkourSwitch(page,"AntiAFKSwitch",11,function(enabled)
+        if not allowed then
+            if enabled then
+                setAntiAFK(false)
+                ui.notifyCourse("Anti AFK","Disponível apenas no mapa EB.",false)
+            end
+            return
+        end
+        active,nextCheck,failures=enabled,0,0
+        ui.savePreference("antiAFK",enabled)
+        if enabled then refresh() end
+    end)
+    page.AntiAFKSwitch.Position=UDim2.fromOffset(88,11)
+    if allowed then
+        connect(game:GetService("UserInputService").WindowFocusReleased,refreshSoon)
+        connect(player.Idled,refreshSoon)
+        connect(player.CharacterAdded,refreshSoon)
+        connect(RunService.Heartbeat,refresh)
+        ui.applyAntiAFKPreference=function() setAntiAFK(ui.preferences.antiAFK) end
+    end
 end
 -- [JM-DOC] =============================================================
 -- [JM-DOC] [JM-24B] OUTROS: FAST TYPE
@@ -8475,9 +8539,9 @@ function ui.sendChatMessage(message,phrase)
 end
 function ui.mountFastType()
     local page=ui.othersPage
-    local row=ui.surface(ui.othersList,237,242,227,44,nil,10,true)
+    local row=ui.surface(ui.othersList,308,242,156,44,nil,10,true)
     row.Name="FastTypeRow"
-    label("Fast Type",14,7,123,29,13,nil,row).Font=Enum.Font.GothamBold
+    label("Fast Type",14,7,70,29,13,nil,row).Font=Enum.Font.GothamBold
     local card=ui.surface(page,0,0,464,286,nil,10,true)
     card.Name="FastTypePanel"
     card.Visible=false
@@ -8634,7 +8698,7 @@ function ui.mountFastType()
         ui.othersList.Visible=not open
     end
     button("Voltar",374,8,76,28,function() show(false) end,false,card).Name="CloseFastType"
-    button("Abrir",143,8,70,28,function() show(true) end,false,row).Name="OpenFastType"
+    button("Abrir",92,8,50,28,function() show(true) end,false,row).Name="OpenFastType"
     connect(page:GetPropertyChangedSignal("Visible"),function()
         if not page.Visible and card.Visible and not collapsed then show(false) end
     end)
@@ -12462,7 +12526,7 @@ function ui.cancelRestrainedCourse()
     return true
 end
 -- Compartilha a leitura do sinal de Hint entre o timer e o verificador de comandos.
-function ui.connectHDHint(receiveHint)
+function ui.connectHDHint(receiveHint,onAvailability)
     local storage=game:GetService("ReplicatedStorage")
     local clientName="HDAdminClient"
     local hint,hintConnection
@@ -12483,6 +12547,7 @@ function ui.connectHDHint(receiveHint)
         elseif hint and hint:IsA("BindableEvent") then
             hintConnection=connect(hint.Event,receiveHint)
         end
+        if onAvailability then onAvailability(hintConnection~=nil) end
     end
     connect(storage.DescendantAdded,function(obj)
         if obj.Name=="Hint" or obj.Name=="Signals" or obj.Name==clientName then bindHint() end
@@ -12497,7 +12562,6 @@ end
 function ui.setupAutoTimer(page,onTimerStarted)
     -- Contador escuta o Countdown do HD Admin. Mensagem escuta o comando de um jogador.
     local messageMode=ui.preferences.autoTimerMessage
-    local delayMs=ui.preferences.autoTimerDelayMs
     local autoTimer=false
     local pendingStart,hintUntil,generation=nil,0,0
     local RETRY_WINDOW=1.5
@@ -12505,28 +12569,36 @@ function ui.setupAutoTimer(page,onTimerStarted)
     local chatListeners={}
     local resetSource
 
-    local timerLabel=label("Auto Timer",14,245,92,23,12,muted,page)
+    label("Auto Timer",14,245,80,23,12,muted,page)
     local timerStatus=label("",14,268,436,13,10,muted,page)
     timerStatus.Name="AutoTimerStatus"
+    timerStatus.Visible=false
     local function showTimerStatus(text)
-        -- A espera cabe sob o nome. Avisos mais longos usam a largura do painel.
-        local waiting=autoTimer and not text
-        timerLabel.Position=UDim2.fromOffset(14,waiting and 243 or 245)
-        timerLabel.Size=UDim2.fromOffset(92,waiting and 15 or 23)
-        timerStatus.Position=UDim2.fromOffset(14,waiting and 259 or 268)
-        timerStatus.Size=UDim2.fromOffset(waiting and 96 or 436,13)
-        timerStatus.Text=waiting and "Aguardando…" or text or ""
+        timerStatus.Text=text or ""
+        timerStatus.Visible=timerStatus.Text~=""
     end
-    local modeButton,delayInput,unit
-    local help=label("cd ou countdown  ·  4 s+",242,245,160,23,11,muted,page)
+    local counterAvailable,checkCounterAt=false,nil
+    local missingCounter="Contador não encontrado."
+    local function updateCounter(available)
+        counterAvailable=available
+        -- Dá tempo para o HD Admin carregar ou recriar o sinal de contagem.
+        checkCounterAt=autoTimer and not messageMode and not available and os.clock()+2 or nil
+        if available and timerStatus.Text==missingCounter then showTimerStatus() end
+    end
+    -- O campo é o mesmo, mas cada modo guarda seu próprio atraso.
+    local modeButton,delayInput,delayKey
     local function paintTiming()
         modeButton.Text=messageMode and "Mensagem" or "Contador"
-        delayInput.Visible=not messageMode
-        unit.Visible=not messageMode
-        help.Visible=messageMode
-        delayInput.Text=tostring(delayMs)
+        delayKey=messageMode and "autoTimerMessageDelayMs" or "autoTimerDelayMs"
+        delayInput.Text=tostring(ui.preferences[delayKey] or 0)
     end
-    modeButton=button("",118,245,115,23,function()
+    local function saveDelay()
+        local n=tonumber(delayInput.Text:match("^%s*(%d+)%s*$") or "")
+        if n then ui.savePreference(delayKey,n) end
+        delayInput.Text=tostring(ui.preferences[delayKey] or 0)
+    end
+    modeButton=button("",187,245,203,23,function()
+        if delayInput:IsFocused() then saveDelay() end
         messageMode=not messageMode
         ui.savePreference("autoTimerMessage",messageMode)
         resetSource()
@@ -12535,8 +12607,8 @@ function ui.setupAutoTimer(page,onTimerStarted)
     modeButton.Name="AutoTimerSource"
     delayInput=Instance.new("TextBox",page)
     delayInput.Name="AutoTimerDelayMs"
-    delayInput.Position=UDim2.fromOffset(242,245)
-    delayInput.Size=UDim2.fromOffset(58,23)
+    delayInput.Position=UDim2.fromOffset(100,245)
+    delayInput.Size=UDim2.fromOffset(52,23)
     delayInput.BackgroundColor3=Color3.fromRGB(36,36,40)
     delayInput.BorderSizePixel=0
     delayInput.Font=Enum.Font.GothamMedium
@@ -12545,17 +12617,10 @@ function ui.setupAutoTimer(page,onTimerStarted)
     delayInput.PlaceholderText="0"
     delayInput.ClearTextOnFocus=false
     Instance.new("UICorner",delayInput).CornerRadius=UDim.new(0,6)
-    unit=label("ms depois",307,245,94,23,11,muted,page)
-    connect(delayInput.FocusLost,function()
-        local n=tonumber(delayInput.Text:match("^%s*(%d+)%s*$") or "")
-        if n then
-            ui.savePreference("autoTimerDelayMs",n)
-            delayMs=ui.preferences.autoTimerDelayMs
-        end
-        delayInput.Text=tostring(delayMs)
-    end)
+    label("ms",158,245,21,23,11,muted,page)
+    connect(delayInput.FocusLost,saveDelay)
     paintTiming()
-    -- Consome o pedido no próprio evento. Só repete se faltar chão ou a seleção estiver carregando.
+    -- Com atraso zero, a largada continua no próprio evento.
     local function tryStart(now)
         local attempt=pendingStart
         if not attempt or now<attempt.nextTry then return end
@@ -12579,18 +12644,16 @@ function ui.setupAutoTimer(page,onTimerStarted)
             attempt.reason=reason
             attempt.nextTry=attempt.message and now or now+0.10
             pendingStart=attempt
+            return
         end
-        showTimerStatus((attempt.message and "Mensagem " or "Contador ")..tostring(attempt.seconds).." s • "..(ok and "Iniciado" or reason or "Não iniciou"))
+        if not ok then showTimerStatus("Não iniciou • "..(reason or "Falha ao iniciar")) end
     end
     local function requestStart(seconds,now)
-        local delay=messageMode and 0 or delayMs
+        local delay=ui.preferences[delayKey] or 0
         local due=now+delay/1000
         pendingStart={seconds=seconds,deadline=due+RETRY_WINDOW,nextTry=due,character=player.Character,message=messageMode}
-        if delay==0 then
-            tryStart(now)
-        else
-            showTimerStatus("Contagem recebida • "..delay.." ms")
-        end
+        showTimerStatus()
+        if delay==0 then tryStart(now) end
     end
     ui.connectHDHint(function(kind,value)
         if not autoTimer or messageMode or closed or not gui.Parent then return end
@@ -12600,7 +12663,7 @@ function ui.setupAutoTimer(page,onTimerStarted)
         if pendingStart or now<hintUntil then return end
         hintUntil=now+value
         requestStart(value,now)
-    end)
+    end,updateCounter)
 
     -- O prefixo pode conter letras, números, símbolos ou vários caracteres.
     -- Só aceita o comando completo no início da mensagem, seguido dos segundos.
@@ -12671,6 +12734,7 @@ function ui.setupAutoTimer(page,onTimerStarted)
             for _,other in ipairs(Players:GetPlayers()) do watchPlayer(other) end
         end
         showTimerStatus()
+        updateCounter(counterAvailable)
     end
     local setTimerEnabled=ui.parkourSwitch(page,"AutoTimer",246,function(value)
         ui.savePreference("autoTimer",value)
@@ -12679,7 +12743,12 @@ function ui.setupAutoTimer(page,onTimerStarted)
         resetSource()
     end)
     connect(RunService.Heartbeat,function()
-        if pendingStart and autoTimer and not closed and gui.Parent then tryStart(os.clock()) end
+        if not autoTimer or closed or not gui.Parent then return end
+        if checkCounterAt and os.clock()>=checkCounterAt then
+            checkCounterAt=nil
+            showTimerStatus(missingCounter)
+        end
+        if pendingStart then tryStart(os.clock()) end
     end)
     ui.applyAutoTimerPreference=function()
         if not closed and gui.Parent then setTimerEnabled(ui.preferences.autoTimer) end
@@ -13950,7 +14019,7 @@ do
         if not selectedId or selectedId~=activeSaveId or slots[selectedSlot]~=selectedId or #frames<2 then
             return false,"Gravação indisponível"
         end
-        -- Em Mensagem o comando é a largada. Só o Contador compara o tempo do percurso.
+        -- Só o Contador compara o tempo do percurso com a duração da contagem.
         if not attempt.message and frames[#frames].t>=timerSeconds+2 then
             return false,"Tempo insuficiente"
         end
@@ -16395,6 +16464,7 @@ ui.loading.finish()
 if not closed and gui.Parent then
     ui.mountOptimization()
     ui.applyExercisePreference()
+    if ui.applyAntiAFKPreference then ui.applyAntiAFKPreference() end
     if ui.applyAutoSelectionPreference then ui.applyAutoSelectionPreference() end
     if ui.applyAutoTimerPreference then ui.applyAutoTimerPreference() end
 end
